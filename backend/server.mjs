@@ -1,0 +1,516 @@
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { extname, join, resolve, sep } from 'node:path';
+import { isIP } from 'node:net';
+import { Ledger, today } from './ledger.mjs';
+import { Accounts, passwordHash, smtpMailer } from './auth.mjs';
+import { receiptPdf, reportPdf } from './pdf.mjs';
+import { backupKey, createBackup, pruneBackups } from './backup.mjs';
+
+export { passwordHash };
+const root = fileURLToPath(new URL('../', import.meta.url));
+const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+const csvCell = (value) => {
+  let cell = String(value ?? '');
+  if (/^[\s]*[=+@-]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replaceAll('"', '""')}"`;
+};
+
+export function productionAssets(directory = join(root, 'dist')) {
+  const base = resolve(directory);
+  const mime = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.ico': 'image/x-icon',
+    '.webmanifest': 'application/manifest+json',
+  };
+  return (req, res) => {
+    if (!['GET', 'HEAD'].includes(req.method)) {
+      res.writeHead(405);
+      return res.end();
+    }
+    let path;
+    try {
+      path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    } catch {
+      res.writeHead(400);
+      return res.end();
+    }
+    if (
+      path !== '/' &&
+      !path.startsWith('/assets/') &&
+      !['/favicon.svg', '/manifest.webmanifest'].includes(path)
+    ) {
+      res.writeHead(404);
+      return res.end('Not found');
+    }
+    const target = resolve(base, `.${path === '/' ? '/index.html' : path}`);
+    if (!target.startsWith(base + sep) || !existsSync(target) || !statSync(target).isFile()) {
+      res.writeHead(404);
+      return res.end('Not found');
+    }
+    res.setHeader('Content-Type', mime[extname(target)] || 'application/octet-stream');
+    res.setHeader(
+      'Cache-Control',
+      path.startsWith('/assets/') ? 'public,max-age=31536000,immutable' : 'no-store',
+    );
+    res.writeHead(200);
+    res.end(req.method === 'HEAD' ? undefined : readFileSync(target));
+  };
+}
+
+function ownerExport(ledger, owner) {
+  const output = {
+    version: 1,
+    product: 'Nyumba',
+    exported_at: new Date().toISOString(),
+    profile: ledger.one('SELECT id,email,name,phone FROM landlords WHERE id=?', owner),
+    records: {},
+  };
+  const excluded = new Set(['landlords', 'sessions', 'account_tokens', 'auth_limits']);
+  for (const { name } of ledger.all("SELECT name FROM sqlite_master WHERE type='table'")) {
+    if (!/^[a-z_]+$/.test(name) || excluded.has(name)) continue;
+    if (ledger.all(`PRAGMA table_info(${name})`).some((column) => column.name === 'owner_id')) {
+      output.records[name] = ledger.all(`SELECT * FROM ${name} WHERE owner_id=?`, owner);
+    } else if (name === 'allocations') {
+      output.records.allocations = ledger.all(
+        'SELECT a.* FROM allocations a JOIN payments p ON p.id=a.payment_id WHERE p.owner_id=?',
+        owner,
+      );
+    }
+  }
+  return output;
+}
+
+export function createApp(ledger, frontend, options = {}) {
+  const production = options.production ?? process.env.NODE_ENV === 'production';
+  const origin = options.origin ?? process.env.PUBLIC_ORIGIN ?? '';
+  const accounts = new Accounts(ledger, {
+    origin,
+    secureCookies: options.secureCookies ?? production,
+    requireEmailVerification: options.requireEmailVerification ?? production,
+    sendMail: options.sendMail ?? smtpMailer(),
+  });
+  const trustedProxies = new Set(
+    (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
+  );
+  const server = http.createServer(async (req, res) => {
+    const requestId = randomUUID();
+    for (const [name, value] of Object.entries({
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'X-Frame-Options': 'DENY',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'X-Request-ID': requestId,
+    }))
+      res.setHeader(name, value);
+    if (production) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      );
+    }
+    const reply = (data, status = 200) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(data));
+    };
+    const attachment = (bytes, type, filename) => {
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Length': bytes.length,
+        'Cache-Control': 'private,no-store',
+      });
+      res.end(bytes);
+    };
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      const path = url.pathname;
+      let decoded = path;
+      for (let count = 0; count < 4; count++) {
+        const next = decodeURIComponent(decoded);
+        if (next === decoded) break;
+        decoded = next;
+      }
+      const resourcePath = decoded.replaceAll('\\', '/').toLowerCase();
+      if (
+        resourcePath.startsWith('/@fs/') ||
+        /(^|\/)(data|backend|tests|docs|scripts|\.git)(\/|$)/.test(resourcePath) ||
+        /(^|\/)\.env(?:\.|\/|$)/.test(resourcePath)
+      )
+        return reply({ error: 'Route not found' }, 404);
+      if (req.method === 'GET' && ['/api/health', '/api/ready'].includes(path)) {
+        ledger.one('SELECT 1');
+        if (path === '/api/ready' && options.readyCheck && !options.readyCheck())
+          return reply({ status: 'not-ready' }, 503);
+        if (path === '/api/ready' && production && !existsSync(join(root, 'dist', 'index.html')))
+          return reply({ status: 'not-ready' }, 503);
+        return reply({ status: 'ok', service: 'Nyumba', time_zone: 'Africa/Kampala' });
+      }
+      if (req.method === 'GET' && path === '/api/config')
+        return reply({
+          recovery_available: Boolean(accounts.sendMail),
+          recovery_enabled: Boolean(accounts.sendMail),
+          email_verification_required: accounts.requireVerification,
+        });
+      if (!path.startsWith('/api/')) {
+        if (frontend) return frontend(req, res);
+        return reply({ error: 'Frontend unavailable' }, 404);
+      }
+      const write = !['GET', 'HEAD'].includes(req.method);
+      if (write) {
+        if (req.headers.origin && req.headers.origin !== (origin || `http://${req.headers.host}`))
+          return reply({ error: 'Origin not allowed' }, 403);
+        if (req.headers['sec-fetch-site'] === 'cross-site')
+          return reply({ error: 'Cross-site request denied' }, 403);
+        if (!(req.headers['content-type'] || '').startsWith('application/json'))
+          return reply({ error: 'JSON content required' }, 415);
+      }
+      let body = {};
+      if (write) {
+        const chunks = [];
+        let length = 0;
+        for await (const chunk of req) {
+          length += chunk.length;
+          if (length > 65536) throw fail('Request is too large', 413);
+          chunks.push(chunk);
+        }
+        try {
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        } catch {
+          throw fail('Invalid JSON');
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body))
+          throw fail('JSON object required');
+      }
+      const remote = req.socket.remoteAddress || 'unknown';
+      const forwarded = String(req.headers['x-forwarded-for'] || '')
+        .split(',')
+        .map((value) => value.trim())
+        .at(-1);
+      const ip = trustedProxies.has(remote) && forwarded && isIP(forwarded) ? forwarded : remote;
+      if (req.method === 'POST' && ['/api/register', '/api/login'].includes(path)) {
+        const result = await accounts[path === '/api/register' ? 'register' : 'login'](body, ip);
+        if (result.token) res.setHeader('Set-Cookie', accounts.cookie(result.token));
+        return reply(result.profile);
+      }
+      if (req.method === 'POST' && ['/api/recovery/request', '/api/forgot-password'].includes(path))
+        return reply(await accounts.requestRecovery(body, ip));
+      if (req.method === 'POST' && ['/api/recovery/reset', '/api/reset-password'].includes(path)) {
+        const result = await accounts.resetPassword(body);
+        res.setHeader('Set-Cookie', accounts.cookie('', true));
+        return reply(result);
+      }
+      if (req.method === 'POST' && path === '/api/verify-email')
+        return reply(accounts.verifyEmail(body.token));
+      if (req.method === 'POST' && path === '/api/verification/request')
+        return reply(await accounts.requestVerification(body, ip));
+      const session = accounts.session(req.headers.cookie);
+      if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
+      const owner = session.owner_id;
+      if (req.method === 'POST' && path === '/api/logout') {
+        ledger.run('DELETE FROM sessions WHERE token_hash=?', session.tokenHash);
+        res.setHeader('Set-Cookie', accounts.cookie('', true));
+        return reply({ ok: true });
+      }
+      if (req.method === 'GET' && path === '/api/me') return reply(accounts.publicProfile(owner));
+      if (req.method === 'PUT' && path === '/api/profile')
+        return reply(accounts.updateProfile(owner, body));
+      if (req.method === 'POST' && ['/api/password', '/api/change-password'].includes(path)) {
+        const result = await accounts.changePassword(owner, body);
+        res.setHeader('Set-Cookie', accounts.cookie('', true));
+        return reply(result);
+      }
+      if (req.method === 'GET' && path === '/api/account/export') {
+        const payload = Buffer.from(JSON.stringify(ownerExport(ledger, owner), null, 2));
+        ledger.audit(owner, 'account.export', owner);
+        return attachment(payload, 'application/json; charset=utf-8', 'nyumba-account-export.json');
+      }
+      if (req.method === 'GET' && path === '/api/portfolio') return reply(ledger.portfolio(owner));
+      if (req.method === 'GET' && path === '/api/tenants/search') {
+        const query = (url.searchParams.get('q') || '').trim();
+        if (query.length < 2) return reply({ tenants: [], next_cursor: null });
+        if (query.length > 200) throw fail('Tenant name is too long');
+        const cursor = Number(url.searchParams.get('cursor') || 0);
+        if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > 100000)
+          throw fail('Invalid search cursor');
+        const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+        const matches = ledger.all(
+          "SELECT id,name,phone FROM tenants WHERE owner_id=? AND name LIKE ? ESCAPE '\\' ORDER BY name,id LIMIT 21 OFFSET ?",
+          owner,
+          pattern,
+          cursor,
+        );
+        const tenants = matches.slice(0, 20).map((tenant) => ({
+          ...tenant,
+          rentals: ledger
+            .all(
+              `
+          SELECT t.id,t.start_date,t.end_date,t.rent,t.frequency,t.billing_start,u.number unit,p.name property
+          FROM tenancies t JOIN units u ON u.id=t.unit_id JOIN properties p ON p.id=u.property_id
+          WHERE t.owner_id=? AND t.tenant_id=? AND u.owner_id=? AND p.owner_id=? ORDER BY t.start_date DESC LIMIT 100`,
+              owner,
+              tenant.id,
+              owner,
+              owner,
+            )
+            .map((rental) => ({
+              ...rental,
+              rent:
+                typeof ledger.rentAt === 'function'
+                  ? ledger.rentAt(owner, rental.id, today())
+                  : rental.rent,
+              ...ledger.suggestRentPeriod(owner, rental.id),
+            })),
+        }));
+        return reply({ tenants, next_cursor: matches.length > 20 ? cursor + 20 : null });
+      }
+      if (req.method === 'POST' && /^\/api\/(properties|units|tenants|tenancies)$/.test(path))
+        return reply(ledger.create(owner, path.slice(5), body), 201);
+      const edit = path.match(/^\/api\/(properties|units|tenants)\/([\w-]+)$/);
+      if (req.method === 'PUT' && edit) return reply(ledger.edit(owner, edit[1], edit[2], body));
+      const end = path.match(/^\/api\/tenancies\/([\w-]+)\/end$/);
+      if (req.method === 'POST' && end)
+        return reply(ledger.endTenancy(owner, end[1], body.end_date));
+      const rates = path.match(/^\/api\/tenancies\/([\w-]+)\/rates$/);
+      if (req.method === 'POST' && rates) return reply(ledger.changeRent(owner, rates[1], body));
+      if (req.method === 'POST' && path === '/api/billing') return reply(ledger.billing(owner));
+      if (req.method === 'POST' && path === '/api/payments/preview')
+        return reply(ledger.preview(owner, body));
+      if (req.method === 'POST' && path === '/api/payments')
+        return reply(ledger.pay(owner, body), 201);
+      const request = path.match(/^\/api\/payments\/requests\/([\w-]+)$/);
+      if (req.method === 'GET' && request) {
+        const saved = ledger.one(
+          'SELECT r.id FROM payments p JOIN receipts r ON r.payment_id=p.id WHERE p.owner_id=? AND r.owner_id=? AND p.request_key=?',
+          owner,
+          owner,
+          request[1],
+        );
+        return saved
+          ? reply(ledger.receipt(owner, saved.id))
+          : reply({ error: 'Record not found' }, 404);
+      }
+      const correction = path.match(/^\/api\/payments\/([\w-]+)\/correct$/);
+      if (req.method === 'POST' && correction)
+        return reply(ledger.correct(owner, correction[1], body), 201);
+      const receipt = path.match(/^\/api\/receipts\/([\w-]+)(\/pdf)?$/);
+      if (req.method === 'GET' && receipt) {
+        const record = ledger.receipt(owner, receipt[1]);
+        if (!receipt[2]) return reply(record);
+        ledger.audit(owner, 'receipt.download', record.id);
+        return attachment(
+          await receiptPdf(record, url.searchParams.get('paper') || 'A4'),
+          'application/pdf',
+          `nyumba-${record.number}.pdf`,
+        );
+      }
+      const filters = Object.fromEntries(url.searchParams);
+      if (req.method === 'GET' && path === '/api/reports')
+        return reply(ledger.report(owner, filters));
+      if (req.method === 'GET' && path === '/api/reports/pdf') {
+        const report = ledger.report(owner, filters);
+        ledger.audit(owner, 'report.download', owner, filters);
+        return attachment(await reportPdf(report), 'application/pdf', 'nyumba-rent-report.pdf');
+      }
+      if (req.method === 'GET' && path === '/api/export') {
+        const report = ledger.report(owner, filters);
+        const rows = [['Receipt', 'Payment date', 'Tenant', 'Property', 'Unit', 'UGX', 'Status']];
+        for (const payment of report.payments) {
+          const record = payment.snapshot || ledger.receipt(owner, payment.receipt_id);
+          rows.push([
+            record.number,
+            record.payment_date,
+            record.tenant_name,
+            record.property,
+            record.unit,
+            record.amount,
+            payment.corrected ? 'Corrected' : payment.reversed ? 'Historical reversed' : 'Valid',
+          ]);
+        }
+        ledger.audit(owner, 'report.export', owner, filters);
+        return attachment(
+          Buffer.from('\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n')),
+          'text/csv; charset=utf-8',
+          'nyumba-collections.csv',
+        );
+      }
+      return reply({ error: 'Route not found' }, 404);
+    } catch (error) {
+      const constraint = /constraint|UNIQUE|CHECK|overlapping/i.test(error.message || '');
+      const internal =
+        (Boolean(error.code && /SQLITE/.test(error.code)) || error instanceof TypeError) &&
+        !constraint;
+      const status = error.status || (internal ? 500 : constraint ? 409 : 400);
+      if (status >= 500)
+        console.error(
+          JSON.stringify({
+            event: 'request.failed',
+            request_id: requestId,
+            status,
+            code: error.code || 'operation_failed',
+          }),
+        );
+      return reply(
+        {
+          error: internal
+            ? 'Unable to complete this request. Please try again or contact support.'
+            : /UNIQUE constraint/.test(error.message)
+              ? 'This record already exists'
+              : error.message || 'Unable to complete request',
+          request_id: requestId,
+        },
+        status,
+      );
+    }
+  });
+  server.accounts = accounts;
+  server.requestTimeout = 30000;
+  server.headersTimeout = 10000;
+  return server;
+}
+
+export async function startServer(env = process.env) {
+  const production = env.NODE_ENV === 'production';
+  if (production) {
+    if (!env.PUBLIC_ORIGIN || !/^https:\/\/[^/]+$/.test(env.PUBLIC_ORIGIN))
+      throw new Error(
+        'Production requires PUBLIC_ORIGIN=https://your-domain without a trailing slash',
+      );
+    if (!env.SMTP_HOST || !env.MAIL_FROM)
+      throw new Error(
+        'Configure SMTP_HOST and MAIL_FROM for production account verification/recovery',
+      );
+    if (!env.NYUMBA_DATA_DIR || !env.BACKUP_DIR || !env.BACKUP_KEY)
+      throw new Error('Production requires persistent NYUMBA_DATA_DIR, BACKUP_DIR and BACKUP_KEY');
+    backupKey(env.BACKUP_KEY);
+    if (!existsSync(join(root, 'dist', 'index.html')))
+      throw new Error('Build Nyumba before production startup');
+  }
+  const dataDirectory = resolve(env.NYUMBA_DATA_DIR || join(root, 'data'));
+  if (production) {
+    const publicDirectory = resolve(root, 'dist');
+    for (const directory of [dataDirectory, resolve(env.BACKUP_DIR)]) {
+      if (directory === publicDirectory || directory.startsWith(publicDirectory + sep))
+        throw new Error('Database and backups must stay outside the built public directory');
+    }
+    if (resolve(env.BACKUP_DIR) === dataDirectory)
+      throw new Error('BACKUP_DIR must be separate from NYUMBA_DATA_DIR');
+  }
+  mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+  const ledger = new Ledger(join(dataDirectory, 'nyumba.sqlite'));
+  let vite;
+  let frontend = productionAssets();
+  if (!production && env.NYUMBA_LOCAL_BUILT !== 'true') {
+    const { createServer } = await import('vite');
+    vite = await createServer({
+      root,
+      base: '/',
+      server: {
+        middlewareMode: true,
+        fs: {
+          deny: [
+            '.env',
+            '.env.*',
+            '*.{crt,pem}',
+            '**/.git/**',
+            '**/data/**',
+            '**/backend/**',
+            '**/tests/**',
+            '**/docs/**',
+            '**/scripts/**',
+          ],
+        },
+      },
+      appType: 'spa',
+    });
+    frontend = (req, res) => vite.middlewares(req, res);
+  }
+  let billingHealthy = true;
+  let lastBackupAt = 0;
+  const server = createApp(ledger, frontend, {
+    production,
+    origin: env.PUBLIC_ORIGIN || '',
+    secureCookies: production,
+    trustedProxyIps: env.TRUST_PROXY_IPS || '',
+    requireEmailVerification: production,
+    sendMail: smtpMailer(env),
+    readyCheck: () =>
+      !production || (billingHealthy && lastBackupAt > Date.now() - 48 * 60 * 60 * 1000),
+  });
+  const runBilling = () => {
+    try {
+      for (const { id } of ledger.all('SELECT id FROM landlords')) ledger.billing(id);
+      billingHealthy = true;
+    } catch (error) {
+      billingHealthy = false;
+      console.error(
+        JSON.stringify({ event: 'billing.failed', code: error.code || 'operation_failed' }),
+      );
+    }
+  };
+  runBilling();
+  const billingTimer = setInterval(runBilling, 15 * 60 * 1000);
+  billingTimer.unref();
+  let backupRunning = false;
+  const runBackup = async () => {
+    if (!env.BACKUP_DIR || !env.BACKUP_KEY || backupRunning) return;
+    backupRunning = true;
+    try {
+      const name = `nyumba-${new Date().toISOString().replaceAll(':', '-')}-${randomUUID().slice(0, 8)}.nyb`;
+      await createBackup(ledger.db, join(resolve(env.BACKUP_DIR), name), env.BACKUP_KEY);
+      lastBackupAt = Date.now();
+      await pruneBackups(env.BACKUP_DIR, Number(env.BACKUP_RETENTION_DAYS || 30));
+      console.log(JSON.stringify({ event: 'backup.completed', filename: name }));
+    } catch (error) {
+      console.error(
+        JSON.stringify({ event: 'backup.failed', code: error.code || 'backup_failed' }),
+      );
+    } finally {
+      backupRunning = false;
+    }
+  };
+  await runBackup();
+  if (production && (!billingHealthy || !lastBackupAt))
+    throw new Error(
+      'Initial billing or encrypted backup failed. Resolve the logged operation before starting production.',
+    );
+  const backupTimer = setInterval(runBackup, 24 * 60 * 60 * 1000);
+  backupTimer.unref();
+  const port = Number(env.PORT || 4173);
+  await new Promise((done, reject) => {
+    server.once('error', reject);
+    server.listen(port, env.HOST || (production ? '0.0.0.0' : '127.0.0.1'), done);
+  });
+  console.log(
+    `Nyumba ${production ? 'production service' : 'local preview'} listening on port ${port}`,
+  );
+  const shutdown = async () => {
+    clearInterval(billingTimer);
+    clearInterval(backupTimer);
+    await new Promise((done) => server.close(done));
+    await vite?.close();
+    ledger.db.close();
+  };
+  process.once('SIGTERM', () => shutdown().then(() => process.exit(0)));
+  process.once('SIGINT', () => shutdown().then(() => process.exit(0)));
+  return { server, ledger, shutdown };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  startServer().catch((error) => {
+    console.error(`Nyumba startup failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

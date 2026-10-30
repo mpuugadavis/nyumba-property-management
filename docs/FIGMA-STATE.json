@@ -1,0 +1,23 @@
+{
+  "runId": "nyumba-2026-10-30",
+  "fileKey": "PCaI0psdcZFWVk9SfBZWYa",
+  "sessionId": "a29449ba-2659-48b5-a2cf-58b0c5efd7b5",
+  "scope": "Initial brand and responsive overview concepts plus manual receipt",
+  "frames": {
+    "brand": "2:171",
+    "desktopOverview": "2:176",
+    "mobileOverview": "2:217",
+    "manualReceipt": "5:8"
+  },
+  "collections": {"Nyumba Color": "VariableCollectionId:4:8"},
+  "variables": {
+    "navy": "VariableID:4:9",
+    "teal": "VariableID:4:10",
+    "canvas": "VariableID:4:11",
+    "surface": "VariableID:4:12",
+    "ink": "VariableID:4:13",
+    "muted": "VariableID:4:14"
+  },
+  "completed": ["File created", "Library discovery", "Editable brand/desktop/mobile concepts", "Color bindings", "Font-family audit", "Manual receipt concept"],
+  "pending": ["Complete all requested desktop/mobile screens", "Full component library and states", "Interactive prototype", "Design/code parity audit"]
+}

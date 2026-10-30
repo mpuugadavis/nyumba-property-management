@@ -1,0 +1,2079 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  Building2,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  FileText,
+  Home,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Plus,
+  ReceiptText,
+  Search,
+  ShieldCheck,
+  Users,
+  Wallet,
+  X,
+  Bell,
+  Download,
+  Printer,
+  Settings,
+  CalendarDays,
+} from 'lucide-react';
+import './style.css';
+import { EntityEditor, TenancyAction, Reports, AccountSettings, Recovery } from './workflows';
+
+type Row = Record<string, any>;
+type Portfolio = {
+  properties: Row[];
+  units: Row[];
+  tenants: Row[];
+  tenancies: Row[];
+  payments: Row[];
+  charges: Row[];
+  summary: Row;
+  today: string;
+};
+const ugx = (n: number) =>
+  new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 }).format(n || 0);
+const money = (n: number) => `UGX ${ugx(n)}`;
+async function api(path: string, body?: Row, method = 'POST') {
+  const response = await fetch(
+    `/api/${path}`,
+    body === undefined
+      ? {}
+      : {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+  );
+  const result = await response
+    .json()
+    .catch(() => ({ error: 'The server returned an unreadable response. Please retry.' }));
+  if (!response.ok)
+    throw Object.assign(new Error(result.error || 'Request failed'), { status: response.status });
+  return result;
+}
+function Mark() {
+  return (
+    <span className="brand-mark">
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M3 11 12 3l9 8M6 9v11h5v-6h3v6h4V9"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+function Field({ label, name, type = 'text', required = true, defaultValue, ...rest }: any) {
+  return (
+    <label className="field">
+      {label}
+      <input name={name} type={type} required={required} defaultValue={defaultValue} {...rest} />
+    </label>
+  );
+}
+function Select({ label, name, children, ...rest }: any) {
+  return (
+    <label className="field">
+      {label}
+      <select name={name} aria-label={label} required {...rest}>
+        {children}
+      </select>
+    </label>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState<Row | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [register, setRegister] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [data, setData] = useState<Portfolio | null>(null);
+  const [page, setPage] = useState('Overview');
+  const [modal, setModal] = useState('');
+  const [sidebar, setSidebar] = useState(false);
+  const [query, setQuery] = useState('');
+  const [receipt, setReceipt] = useState<Row | null>(null);
+  const [preview, setPreview] = useState<Row | null>(null);
+  const [payment, setPayment] = useState<Row | null>(null);
+  const [paper, setPaper] = useState('A4');
+  const [periodStart, setPeriodStart] = useState('');
+  const [periodEnd, setPeriodEnd] = useState('');
+  const [tenantSearch, setTenantSearch] = useState('');
+  const [tenantMatches, setTenantMatches] = useState<Row[]>([]);
+  const [selectedRental, setSelectedRental] = useState<Row | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [editItem, setEditItem] = useState<Row | null>(null);
+  const [editKind, setEditKind] = useState('');
+  const [reportTenant, setReportTenant] = useState('');
+  const [pendingDraft, setPendingDraft] = useState<Row | null>(null);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [resetToken, setResetToken] = useState(
+    () => new URLSearchParams(window.location.search).get('reset_token') || '',
+  );
+  const [config, setConfig] = useState<Row | null>(null);
+  const [startupError, setStartupError] = useState('');
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const activeBeforeDialog = useRef<HTMLElement | null>(null);
+  const refresh = async () => setData(await api('portfolio'));
+  const startup = async () => {
+    setLoaded(false);
+    setStartupError('');
+    try {
+      const u = await api('me');
+      setUser(u);
+      await refresh();
+    } catch (e: any) {
+      if (e.status !== 401)
+        setStartupError(
+          e.message || 'Unable to connect to Nyumba. Check your connection and retry.',
+        );
+    } finally {
+      setLoaded(true);
+    }
+  };
+  useEffect(() => {
+    void startup();
+    api('config')
+      .then(setConfig)
+      .catch(() => {});
+    const token = new URLSearchParams(window.location.search).get('verify_token');
+    if (token)
+      api('verify-email', { token })
+        .then((r) => {
+          setNotice(r.message || 'Email verified. Please sign in.');
+          window.history.replaceState({}, '', window.location.pathname);
+        })
+        .catch((e) => setError(e.message));
+  }, []);
+  useEffect(() => {
+    if (!user) {
+      setPendingDraft(null);
+      return;
+    }
+    try {
+      const raw = sessionStorage.getItem(`nyumba-rent-draft-${user.id}`);
+      const draft = raw ? JSON.parse(raw) : null;
+      if (draft) draft.submitted = draft.submitted !== false;
+      setPendingDraft(draft);
+    } catch {
+      setNotice(
+        'Saved draft recovery is unavailable in this browser. Keep this page open until the receipt is shown.',
+      );
+    }
+  }, [user?.id]);
+  useEffect(() => {
+    if (!modal) return;
+    activeBeforeDialog.current = document.activeElement as HTMLElement;
+    const dialog = dialogRef.current;
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const first = dialog?.querySelector<HTMLElement>(
+      'input:not([disabled]),select:not([disabled]),button:not([disabled]),a[href]',
+    );
+    first?.focus();
+    const handle = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const nodes = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',
+        ),
+      ).filter((n) => n.getClientRects().length);
+      if (!nodes.length) {
+        event.preventDefault();
+        return;
+      }
+      if (
+        event.shiftKey &&
+        (document.activeElement === nodes[0] || !dialog.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        nodes.at(-1)?.focus();
+      } else if (!event.shiftKey && document.activeElement === nodes.at(-1)) {
+        event.preventDefault();
+        nodes[0].focus();
+      }
+    };
+    document.addEventListener('keydown', handle);
+    return () => {
+      document.removeEventListener('keydown', handle);
+      document.body.style.overflow = oldOverflow;
+      activeBeforeDialog.current?.focus();
+    };
+  }, [modal]);
+  useEffect(() => {
+    if (modal !== 'Record rent received' || tenantSearch.trim().length < 2 || selectedRental) {
+      setTenantMatches([]);
+      setSearching(false);
+      return;
+    }
+    let active = true;
+    setSearching(true);
+    setSearchError('');
+    const timer = setTimeout(() => {
+      api(`tenants/search?q=${encodeURIComponent(tenantSearch.trim())}`)
+        .then((result) => {
+          if (active) setTenantMatches(result.tenants);
+        })
+        .catch((e) => {
+          if (active) setSearchError(e.message);
+        })
+        .finally(() => {
+          if (active) setSearching(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [tenantSearch, modal, selectedRental]);
+  const close = () => {
+    setModal('');
+    setError('');
+    setPreview(null);
+    setPayment(null);
+    setTenantSearch('');
+    setTenantMatches([]);
+    setSelectedRental(null);
+    setPeriodStart('');
+    setPeriodEnd('');
+    setSearchError('');
+  };
+  const open = (name: string) => {
+    close();
+    setModal(name === 'Record rent received' && pendingDraft ? 'Pending rent record' : name);
+  };
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await fn();
+    } catch (e: any) {
+      setError(
+        e.status === 401
+          ? 'Your session expired. Sign in again to continue. Your pending rent record can be resumed.'
+          : e.message,
+      );
+      if (e.status === 401) {
+        close();
+        setUser(null);
+        setData(null);
+        setError(
+          'Your session expired. Sign in again to continue. Your pending rent record can be resumed.',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const formBody = (form: HTMLFormElement) => Object.fromEntries(new FormData(form)) as Row;
+  const create = (kind: string) => (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const body = formBody(e.currentTarget);
+    if (body.rent) body.rent = Number(body.rent);
+    if (body.frequency) body.frequency = Number(body.frequency);
+    void act(async () => {
+      await api(kind, body);
+      await refresh();
+      close();
+      setNotice('Saved to your portfolio.');
+    });
+  };
+  const showReceipt = (id: string) =>
+    void act(async () => {
+      setReceipt(await api(`receipts/${id}`));
+      open('Receipt');
+    });
+  const filter = (r: Row) => JSON.stringify(r).toLowerCase().includes(query.toLowerCase());
+  const openEditor = (kind: string, item: Row) => {
+    open(`Edit ${kind === 'properties' ? 'property' : kind === 'units' ? 'unit' : 'tenant'}`);
+    setEditKind(kind);
+    setEditItem(item);
+  };
+  const openTenancy = (mode: string, item: Row) => {
+    open(mode === 'end' ? 'Move out tenant' : 'Change rent');
+    setEditItem(item);
+  };
+  const saved = async () => {
+    await refresh();
+    close();
+    setNotice('Changes saved. Historical receipts have been preserved.');
+  };
+  const rememberDraft = (draft: Row) => {
+    if (!user) return;
+    try {
+      sessionStorage.setItem(`nyumba-rent-draft-${user.id}`, JSON.stringify(draft));
+      setPendingDraft(draft);
+    } catch {
+      throw new Error(
+        'Cannot save the request identity in this browser. Enable browser storage before recording rent.',
+      );
+    }
+  };
+  const clearDraft = () => {
+    if (user) sessionStorage.removeItem(`nyumba-rent-draft-${user.id}`);
+    setPendingDraft(null);
+  };
+  const resumeDraft = () =>
+    void act(async () => {
+      if (!pendingDraft) return;
+      const draft = pendingDraft;
+      close();
+      setModal('Pending rent record');
+      setSelectedRental(draft.rental);
+      setTenantSearch(draft.rental.tenant_name);
+      setPeriodStart(draft.body.period_start);
+      setPeriodEnd(draft.body.period_end);
+      setPayment(draft.body);
+      try {
+        const existing = await api(
+          `payments/requests/${encodeURIComponent(draft.body.request_key)}`,
+        );
+        setReceipt(existing);
+        setModal('Receipt');
+        clearDraft();
+        await refresh().catch(() =>
+          setNotice('Receipt recovered. Portfolio refresh failed; retry from the overview.'),
+        );
+      } catch (e: any) {
+        if (e.status !== 404) throw e;
+        const checked = await api('payments/preview', draft.body);
+        setPreview(checked);
+        setModal('Record rent received');
+      }
+    });
+
+  if (!loaded) return <div className="loading">Opening Nyumba…</div>;
+  if (startupError)
+    return (
+      <div className="loading">
+        <div>
+          <p role="alert">{startupError}</p>
+          <button className="primary" onClick={() => void startup()}>
+            Retry connection
+          </button>
+        </div>
+      </div>
+    );
+  if (!user)
+    return (
+      <div className="auth-shell">
+        <section className="auth-story">
+          <div className="brand">
+            <Mark />
+            nyumba<span className="brand-dot">.</span>
+          </div>
+          <div>
+            <span className="eyebrow light">BUILT AROUND YOUR PEACE OF MIND</span>
+            <h1>
+              A clearer view
+              <br />
+              of the place
+              <br />
+              you’ve built.
+            </h1>
+            <p>
+              Properties, tenants and rent.
+              <br />
+              One calm place to manage it all.
+            </p>
+          </div>
+          <div className="auth-footer">
+            <ShieldCheck size={19} /> Made for landlords in Uganda <span>UGX · Kampala time</span>
+          </div>
+        </section>
+        <section className="auth-form">
+          <div className="mobile-brand">
+            <Mark />
+            nyumba.
+          </div>
+          <span className="eyebrow">YOUR PROPERTIES. YOUR PEACE OF MIND.</span>
+          {recoveryMode || resetToken ? (
+            <Recovery
+              request={api}
+              token={resetToken}
+              onDone={() => {
+                setRecoveryMode(false);
+                setResetToken('');
+                window.history.replaceState({}, '', window.location.pathname);
+              }}
+            />
+          ) : (
+            <>
+              {' '}
+              <h2>{register ? 'Make room for simpler management.' : 'Welcome home.'}</h2>
+              <p className="muted">
+                {register
+                  ? 'Create your landlord account to begin.'
+                  : 'Sign in to look after your portfolio.'}
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const body = formBody(e.currentTarget);
+                  void act(async () => {
+                    const u = await api(register ? 'register' : 'login', body);
+                    if (u.verification_required) {
+                      setNotice(
+                        u.message || 'Check your email to verify your account before signing in.',
+                      );
+                      setRegister(false);
+                      return;
+                    }
+                    setUser(u);
+                    await refresh();
+                  });
+                }}
+              >
+                {register && (
+                  <>
+                    <Field label="Your full name" name="name" autoComplete="name" />
+                    <Field
+                      label="Telephone"
+                      name="phone"
+                      type="tel"
+                      placeholder="+256…"
+                      autoComplete="tel"
+                    />
+                  </>
+                )}
+                <Field label="Email address" name="email" type="email" autoComplete="email" />
+                <Field
+                  label="Password"
+                  name="password"
+                  type="password"
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete={register ? 'new-password' : 'current-password'}
+                />
+                {register && (
+                  <p className="small muted">
+                    Use at least 12 characters. This local development version does not accept
+                    national ID uploads.
+                  </p>
+                )}
+                {error && (
+                  <div className="error" role="alert">
+                    {error}
+                  </div>
+                )}
+                <button className="primary wide" disabled={busy}>
+                  {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
+                  <ArrowRight size={17} />
+                </button>
+              </form>
+              {notice && (
+                <div className="notice" role="status">
+                  {notice}
+                </div>
+              )}
+              {!register && (
+                <button
+                  className="link"
+                  onClick={() => {
+                    setRecoveryMode(true);
+                    setError('');
+                  }}
+                >
+                  Forgot password?
+                </button>
+              )}
+              {!register && config?.recovery_available === false && (
+                <p className="small muted">
+                  Email recovery is not configured. Contact the system operator if you cannot sign
+                  in.
+                </p>
+              )}
+              <p className="small">
+                {register ? 'Already have an account?' : 'New to Nyumba?'}{' '}
+                <button
+                  className="link"
+                  onClick={() => {
+                    setRegister(!register);
+                    setError('');
+                  }}
+                >
+                  {register ? 'Sign in' : 'Create an account'}
+                </button>
+              </p>
+            </>
+          )}
+          <p className="local-note">
+            <ShieldCheck size={15} /> Local development · not a live commercial service
+          </p>
+        </section>
+      </div>
+    );
+  if (!data)
+    return (
+      <div className="loading">
+        <div>
+          <p role="status">{error || 'Loading your portfolio…'}</p>
+          <button className="primary" onClick={() => void act(refresh)}>
+            Retry
+          </button>
+          <button
+            className="secondary"
+            onClick={() => {
+              setUser(null);
+              setData(null);
+            }}
+          >
+            Return to sign in
+          </button>
+        </div>
+      </div>
+    );
+  const d = data;
+  const currentTenancies = d.tenancies.filter(
+    (t) => t.start_date <= d.today && (!t.end_date || t.end_date > d.today),
+  );
+  const tenantName = (id: string) => d.tenants.find((t) => t.id === id)?.name || 'Tenant';
+  const tenancyLabel = (t: Row) =>
+    `${tenantName(t.tenant_id)} · ${d.units.find((u) => u.id === t.unit_id)?.number || ''}`;
+  const propertyName = (id: string) => d.properties.find((p) => p.id === id)?.name || '';
+  const nav = [
+    { name: 'Overview', icon: LayoutDashboard },
+    { name: 'Properties', icon: Building2 },
+    { name: 'Tenants', icon: Users },
+    { name: 'Rent records', icon: Wallet },
+    { name: 'Receipts', icon: ReceiptText },
+    { name: 'Reports', icon: FileText },
+  ];
+  const overdue = d.charges.filter((c) => c.balance > 0 && c.due_date < d.today);
+  const nextDue = d.tenancies
+    .map<Row>((t) => {
+      const last = d.charges
+        .filter((c) => c.tenancy_id === t.id)
+        .sort((a, b) => b.period_start.localeCompare(a.period_start))[0];
+      return { ...t, due: last?.period_end || t.billing_start };
+    })
+    .filter((t) => (!t.end_date || t.due < t.end_date) && t.due >= d.today)
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const heading: Row = {
+    Overview: 'Your portfolio, at a glance.',
+    Properties: 'Good places. Well managed.',
+    Tenants: 'The people who call it home.',
+    'Rent records': 'Every shilling accounted for.',
+    Receipts: 'A record you can rely on.',
+    Reports: 'Clarity behind the numbers.',
+    Notifications: 'Stay one step ahead.',
+    Settings: 'Your Nyumba account.',
+  };
+  const paymentRows = (rows: Row[]) => (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tenant / unit</th>
+            <th>Payment date</th>
+            <th>Method</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => {
+            const t = d.tenancies.find((t) => t.id === p.tenancy_id)!;
+            return (
+              <tr key={p.id}>
+                <td>
+                  <strong>{tenantName(t.tenant_id)}</strong>
+                  <span className="subtext">
+                    Unit {d.units.find((u) => u.id === t.unit_id)?.number}
+                  </span>
+                </td>
+                <td>{p.payment_date}</td>
+                <td>
+                  <span className="cash-dot" /> Cash
+                </td>
+                <td className="amount">{money(p.amount)}</td>
+                <td>
+                  <span
+                    className={`badge ${p.corrected ? 'warning' : p.reversed ? 'danger' : 'success'}`}
+                  >
+                    {p.corrected ? 'Corrected' : p.reversed ? 'Reversed' : 'Recorded'}
+                  </span>
+                </td>
+                <td>
+                  <button
+                    className="icon-button"
+                    title="View receipt"
+                    onClick={() => showReceipt(p.receipt_id)}
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!rows.length && (
+        <Empty
+          title="No rent records yet"
+          text="Your manual rent records will appear here, with a receipt for every payment."
+          action="Record rent received"
+          onClick={() => open('Record rent received')}
+        />
+      )}
+    </div>
+  );
+  const metrics = (
+    <div className="metrics">
+      {[
+        {
+          label: 'Rent received',
+          value: money(d.summary.cash),
+          note: 'Manually recorded · all time',
+          icon: Wallet,
+          tone: 'green',
+        },
+        {
+          label: 'Outstanding rent',
+          value: money(d.summary.balance),
+          note: `${money(d.summary.overdue)} overdue`,
+          icon: CalendarDays,
+          tone: 'amber',
+        },
+        {
+          label: 'Occupancy',
+          value: `${d.summary.occupancy}%`,
+          note: `${d.summary.occupied} occupied · ${d.summary.vacant} vacant`,
+          icon: Home,
+          tone: 'blue',
+        },
+        {
+          label: 'Your properties',
+          value: String(d.properties.length),
+          note: `${d.units.length} rental units in your portfolio`,
+          icon: Building2,
+          tone: 'green',
+        },
+      ].map((m) => (
+        <article className="metric" key={m.label}>
+          <div className="metric-top">
+            {m.label}
+            <span className={`metric-icon ${m.tone}`}>
+              <m.icon size={18} />
+            </span>
+          </div>
+          <div className="metric-value">{m.value}</div>
+          <p>{m.note}</p>
+        </article>
+      ))}
+    </div>
+  );
+  return (
+    <div className="app-shell">
+      {sidebar && (
+        <button className="scrim" aria-label="Close menu" onClick={() => setSidebar(false)} />
+      )}
+      <aside inert={Boolean(modal)} className={sidebar ? 'sidebar shown' : 'sidebar'}>
+        <div className="brand">
+          <Mark />
+          nyumba<span className="brand-dot">.</span>
+        </div>
+        <div className="workspace">
+          <span className="workspace-icon">
+            <Building2 size={18} />
+          </span>
+          <div>
+            <strong>My portfolio</strong>
+            <small>Landlord workspace</small>
+          </div>
+          <span className="tiny-badge">UG</span>
+        </div>
+        <span className="nav-label">MANAGE</span>
+        <nav>
+          {nav.map((n) => (
+            <button
+              key={n.name}
+              className={page === n.name ? 'active' : ''}
+              onClick={() => {
+                setPage(n.name);
+                setQuery('');
+                setSidebar(false);
+              }}
+            >
+              <n.icon size={19} />
+              {n.name}
+              {page === n.name && <span className="nav-active-dot" />}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <button onClick={() => setPage('Notifications')}>
+            <Bell size={18} />
+            Notifications{' '}
+            {overdue.length > 0 && <span className="nav-count">{overdue.length}</span>}
+          </button>
+          <button onClick={() => setPage('Settings')}>
+            <Settings size={18} />
+            Settings
+          </button>
+          <div className="help-card">
+            <CircleHelp size={21} />
+            <strong>A little peace of mind.</strong>
+            <p>
+              Keep your records together.
+              <br />
+              Make more room for life.
+            </p>
+            <button onClick={() => open('About Nyumba')}>
+              About this version <ArrowRight size={14} />
+            </button>
+          </div>
+          <div className="user">
+            <span className="avatar">{user.name.slice(0, 1)}</span>
+            <div>
+              <strong>{user.name}</strong>
+              <small>Landlord</small>
+            </div>
+            <button
+              className="icon-button"
+              title="Sign out"
+              onClick={() =>
+                void act(async () => {
+                  await api('logout', {});
+                  setUser(null);
+                  setData(null);
+                })
+              }
+            >
+              <LogOut size={17} />
+            </button>
+          </div>
+        </div>
+      </aside>
+      <div className="main-shell" inert={Boolean(modal)}>
+        <header className="topbar">
+          <div className="breadcrumb">
+            <button
+              className="icon-button mobile-menu"
+              aria-label="Open navigation"
+              onClick={() => setSidebar(true)}
+            >
+              <Menu size={20} />
+            </button>
+            My portfolio <ChevronRight size={14} />
+            <strong>{page}</strong>
+          </div>
+          <div className="top-right">
+            <span className="country">
+              <span /> Uganda · UGX
+            </span>
+            <button
+              className="icon-button"
+              title="Notifications"
+              onClick={() => setPage('Notifications')}
+            >
+              <Bell size={19} />
+            </button>
+            <span className="avatar small-avatar">{user.name.slice(0, 1)}</span>
+          </div>
+        </header>
+        <main>
+          <div className="page-heading">
+            <div>
+              <span className="eyebrow">
+                {page === 'Overview'
+                  ? `WELCOME BACK, ${user.name.split(' ')[0].toUpperCase()}`
+                  : 'YOUR LANDLORD WORKSPACE'}
+              </span>
+              <h1>{heading[page]}</h1>
+              <p className="muted">
+                {page === 'Overview'
+                  ? 'A little clarity for everything you’re building.'
+                  : `Manage your ${page.toLowerCase()} with confidence.`}
+              </p>
+            </div>
+            <div className="heading-actions">
+              {page === 'Overview' && (
+                <span className="date-pill">
+                  <CalendarDays size={15} />
+                  {d.today}
+                </span>
+              )}
+              <button
+                className="primary"
+                onClick={() =>
+                  open(
+                    page === 'Properties'
+                      ? 'Add property'
+                      : page === 'Tenants'
+                        ? 'Add tenant'
+                        : 'Record rent received',
+                  )
+                }
+              >
+                <Plus size={17} />
+                {page === 'Properties'
+                  ? 'Add property'
+                  : page === 'Tenants'
+                    ? 'Add tenant'
+                    : 'Record rent received'}
+              </button>
+            </div>
+          </div>
+          {error && !modal && (
+            <div className="error" role="alert">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="notice" role="status">
+              <Check size={16} />
+              {notice}
+              <button className="icon-button" title="Dismiss" onClick={() => setNotice('')}>
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          {pendingDraft && modal !== 'Record rent received' && (
+            <div className="notice">
+              <FileText size={17} />
+              <span>
+                A rent record is waiting to be checked. Resume it to avoid entering it twice.
+              </span>
+              <button className="link" onClick={resumeDraft}>
+                Resume record
+              </button>
+              {!pendingDraft.submitted && (
+                <button
+                  className="link"
+                  onClick={() => {
+                    clearDraft();
+                    setNotice('Unsubmitted draft discarded.');
+                  }}
+                >
+                  Discard unsaved draft
+                </button>
+              )}
+            </div>
+          )}
+          {page === 'Overview' && (
+            <>
+              {metrics}
+              <div className="overview-grid">
+                <section className="panel portfolio-panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Your properties</h2>
+                      <p>The bigger picture, one property at a time.</p>
+                    </div>
+                    <button className="link" onClick={() => setPage('Properties')}>
+                      View all <ArrowRight size={15} />
+                    </button>
+                  </div>
+                  {!d.properties.length ? (
+                    <Empty
+                      title="Your next chapter starts here"
+                      text="Add your first property, then its units and tenants. We’ll help you keep track of the rest."
+                      action="Add your first property"
+                      onClick={() => open('Add property')}
+                    />
+                  ) : (
+                    d.properties.slice(0, 3).map((p, i) => {
+                      const units = d.units.filter((u) => u.property_id === p.id);
+                      const occupied = units.filter((u) =>
+                        currentTenancies.some((t) => t.unit_id === u.id),
+                      ).length;
+                      return (
+                        <div className="property-row" key={p.id}>
+                          <span className={`property-art art-${i % 3}`}>
+                            <Building2 size={26} />
+                          </span>
+                          <div className="property-row-info">
+                            <strong>{p.name}</strong>
+                            <small>
+                              {p.district} · {units.length} units
+                            </small>
+                          </div>
+                          <div className="occupancy-mini">
+                            <strong>
+                              {units.length ? Math.round((occupied / units.length) * 100) : 0}%{' '}
+                              <span>occupied</span>
+                            </strong>
+                            <div className="progress">
+                              <span
+                                style={{
+                                  width: `${units.length ? (occupied / units.length) * 100 : 0}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <button
+                            className="icon-button"
+                            title="Manage properties"
+                            onClick={() => setPage('Properties')}
+                          >
+                            <ChevronRight size={18} />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div className="portfolio-footer">
+                    <ShieldCheck size={16} /> Your portfolio. Always in perspective.
+                  </div>
+                </section>
+                <section className="due-card">
+                  <div className="due-top">
+                    <span className="eyebrow">NEEDS YOUR ATTENTION</span>
+                    <CalendarDays size={21} />
+                  </div>
+                  <h2>
+                    {overdue.length
+                      ? `${overdue.length} rent ${overdue.length === 1 ? 'period needs' : 'periods need'} a follow-up.`
+                      : 'A calmer collection day.'}
+                  </h2>
+                  <p>
+                    {overdue.length
+                      ? `${money(d.summary.overdue)} is overdue. See what’s outstanding and prepare a reminder.`
+                      : 'See outstanding balances, record cash, and issue a receipt in one simple flow.'}
+                  </p>
+                  <button onClick={() => setPage('Rent records')}>
+                    View rent tracker <ArrowRight size={17} />
+                  </button>
+                  <span className="due-decoration" aria-hidden="true">
+                    ⌂
+                  </span>
+                </section>
+              </div>
+              <section className="panel">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Recent rent records</h2>
+                    <p>Every collection, clearly recorded.</p>
+                  </div>
+                  <button className="link" onClick={() => setPage('Rent records')}>
+                    View all records <ArrowRight size={15} />
+                  </button>
+                </div>
+                {paymentRows(d.payments.slice(0, 5))}
+              </section>
+            </>
+          )}
+          {page === 'Properties' && (
+            <>
+              <div className="section-toolbar">
+                <p>
+                  {d.properties.length} properties · {d.units.length} units
+                </p>
+                <div>
+                  <button className="secondary" onClick={() => open('Add unit')}>
+                    <Plus size={16} />
+                    Add unit
+                  </button>
+                  <button className="secondary" onClick={() => open('Assign tenancy')}>
+                    Assign tenancy
+                  </button>
+                </div>
+              </div>
+              <div className="property-grid">
+                {d.properties.map((p, i) => (
+                  <article className="panel property-card" key={p.id}>
+                    <div className={`property-banner art-${i % 3}`}>
+                      <Building2 size={54} />
+                      <span className="badge">{p.type}</span>
+                    </div>
+                    <div className="property-content">
+                      <div className="entity-heading">
+                        <h2>{p.name}</h2>
+                        <button className="link" onClick={() => openEditor('properties', p)}>
+                          Edit property
+                        </button>
+                      </div>
+                      {Boolean(p.archived) && <span className="badge warning">Archived</span>}
+                      <p className="muted">
+                        {p.address} · {p.district}
+                      </p>
+                      <div className="unit-list">
+                        {d.units
+                          .filter((u) => u.property_id === p.id)
+                          .map((u) => {
+                            const t = currentTenancies.find((t) => t.unit_id === u.id);
+                            return (
+                              <div key={u.id}>
+                                <span>
+                                  <strong>Unit {u.number}</strong>
+                                  <small>{t ? tenantName(t.tenant_id) : 'Vacant'}</small>
+                                </span>
+                                <span>
+                                  {money(u.rent)}
+                                  <small>Reference rate</small>
+                                </span>
+                                <span className={`badge ${t ? 'success' : ''}`}>
+                                  {u.unavailable ? 'Unavailable' : t ? 'Occupied' : 'Vacant'}
+                                </span>
+                                <button className="link" onClick={() => openEditor('units', u)}>
+                                  Edit
+                                </button>
+                              </div>
+                            );
+                          })}
+                      </div>
+                      <button className="link" onClick={() => open('Add unit')}>
+                        <Plus size={15} />
+                        Add rental unit
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              {!d.properties.length && (
+                <Empty
+                  title="A home for your portfolio"
+                  text="Start with the name and location of your first property."
+                  action="Add property"
+                  onClick={() => open('Add property')}
+                />
+              )}
+            </>
+          )}
+          {page === 'Tenants' && (
+            <>
+              <div className="section-toolbar">
+                <label className="search">
+                  <Search size={17} />
+                  <input
+                    placeholder="Search tenants…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <button className="secondary" onClick={() => open('Assign tenancy')}>
+                  <Plus size={16} />
+                  Assign tenancy
+                </button>
+              </div>
+              <div className="tenant-grid">
+                {d.tenants.filter(filter).map((t) => {
+                  const tenancies = d.tenancies.filter((n) => n.tenant_id === t.id);
+                  const balance = d.charges
+                    .filter((c) => tenancies.some((n) => n.id === c.tenancy_id))
+                    .reduce((s, c) => s + c.balance, 0);
+                  return (
+                    <article className="panel tenant-card" key={t.id}>
+                      <span className="avatar">{t.name[0]}</span>
+                      <h2>{t.name}</h2>
+                      <p className="muted">{t.phone}</p>
+                      <div className="tenant-balance">
+                        <small>Outstanding rent</small>
+                        <strong>{money(balance)}</strong>
+                      </div>
+                      {tenancies.map((n) => (
+                        <div className="tenancy-line" key={n.id}>
+                          Unit {d.units.find((u) => u.id === n.unit_id)?.number} · {n.start_date}
+                          {n.end_date && ` to ${n.end_date}`}
+                          <br />
+                          {money(n.rent)} /{' '}
+                          {
+                            ({ 1: 'month', 3: 'quarter', 6: 'half-year', 12: 'year' } as Row)[
+                              n.frequency
+                            ]
+                          }
+                          {(!n.end_date || n.end_date > d.today) && (
+                            <div className="entity-actions">
+                              <button className="link" onClick={() => openTenancy('end', n)}>
+                                Move out / end rental
+                              </button>
+                              <button className="link" onClick={() => openTenancy('rate', n)}>
+                                Change rent
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      <p className="small muted">
+                        Emergency: {t.emergency_name || 'Not added'} {t.emergency_phone}
+                      </p>
+                      <div className="entity-actions">
+                        <button className="link" onClick={() => openEditor('tenants', t)}>
+                          Edit tenant
+                        </button>
+                        <button
+                          className="link"
+                          onClick={() => {
+                            setReportTenant(t.id);
+                            setPage('Reports');
+                          }}
+                        >
+                          View statement
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              {!d.tenants.length && (
+                <Empty
+                  title="Meet your tenants"
+                  text="Keep contacts, tenancies and rent history together. Identification uploads are optional and are not enabled in this build."
+                  action="Add tenant"
+                  onClick={() => open('Add tenant')}
+                />
+              )}
+            </>
+          )}
+          {page === 'Rent records' && (
+            <>
+              {metrics}
+              <div className="section-toolbar">
+                <h2>Rent tracker</h2>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      const result = await api('billing', {});
+                      await refresh();
+                      setNotice(`Billing checked. ${result.created} new rent periods posted.`);
+                    })
+                  }
+                >
+                  <CalendarDays size={16} />
+                  Update billing
+                </button>
+              </div>
+              <section className="panel">
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Tenant / unit</th>
+                        <th>Rent period</th>
+                        <th>Due date</th>
+                        <th>Billed</th>
+                        <th>Outstanding</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {d.charges
+                        .filter((c) => filter(c) || !query)
+                        .sort((a, b) => a.due_date.localeCompare(b.due_date))
+                        .map((c) => {
+                          const t = d.tenancies.find((t) => t.id === c.tenancy_id)!;
+                          return (
+                            <tr key={c.id}>
+                              <td>
+                                <strong>{tenancyLabel(t)}</strong>
+                              </td>
+                              <td>
+                                {c.period_start}
+                                <span className="subtext">to {c.period_end} (exclusive)</span>
+                              </td>
+                              <td>{c.due_date}</td>
+                              <td>{money(c.amount)}</td>
+                              <td className="amount">{money(c.balance)}</td>
+                              <td>
+                                <span
+                                  className={`badge ${!c.balance ? 'success' : c.due_date < d.today ? 'danger' : 'warning'}`}
+                                >
+                                  {!c.balance ? 'Paid' : c.due_date < d.today ? 'Overdue' : 'Due'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                  {!d.charges.length && (
+                    <Empty
+                      title="No rent billed yet"
+                      text="Assign a tenancy to create its calendar-based rent schedule."
+                      action="Assign tenancy"
+                      onClick={() => open('Assign tenancy')}
+                    />
+                  )}
+                </div>
+              </section>
+              <section className="panel spaced">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Recorded rent</h2>
+                    <p>Rent received is entered manually and preserved in your records.</p>
+                  </div>
+                </div>
+                {paymentRows(d.payments)}
+              </section>
+            </>
+          )}
+          {page === 'Receipts' && (
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Receipt history</h2>
+                  <p>Reprint an existing receipt without recording another payment.</p>
+                </div>
+              </div>
+              {paymentRows(d.payments)}
+            </section>
+          )}
+          {page === 'Reports' && (
+            <Reports
+              portfolio={d}
+              request={api}
+              initialTenant={reportTenant}
+              onTenantClear={() => setReportTenant('')}
+            />
+          )}
+          {page === 'Notifications' && (
+            <section className="panel report-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Rent reminders</h2>
+                  <p>Prepared messages only. You choose whether to send in WhatsApp.</p>
+                </div>
+                <span className="badge warning">Automation disabled</span>
+              </div>
+              {overdue.map((c) => {
+                const t = d.tenancies.find((t) => t.id === c.tenancy_id)!;
+                const tenant = d.tenants.find((n) => n.id === t.tenant_id)!;
+                const message = `Hello ${tenant.name}, a friendly reminder that ${money(c.balance)} rent for the period starting ${c.period_start} is outstanding. Please contact ${user.name} on ${user.phone}. Thank you.`;
+                return (
+                  <div className="reminder" key={c.id}>
+                    <span className="metric-icon amber">
+                      <Bell size={18} />
+                    </span>
+                    <div>
+                      <strong>{tenant.name}</strong>
+                      <p>
+                        {money(c.balance)} · due {c.due_date}
+                      </p>
+                    </div>
+                    <a
+                      className="secondary"
+                      href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Prepare WhatsApp <ArrowRight size={15} />
+                    </a>
+                  </div>
+                );
+              })}
+              {!overdue.length && <p className="muted">No overdue rent reminders to prepare.</p>}
+              <h3>Upcoming billing dates</h3>
+              {nextDue.slice(0, 20).map((t) => (
+                <div className="reminder" key={t.id}>
+                  <span>{tenancyLabel(t)}</span>
+                  <strong>{t.due}</strong>
+                </div>
+              ))}
+              <p className="small muted">
+                Automatic 7/3/1-day and overdue reminders, consent capture and provider delivery
+                tracking are pending. Opening WhatsApp is not proof of delivery.
+              </p>
+            </section>
+          )}
+          {page === 'Settings' && (
+            <AccountSettings
+              user={user}
+              request={api}
+              onUpdated={(u: Row) => {
+                setUser({ ...user, ...u });
+                setNotice('Profile updated.');
+              }}
+              onSignedOut={() => {
+                setUser(null);
+                setData(null);
+                setNotice('Password updated. Sign in with your new password.');
+              }}
+            />
+          )}
+          <footer className="main-footer">
+            <span>
+              nyumba. <span>Your Properties. Your Peace of Mind.</span>
+            </span>
+            <span>Local development · Africa/Kampala</span>
+          </footer>
+        </main>
+      </div>
+      {modal && (
+        <div className="modal-backdrop">
+          <section
+            className={`modal ${modal === 'Receipt' ? 'receipt-modal' : ''}`}
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={modal}
+            tabIndex={-1}
+          >
+            <div className="modal-header">
+              <h2>{modal}</h2>
+              <button className="icon-button" aria-label="Close dialog" onClick={close}>
+                <X size={20} />
+              </button>
+            </div>
+            {error && (
+              <div className="error" role="alert">
+                {error}
+              </div>
+            )}
+            {modal === 'Pending rent record' && pendingDraft && (
+              <div>
+                <p>
+                  A rent record is already in progress for{' '}
+                  <strong>{pendingDraft.rental?.tenant_name}</strong>. Check it before beginning
+                  another record so the same received rent is not entered twice.
+                </p>
+                <div className="info">
+                  <FileText size={18} />
+                  {pendingDraft.submitted
+                    ? 'A save may already have reached the server. Resume will look up the original request and show its receipt or let you retry the identical record.'
+                    : 'This draft has not been submitted. Resume it, or discard it before starting a different record.'}
+                </div>
+                <div className="form-actions">
+                  <button className="primary" disabled={busy} onClick={resumeDraft}>
+                    {busy ? 'Checking…' : 'Check / resume record'}
+                  </button>
+                  {!pendingDraft.submitted && (
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        clearDraft();
+                        close();
+                        setModal('Record rent received');
+                      }}
+                    >
+                      Discard unsaved draft
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {modal.startsWith('Edit ') && editItem && (
+              <EntityEditor
+                kind={editKind}
+                item={editItem}
+                request={api}
+                onSaved={saved}
+                busy={busy}
+                setBusy={setBusy}
+                onError={setError}
+              />
+            )}
+            {(modal === 'Move out tenant' || modal === 'Change rent') && editItem && (
+              <TenancyAction
+                mode={modal === 'Move out tenant' ? 'end' : 'rate'}
+                item={editItem}
+                today={d.today}
+                request={api}
+                onSaved={saved}
+                busy={busy}
+                setBusy={setBusy}
+                onError={setError}
+              />
+            )}
+            {modal === 'Add property' && (
+              <form onSubmit={create('properties')}>
+                <Field label="Property name" name="name" placeholder="e.g. Mukasa Court" />
+                <div className="form-grid">
+                  <Field label="District" name="district" placeholder="e.g. Wakiso" />
+                  <Select label="Property type" name="type">
+                    <option>Residential</option>
+                    <option>Commercial</option>
+                    <option>Mixed use</option>
+                  </Select>
+                </div>
+                <Field label="Physical address / area" name="address" />
+                <Submit busy={busy} label="Save property" />
+              </form>
+            )}
+            {modal === 'Add unit' && (
+              <form onSubmit={create('units')}>
+                <Select label="Property" name="property_id">
+                  <option value="">Select property</option>
+                  {d.properties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+                <Field label="Unit / room number" name="number" />
+                <Field
+                  label="Reference rental rate (UGX)"
+                  name="rent"
+                  type="number"
+                  min="1"
+                  max="1000000000000"
+                  step="1"
+                />
+                <p className="small muted">
+                  The tenancy sets the actual amount and billing frequency.
+                </p>
+                <Submit busy={busy} label="Save unit" />
+              </form>
+            )}
+            {modal === 'Add tenant' && (
+              <form onSubmit={create('tenants')}>
+                <Field label="Full legal name" name="name" />
+                <Field label="Telephone" name="phone" type="tel" />
+                <div className="form-grid">
+                  <Field label="Emergency contact name" name="emergency_name" required={false} />
+                  <Field
+                    label="Emergency telephone"
+                    name="emergency_phone"
+                    type="tel"
+                    required={false}
+                  />
+                </div>
+                <Field label="Notes (optional)" name="notes" required={false} maxLength={1000} />
+                <div className="info">
+                  <ShieldCheck size={18} />
+                  National ID collection is disabled until private storage and retention controls
+                  pass security testing.
+                </div>
+                <Submit busy={busy} label="Save tenant" />
+              </form>
+            )}
+            {modal === 'Assign tenancy' && (
+              <form onSubmit={create('tenancies')}>
+                <Select label="Tenant" name="tenant_id">
+                  <option value="">Select tenant</option>
+                  {d.tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select label="Rental unit" name="unit_id">
+                  <option value="">Select unit</option>
+                  {d.units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {propertyName(u.property_id)} · Unit {u.number}
+                    </option>
+                  ))}
+                </Select>
+                <div className="form-grid">
+                  <Field
+                    label="Move-in date"
+                    name="start_date"
+                    type="date"
+                    defaultValue={d.today}
+                  />
+                  <Field
+                    label="Billing start date"
+                    name="billing_start"
+                    type="date"
+                    defaultValue={d.today}
+                  />
+                </div>
+                <div className="form-grid">
+                  <Select label="Rent frequency" name="frequency">
+                    <option value="1">Monthly</option>
+                    <option value="3">Quarterly</option>
+                    <option value="6">Semiannual</option>
+                    <option value="12">Annual</option>
+                  </Select>
+                  <Field
+                    label="Rent per full period (UGX)"
+                    name="rent"
+                    type="number"
+                    min="1"
+                    step="1"
+                    max="1000000000000"
+                  />
+                </div>
+                <Field
+                  label="End date (optional, exclusive)"
+                  name="end_date"
+                  type="date"
+                  required={false}
+                />
+                <p className="small muted">
+                  Full rent is billed at each calendar period start. Mid-period proration and
+                  deposits are not included.
+                </p>
+                <Submit busy={busy} label="Create tenancy" />
+              </form>
+            )}
+            {modal === 'Record rent received' && !preview && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!selectedRental) {
+                    setError('Find and select a registered tenant and room before recording rent.');
+                    return;
+                  }
+                  const body = formBody(e.currentTarget);
+                  body.tenant_id = selectedRental.tenant_id;
+                  body.tenancy_id = selectedRental.id;
+                  body.amount = Number(body.amount);
+                  body.request_key = payment?.request_key || crypto.randomUUID();
+                  void act(async () => {
+                    const draft = {
+                      body,
+                      rental: selectedRental,
+                      submitted: Boolean(pendingDraft?.submitted),
+                    };
+                    rememberDraft(draft);
+                    setPayment(body);
+                    setPreview(await api('payments/preview', body));
+                  });
+                }}
+              >
+                <Field
+                  label="Tenant name"
+                  name="tenant_search"
+                  placeholder="Type the tenant’s name…"
+                  autoComplete="off"
+                  value={tenantSearch}
+                  onChange={(e: any) => {
+                    setTenantSearch(e.target.value);
+                    setSelectedRental(null);
+                    setTenantMatches([]);
+                    setPeriodStart('');
+                    setPeriodEnd('');
+                  }}
+                />
+                {!selectedRental && (
+                  <div className="tenant-lookup" aria-live="polite">
+                    {tenantSearch.trim().length < 2 && (
+                      <p className="small muted">
+                        Enter at least two letters to find a registered tenant.
+                      </p>
+                    )}
+                    {searching && <p className="small muted">Looking up tenant records…</p>}
+                    {searchError && (
+                      <p className="error" role="alert">
+                        {searchError}
+                      </p>
+                    )}
+                    {!searching &&
+                      !searchError &&
+                      tenantSearch.trim().length >= 2 &&
+                      !tenantMatches.length && (
+                        <div className="info">
+                          No matching tenant found. Register the tenant and assign their room first.
+                        </div>
+                      )}
+                    {tenantMatches.map((tenant) => (
+                      <div key={tenant.id} className="tenant-match">
+                        {tenant.rentals.length ? (
+                          tenant.rentals.map((r: Row) => (
+                            <button
+                              type="button"
+                              className="tenant-match-button"
+                              key={r.id}
+                              onClick={() => {
+                                setSelectedRental({
+                                  ...r,
+                                  tenant_id: tenant.id,
+                                  tenant_name: tenant.name,
+                                  phone: tenant.phone,
+                                });
+                                setTenantSearch(tenant.name);
+                                setTenantMatches([]);
+                                setError('');
+                                setPeriodStart(r.suggested_period_start || '');
+                                setPeriodEnd(r.suggested_period_end || '');
+                              }}
+                            >
+                              <span>
+                                <strong>{tenant.name}</strong>
+                                <small>
+                                  {r.property} · Room / unit {r.unit}
+                                </small>
+                                <small>
+                                  {tenant.phone}
+                                  {r.end_date && r.end_date <= d.today ? ' · Previous rental' : ''}
+                                </small>
+                              </span>
+                              <ChevronRight size={17} />
+                            </button>
+                          ))
+                        ) : (
+                          <div className="info">
+                            <span>
+                              <strong>{tenant.name}</strong>
+                              <br />
+                              This tenant has no room assigned yet. Assign their room before
+                              recording rent.
+                            </span>
+                            <button
+                              type="button"
+                              className="link"
+                              onClick={() => open('Assign tenancy')}
+                            >
+                              Assign room
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        setPage('Tenants');
+                        open('Add tenant');
+                      }}
+                    >
+                      <Plus size={15} />
+                      Register a new tenant
+                    </button>
+                  </div>
+                )}
+                {selectedRental && (
+                  <div className="selected-rental">
+                    <Check size={18} />
+                    <div>
+                      <strong>{selectedRental.tenant_name}</strong>
+                      <p>
+                        {selectedRental.property} · Room / unit {selectedRental.unit}
+                      </p>
+                      <small>
+                        {selectedRental.phone} · Rent {money(selectedRental.rent)} per{' '}
+                        {
+                          ({ 1: 'month', 3: 'quarter', 6: 'half-year', 12: 'year' } as Row)[
+                            selectedRental.frequency
+                          ]
+                        }
+                      </small>
+                    </div>
+                  </div>
+                )}
+                {selectedRental &&
+                  d.charges.some((c) => c.tenancy_id === selectedRental.id && c.balance > 0) && (
+                    <div className="unpaid-periods">
+                      <h3>Earlier or unpaid rent periods</h3>
+                      <p className="small muted">
+                        Choose a period below when recording a top-up for its outstanding balance.
+                      </p>
+                      {d.charges
+                        .filter((c) => c.tenancy_id === selectedRental.id && c.balance > 0)
+                        .map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className="period-choice"
+                            onClick={() => {
+                              setPeriodStart(c.period_start);
+                              setPeriodEnd(c.period_end);
+                            }}
+                          >
+                            <span>
+                              {c.period_start} → {c.period_end}
+                            </span>
+                            <strong>{money(c.balance)} remaining</strong>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                <fieldset className="rent-entry-fields" disabled={!selectedRental}>
+                  {selectedRental && (
+                    <p className="small muted">
+                      {selectedRental.previous_period_end
+                        ? `Previous recorded period ends on ${selectedRental.previous_period_end}. The new period starts from that date.`
+                        : 'This is the first rent record for this room. Dates start from the registered billing start date.'}{' '}
+                      Dates can be adjusted for an earlier-period balance or a different period.
+                    </p>
+                  )}
+                  <div className="form-grid">
+                    <Field
+                      label="Amount already received (UGX)"
+                      name="amount"
+                      type="number"
+                      min="1"
+                      step="1"
+                      max="1000000000000"
+                      defaultValue={payment?.amount || ''}
+                    />
+                    <Field
+                      label="Actual payment date"
+                      name="payment_date"
+                      type="date"
+                      defaultValue={payment?.payment_date || d.today}
+                      max={d.today}
+                    />
+                  </div>
+                  <Field
+                    label="Notes (optional)"
+                    name="notes"
+                    required={false}
+                    maxLength={1000}
+                    defaultValue={payment?.notes || ''}
+                  />
+                  <div className="form-grid">
+                    <Field
+                      label="Period paid for — from"
+                      name="period_start"
+                      type="date"
+                      value={periodStart}
+                      onChange={(e: any) => setPeriodStart(e.target.value)}
+                    />
+                    <Field
+                      label="Period ends on"
+                      name="period_end"
+                      type="date"
+                      value={periodEnd}
+                      onChange={(e: any) => setPeriodEnd(e.target.value)}
+                    />
+                  </div>
+                  <div className="info">
+                    <FileText size={18} />
+                    Enter rent the tenant has already paid outside Nyumba. This only saves a record
+                    and receipt; it does not take or transfer money. The end date is when the next
+                    unpaid period begins.
+                  </div>
+                  <Submit busy={busy} disabled={!selectedRental} label="Preview rent record" />
+                </fieldset>
+              </form>
+            )}
+            {modal === 'Record rent received' && preview && payment && (
+              <div>
+                <div className="payment-total">
+                  <span>Cash received</span>
+                  <strong>{money(payment.amount)}</strong>
+                </div>
+                <h3>Review the rent received</h3>
+                <p className="small">
+                  Period paid for: {preview.period_start} to {preview.period_end}. The period ends
+                  on {preview.period_end}.
+                </p>
+                {preview.allocations.map((a: Row) => (
+                  <div className="allocation" key={a.charge_id}>
+                    <span>
+                      {a.period_start} → {a.period_end}
+                    </span>
+                    <strong>{money(a.amount)}</strong>
+                  </div>
+                ))}
+                <div className="allocation">
+                  <span>Advance credit</span>
+                  <strong>{money(preview.credit)}</strong>
+                </div>
+                <div className="allocation">
+                  <span>Balance for the selected period</span>
+                  <strong>{preview.remaining === 0 ? 'Nil' : money(preview.remaining)}</strong>
+                </div>
+                {preview.portfolio_remaining !== undefined && (
+                  <div className="allocation">
+                    <span>Total portfolio rent still outstanding for this rental</span>
+                    <strong>{money(preview.portfolio_remaining)}</strong>
+                  </div>
+                )}
+                <p className="small muted">
+                  The server checks balances again when you confirm. If saving fails, retry with the
+                  same details and request key.
+                </p>
+                <div className="form-actions">
+                  {!pendingDraft?.submitted && (
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setPreview(null);
+                      }}
+                    >
+                      Edit details
+                    </button>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        rememberDraft({ body: payment, rental: selectedRental, submitted: true });
+                        const r = await api('payments', payment);
+                        setReceipt(r);
+                        setModal('Receipt');
+                        setPreview(null);
+                        setPayment(null);
+                        clearDraft();
+                        await refresh().catch(() =>
+                          setNotice(
+                            'Rent record saved and receipt issued. Portfolio refresh failed; retry from the overview.',
+                          ),
+                        );
+                      })
+                    }
+                  >
+                    {busy ? 'Saving…' : 'Save rent record'}
+                    <Check size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {modal === 'Receipt' && receipt && (
+              <>
+                <div className="receipt-tools">
+                  <Select
+                    label="Paper size"
+                    name="paper"
+                    value={paper}
+                    onChange={(e: any) => setPaper(e.target.value)}
+                  >
+                    <option>A4</option>
+                    <option>58mm</option>
+                    <option>80mm</option>
+                  </Select>
+                  <a
+                    className="secondary"
+                    href={`/api/receipts/${receipt.id}/pdf?paper=${encodeURIComponent(paper)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Download size={16} />
+                    Download PDF
+                  </a>
+                  <button className="secondary" onClick={() => window.print()}>
+                    <Printer size={16} />
+                    Print / Save PDF
+                  </button>
+                </div>
+                <div className={`receipt paper-${paper}`} id="print-receipt">
+                  <div className="receipt-brand">
+                    <Mark />
+                    <strong>nyumba.</strong>
+                  </div>
+                  <p className="receipt-tagline">Your Properties. Your Peace of Mind.</p>
+                  <h2>CASH RENT RECEIPT</h2>
+                  {receipt.reversal && (
+                    <div className="reversed-stamp">REVERSED · {receipt.reversal.reason}</div>
+                  )}
+                  {receipt.correction && (
+                    <div className="notice">
+                      <span>
+                        Corrected — this original receipt has been replaced.{' '}
+                        {receipt.correction.reason}
+                      </span>
+                      <button
+                        className="link"
+                        onClick={() => showReceipt(receipt.correction.replacement_receipt_id)}
+                      >
+                        Open replacement receipt
+                      </button>
+                    </div>
+                  )}
+                  <strong>{receipt.landlord}</strong>
+                  <p>
+                    {receipt.landlord_phone}
+                    <br />
+                    {receipt.property} · {receipt.address}, {receipt.district}
+                  </p>
+                  <dl>
+                    <dt>Receipt number</dt>
+                    <dd>{receipt.number}</dd>
+                    <dt>Issued (Kampala)</dt>
+                    <dd>
+                      {new Intl.DateTimeFormat('en-UG', {
+                        timeZone: 'Africa/Kampala',
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      }).format(new Date(receipt.issued))}
+                    </dd>
+                    <dt>Payment date</dt>
+                    <dd>{receipt.payment_date}</dd>
+                    <dt>Received from</dt>
+                    <dd>{receipt.tenant_name}</dd>
+                    <dt>Property / unit</dt>
+                    <dd>
+                      {receipt.property} / {receipt.unit}
+                    </dd>
+                    <dt>Method</dt>
+                    <dd>Cash</dd>
+                  </dl>
+                  <div className="receipt-amount">
+                    <span>Amount received</span>
+                    <strong>{money(receipt.amount)}</strong>
+                  </div>
+                  <p>{receipt.amount_words}</p>
+                  <h3>Period paid for</h3>
+                  {receipt.period_start && receipt.period_end && (
+                    <p>
+                      <strong>
+                        From: {receipt.period_start}
+                        <br />
+                        Period ends on: {receipt.period_end}
+                      </strong>
+                    </p>
+                  )}
+                  <p className="small">The end date is when the next rent period begins.</p>
+                  {receipt.allocations.map((a: Row) => (
+                    <p key={a.charge_id}>
+                      {a.period_start} to {a.period_end} (exclusive)
+                      <br />
+                      {money(a.amount)}
+                    </p>
+                  ))}
+                  {!receipt.allocations.length && (
+                    <p>Advance credit only; no rent period settled.</p>
+                  )}
+                  <p>
+                    Advance credit: {money(receipt.credit)}
+                    <br />
+                    Balance for period: {receipt.remaining === 0 ? 'Nil' : money(receipt.remaining)}
+                  </p>
+                  {receipt.notes && <p>Notes: {receipt.notes}</p>}
+                  <div className="signature">
+                    <div>Landlord’s signature</div>
+                    <span>Signing date: ___________________</span>
+                  </div>
+                  <p className="receipt-thanks">Thank you. Keep this receipt for your records.</p>
+                </div>
+                <div className="receipt-bottom">
+                  <a
+                    className="secondary"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={`https://wa.me/?text=${encodeURIComponent(`Nyumba receipt ${receipt.number}: ${money(receipt.amount)} cash received on ${receipt.payment_date} for ${receipt.tenant_name}. The PDF receipt is available from your landlord.`)}`}
+                  >
+                    Prepare WhatsApp message
+                  </a>
+                  {!receipt.reversal && !receipt.correction && (
+                    <button
+                      className="link"
+                      onClick={() => {
+                        open('Correct record');
+                        setEditItem({ request_key: crypto.randomUUID() });
+                      }}
+                    >
+                      Correct record
+                    </button>
+                  )}
+                </div>
+                <p className="small muted">
+                  Download the PDF to save or share it. Bluetooth hardware is untested. WhatsApp
+                  opens a prepared message; attach the downloaded PDF yourself.
+                </p>
+              </>
+            )}
+            {modal === 'Correct record' && receipt && editItem && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const body = formBody(e.currentTarget);
+                  body.amount = Number(body.amount);
+                  body.request_key = editItem.request_key;
+                  void act(async () => {
+                    const replacement = await api(`payments/${receipt.payment_id}/correct`, body);
+                    setReceipt(replacement);
+                    setModal('Receipt');
+                    setEditItem(null);
+                    await refresh().catch(() =>
+                      setNotice(
+                        'Correction saved. Refresh the portfolio when the connection is available.',
+                      ),
+                    );
+                  });
+                }}
+              >
+                <div className="info">
+                  <FileText size={18} />
+                  Correct a manual entry. The original receipt stays in history and is marked as
+                  replaced; no money is transferred or reversed.
+                </div>
+                <Field
+                  label="Correct amount received (UGX)"
+                  name="amount"
+                  type="number"
+                  min="1"
+                  step="1"
+                  defaultValue={receipt.amount}
+                />
+                <Field
+                  label="Actual payment date"
+                  name="payment_date"
+                  type="date"
+                  max={d.today}
+                  defaultValue={receipt.payment_date}
+                />
+                <div className="form-grid">
+                  <Field
+                    label="Period paid for — from"
+                    name="period_start"
+                    type="date"
+                    defaultValue={receipt.period_start}
+                  />
+                  <Field
+                    label="Period ends on"
+                    name="period_end"
+                    type="date"
+                    defaultValue={receipt.period_end}
+                  />
+                </div>
+                <Field label="Notes" name="notes" required={false} defaultValue={receipt.notes} />
+                <Field label="Reason for correction" name="reason" maxLength={1000} />
+                <Submit busy={busy} label="Save corrected record" />
+              </form>
+            )}
+            {modal === 'About Nyumba' && (
+              <div>
+                <p>
+                  Nyumba is being built for Ugandan landlords. This working local version supports
+                  accounts, properties, units, tenants, calendar tenancies, manual rent records and
+                  receipts.
+                </p>
+                <p>
+                  Manual rent records, period balances, PDF receipts, reports and landlord workflows
+                  are available. Private ID uploads, automated WhatsApp, native Android and
+                  Bluetooth hardware support remain disabled until their setup and verification are
+                  complete.
+                </p>
+                <p>No services have been deployed or paid integrations activated.</p>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+function Submit({
+  busy,
+  label,
+  disabled = false,
+}: {
+  busy: boolean;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button className="primary wide" disabled={busy || disabled}>
+      {busy ? 'Saving…' : label}
+      <ArrowRight size={16} />
+    </button>
+  );
+}
+function Empty({ title, text, action, onClick }: any) {
+  return (
+    <div className="empty">
+      <span className="empty-icon">
+        <Home size={25} />
+      </span>
+      <h3>{title}</h3>
+      <p>{text}</p>
+      <button className="secondary" onClick={onClick}>
+        <Plus size={16} />
+        {action}
+      </button>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);

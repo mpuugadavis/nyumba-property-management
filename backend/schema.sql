@@ -1,0 +1,135 @@
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+CREATE TABLE IF NOT EXISTS landlords (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  phone TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id), expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS properties (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  name TEXT NOT NULL, address TEXT NOT NULL, district TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'Residential', archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS units (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  property_id TEXT NOT NULL REFERENCES properties(id), number TEXT NOT NULL COLLATE NOCASE,
+  rent INTEGER NOT NULL CHECK(rent > 0), unavailable INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(property_id, number)
+);
+CREATE TABLE IF NOT EXISTS tenants (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  name TEXT NOT NULL, phone TEXT NOT NULL, emergency_name TEXT NOT NULL DEFAULT '',
+  emergency_phone TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS tenancies (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  tenant_id TEXT NOT NULL REFERENCES tenants(id), unit_id TEXT NOT NULL REFERENCES units(id),
+  start_date TEXT NOT NULL, end_date TEXT, billing_start TEXT NOT NULL,
+  rent INTEGER NOT NULL CHECK(rent > 0), frequency INTEGER NOT NULL CHECK(frequency IN (1,3,6,12)),
+  CHECK(end_date IS NULL OR end_date > start_date), CHECK(billing_start >= start_date)
+);
+CREATE TRIGGER IF NOT EXISTS tenancy_conflict BEFORE INSERT ON tenancies BEGIN
+  SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM tenancies t WHERE t.unit_id = NEW.unit_id
+    AND t.start_date < COALESCE(NEW.end_date,'9999-12-31')
+    AND NEW.start_date < COALESCE(t.end_date,'9999-12-31')
+  ) THEN RAISE(ABORT,'This unit already has an overlapping tenancy') END;
+END;
+CREATE TABLE IF NOT EXISTS charges (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  tenancy_id TEXT NOT NULL REFERENCES tenancies(id), period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL, due_date TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0),
+  UNIQUE(tenancy_id, period_start)
+);
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  tenancy_id TEXT NOT NULL REFERENCES tenancies(id), amount INTEGER NOT NULL CHECK(amount > 0),
+  payment_date TEXT NOT NULL, notes TEXT NOT NULL, request_key TEXT NOT NULL,
+  request_hash TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(owner_id, request_key)
+);
+CREATE TABLE IF NOT EXISTS allocations (
+  id TEXT PRIMARY KEY, payment_id TEXT NOT NULL REFERENCES payments(id),
+  charge_id TEXT NOT NULL REFERENCES charges(id), amount INTEGER NOT NULL CHECK(amount > 0),
+  UNIQUE(payment_id,charge_id)
+);
+CREATE TABLE IF NOT EXISTS reversals (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  payment_id TEXT NOT NULL UNIQUE REFERENCES payments(id), reason TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS receipts (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  payment_id TEXT NOT NULL UNIQUE REFERENCES payments(id), number TEXT NOT NULL UNIQUE,
+  snapshot TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  action TEXT NOT NULL, entity_id TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS charge_owner ON charges(owner_id, due_date);
+CREATE INDEX IF NOT EXISTS payment_owner ON payments(owner_id, payment_date);
+CREATE INDEX IF NOT EXISTS tenancy_owner ON tenancies(owner_id);
+CREATE TABLE IF NOT EXISTS rent_rates (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  tenancy_id TEXT NOT NULL REFERENCES tenancies(id), effective_date TEXT NOT NULL,
+  rent INTEGER NOT NULL CHECK(rent > 0), UNIQUE(tenancy_id,effective_date)
+);
+CREATE TABLE IF NOT EXISTS charge_voids (
+  charge_id TEXT PRIMARY KEY REFERENCES charges(id), owner_id TEXT NOT NULL REFERENCES landlords(id),
+  reason TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS billing_state (
+  owner_id TEXT PRIMARY KEY REFERENCES landlords(id), through_date TEXT NOT NULL, refreshed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id), charge_id TEXT NOT NULL REFERENCES charges(id),
+  kind TEXT NOT NULL, scheduled_date TEXT NOT NULL, created_at TEXT NOT NULL,
+  UNIQUE(owner_id,charge_id,kind)
+);
+CREATE TABLE IF NOT EXISTS record_notes (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  payment_id TEXT NOT NULL REFERENCES payments(id), note TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS payment_corrections (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES landlords(id),
+  original_payment_id TEXT NOT NULL UNIQUE REFERENCES payments(id),
+  replacement_payment_id TEXT UNIQUE REFERENCES payments(id),
+  reason TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS financial_reconciliations (
+  owner_id TEXT PRIMARY KEY REFERENCES landlords(id), completed_at TEXT NOT NULL, details TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reconciliation_issues (
+  payment_id TEXT PRIMARY KEY REFERENCES payments(id), owner_id TEXT NOT NULL REFERENCES landlords(id),
+  issue TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL
+);
+INSERT OR IGNORE INTO schema_migrations VALUES (1,datetime('now'));
+INSERT OR IGNORE INTO schema_migrations VALUES (2,datetime('now'));
+CREATE INDEX IF NOT EXISTS rates_tenancy ON rent_rates(tenancy_id,effective_date);
+CREATE INDEX IF NOT EXISTS units_owner_property ON units(owner_id,property_id);
+CREATE INDEX IF NOT EXISTS tenants_owner_name ON tenants(owner_id,name);
+CREATE INDEX IF NOT EXISTS allocations_charge ON allocations(charge_id);
+CREATE INDEX IF NOT EXISTS payments_tenancy ON payments(owner_id,tenancy_id);
+CREATE TRIGGER IF NOT EXISTS tenancy_update_conflict BEFORE UPDATE ON tenancies BEGIN
+  SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM tenancies t WHERE t.id<>NEW.id AND t.unit_id=NEW.unit_id
+    AND t.start_date < COALESCE(NEW.end_date,'9999-12-31')
+    AND NEW.start_date < COALESCE(t.end_date,'9999-12-31')
+  ) THEN RAISE(ABORT,'This unit already has an overlapping tenancy') END;
+END;
+CREATE TRIGGER IF NOT EXISTS immutable_payment_update BEFORE UPDATE ON payments BEGIN SELECT RAISE(ABORT,'Payments are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_payment_delete BEFORE DELETE ON payments BEGIN SELECT RAISE(ABORT,'Payments are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_receipt_update BEFORE UPDATE ON receipts BEGIN SELECT RAISE(ABORT,'Receipts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_receipt_delete BEFORE DELETE ON receipts BEGIN SELECT RAISE(ABORT,'Receipts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_charge_update BEFORE UPDATE ON charges BEGIN SELECT RAISE(ABORT,'Charges are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_charge_delete BEFORE DELETE ON charges BEGIN SELECT RAISE(ABORT,'Charges are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_allocation_update BEFORE UPDATE ON allocations BEGIN SELECT RAISE(ABORT,'Allocations are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_allocation_delete BEFORE DELETE ON allocations BEGIN SELECT RAISE(ABORT,'Allocations are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_reversal_update BEFORE UPDATE ON reversals BEGIN SELECT RAISE(ABORT,'Reversals are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_reversal_delete BEFORE DELETE ON reversals BEGIN SELECT RAISE(ABORT,'Reversals are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_audit_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT,'Audit is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_audit_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT,'Audit is immutable'); END;

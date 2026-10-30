@@ -1,0 +1,102 @@
+[
+  {
+    "name": "Record rent already received and retain its receipt",
+    "sanity": true,
+    "description": "Verifies the manual cash record workflow and immutable receipt retrieval without taking a payment.",
+    "viewport": "desktop",
+    "covers": [
+      "manual rent record",
+      "partial payment",
+      "period end",
+      "receipt",
+      "persistence",
+      "Nil balance",
+      "reprinting"
+    ],
+    "setup": [
+      "Create a local landlord account, property, unit and tenant, then assign a monthly tenancy for UGX 300000 starting today."
+    ],
+    "steps": [
+      "Open Record rent received, type the saved tenant's name, select the matching property and room, then record UGX 100000 already received with the actual date and full calendar period.",
+      "Verify remaining rent is UGX 200000 and save the record.",
+      "Verify receipt includes tenant name, amount, period end and blank landlord signature/date spaces.",
+      "Record the remaining UGX 200000 for the same period and verify Balance: Nil.",
+      "Refresh and reopen the receipt; verify only two records exist."
+    ],
+    "expected": "Records persist, balances reconcile, and reopening a receipt creates no new financial record."
+  },
+  {
+    "name": "Account isolation and revoked session",
+    "description": "Verifies anonymous denial, landlord-specific records and logout protection.",
+    "viewport": "desktop",
+    "covers": ["auth", "owner isolation", "logout", "negative path"],
+    "steps": [
+      "With no session, request a portfolio and confirm sign-in is required.",
+      "Create Owner A and add property A.",
+      "Sign out, register Owner B and verify property A is absent.",
+      "Attempt to use Owner A's property ID for Owner B's unit and verify denial.",
+      "Sign out and verify protected portfolio access is denied."
+    ],
+    "expected": "No cross-owner data is disclosed and logout revokes the session."
+  },
+  {
+    "name": "Portfolio creation and tenancy conflict on mobile",
+    "description": "Verifies the mobile portfolio workflow and uniqueness/occupancy guardrails.",
+    "viewport": "mobile",
+    "covers": ["properties", "units", "tenants", "tenancies", "mobile", "validation"],
+    "steps": [
+      "Create a property and unit A1 through the mobile menu.",
+      "Attempt duplicate unit a1 and verify rejection.",
+      "Create a tenant and assign A1 with quarterly rent.",
+      "Attempt an overlapping assignment and verify rejection.",
+      "Refresh and verify the original assignment remains."
+    ],
+    "expected": "Valid records persist and duplicate/overlapping records are rejected."
+  },
+  {
+    "name": "Name lookup, unregistered tenants and reversal removal",
+    "description": "Verifies registered names resolve to rental details, unknown tenants cannot receive receipts, and reversal is unavailable.",
+    "viewport": "desktop",
+    "covers": [
+      "tenant name lookup",
+      "duplicate names",
+      "room matching",
+      "new tenant prerequisite",
+      "reversal removal"
+    ],
+    "setup": [
+      "Register two tenants with the same name in different rooms and save one manual rent record."
+    ],
+    "steps": [
+      "Type the shared tenant name in Record rent received and verify each matching room/property is distinguishable.",
+      "Select a result and verify its room and property are filled automatically.",
+      "Change the name to an unregistered name and verify Preview rent record is disabled and Register a new tenant is offered.",
+      "Open an existing receipt and verify no Reverse payment or Confirm reversal option appears.",
+      "Request the previous reversal endpoint and verify it is unavailable; verify saved records remain unchanged."
+    ],
+    "expected": "Only registered tenants with assigned rooms can proceed, names resolve unambiguously, and reversals cannot be created."
+  },
+  {
+    "name": "Save error and retry preserve manual record intent",
+    "description": "Verifies an API failure is shown and the form does not claim a saved receipt.",
+    "viewport": "mobile",
+    "covers": ["error recovery", "request key", "manual entry", "failure feedback"],
+    "qa_faults": [
+      {
+        "method": "POST",
+        "path": "/api/payments",
+        "status": 500,
+        "body_json": {
+          "error": "Test save failure"
+        }
+      }
+    ],
+    "setup": ["Create a tenancy with one outstanding rent period."],
+    "steps": [
+      "Enter amount, date and period in Record rent received.",
+      "Preview and save the record.",
+      "Verify the save error is visible and the entered details remain for retry."
+    ],
+    "expected": "No false success or receipt appears; retry retains the stable request identity."
+  }
+]

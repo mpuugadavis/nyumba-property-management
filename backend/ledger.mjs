@@ -1,0 +1,1050 @@
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { randomUUID, createHash } from 'node:crypto';
+
+export const today = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kampala',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+export const hash = (value) => createHash('sha256').update(value).digest('hex');
+export function text(value, label, max = 200) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) {
+    throw new Error(`${label} is required (maximum ${max} characters)`);
+  }
+  return value.trim();
+}
+export function money(value) {
+  if (!Number.isSafeInteger(value) || value <= 0 || value > 1_000_000_000_000) {
+    throw new Error('Enter a positive whole UGX amount up to 1 trillion');
+  }
+  return value;
+}
+export function date(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    !Number.isFinite(Date.parse(value)) ||
+    new Date(value).toISOString().slice(0, 10) !== value ||
+    value < '2000-01-01' ||
+    value > '2100-12-31'
+  ) {
+    throw new Error('Enter a valid date between 2000 and 2100');
+  }
+  return value;
+}
+
+// Derive every period from the original anchor, so February never changes March's day.
+export function addMonths(anchor, count) {
+  const [year, month, day] = anchor.split('-').map(Number);
+  const first = new Date(Date.UTC(year, month - 1 + count, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(day, last));
+  return first.toISOString().slice(0, 10);
+}
+
+export function inWords(n) {
+  if (n === 0) return 'Zero';
+  const small = [
+    '',
+    'one',
+    'two',
+    'three',
+    'four',
+    'five',
+    'six',
+    'seven',
+    'eight',
+    'nine',
+    'ten',
+    'eleven',
+    'twelve',
+    'thirteen',
+    'fourteen',
+    'fifteen',
+    'sixteen',
+    'seventeen',
+    'eighteen',
+    'nineteen',
+  ];
+  const tens = [
+    '',
+    '',
+    'twenty',
+    'thirty',
+    'forty',
+    'fifty',
+    'sixty',
+    'seventy',
+    'eighty',
+    'ninety',
+  ];
+  const part = (value) => {
+    if (value < 20) return small[value];
+    if (value < 100)
+      return tens[Math.floor(value / 10)] + (value % 10 ? ` ${small[value % 10]}` : '');
+    return `${small[Math.floor(value / 100)]} hundred${value % 100 ? ` ${part(value % 100)}` : ''}`;
+  };
+  const result = [];
+  for (const [size, name] of [
+    [1e12, 'trillion'],
+    [1e9, 'billion'],
+    [1e6, 'million'],
+    [1e3, 'thousand'],
+    [1, ''],
+  ]) {
+    const count = Math.floor(n / size);
+    if (count) result.push(`${part(count)} ${name}`.trim());
+    n %= size;
+  }
+  return result.join(' ').replace(/^./, (c) => c.toUpperCase());
+}
+
+export class Ledger {
+  constructor(path = ':memory:') {
+    this.db = new DatabaseSync(path);
+    this.db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  }
+  all(sql, ...args) {
+    return this.db.prepare(sql).all(...args);
+  }
+  one(sql, ...args) {
+    return this.db.prepare(sql).get(...args);
+  }
+  run(sql, ...args) {
+    return this.db.prepare(sql).run(...args);
+  }
+  transaction(fn) {
+    if (this.transactionDepth) return fn();
+    this.db.exec('BEGIN IMMEDIATE');
+    this.transactionDepth = 1;
+    try {
+      const result = fn();
+      this.db.exec('COMMIT');
+      this.transactionDepth = 0;
+      return result;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      this.transactionDepth = 0;
+      throw err;
+    }
+  }
+  audit(owner, action, entity, details = {}) {
+    this.run(
+      'INSERT INTO audit_log VALUES (?,?,?,?,?,?)',
+      randomUUID(),
+      owner,
+      action,
+      entity,
+      JSON.stringify(details),
+      new Date().toISOString(),
+    );
+  }
+  owned(table, id, owner) {
+    if (!['properties', 'units', 'tenants', 'tenancies', 'payments', 'receipts'].includes(table))
+      throw new Error('Invalid entity');
+    const row = this.one(`SELECT * FROM ${table} WHERE id=? AND owner_id=?`, id, owner);
+    if (!row) throw Object.assign(new Error('Record not found'), { status: 404 });
+    return row;
+  }
+  create(owner, kind, body) {
+    const id = randomUUID();
+    return this.transaction(() => {
+      if (kind === 'properties') {
+        this.run(
+          'INSERT INTO properties(id,owner_id,name,address,district,type) VALUES (?,?,?,?,?,?)',
+          id,
+          owner,
+          text(body.name, 'Property name'),
+          text(body.address, 'Address'),
+          text(body.district, 'District'),
+          text(body.type || 'Residential', 'Type'),
+        );
+      } else if (kind === 'units') {
+        const property = this.owned('properties', body.property_id, owner);
+        if (property.archived) throw new Error('Property is archived');
+        this.run(
+          'INSERT INTO units(id,owner_id,property_id,number,rent) VALUES (?,?,?,?,?)',
+          id,
+          owner,
+          property.id,
+          text(body.number, 'Unit number', 40),
+          money(body.rent),
+        );
+      } else if (kind === 'tenants') {
+        this.run(
+          'INSERT INTO tenants VALUES (?,?,?,?,?,?,?)',
+          id,
+          owner,
+          text(body.name, 'Tenant name'),
+          text(body.phone, 'Telephone', 30),
+          String(body.emergency_name || '').slice(0, 200),
+          String(body.emergency_phone || '').slice(0, 30),
+          String(body.notes || '').slice(0, 1000),
+        );
+      } else if (kind === 'tenancies') {
+        const unit = this.owned('units', body.unit_id, owner);
+        const property = this.owned('properties', unit.property_id, owner);
+        this.owned('tenants', body.tenant_id, owner);
+        if (unit.unavailable || property.archived) throw new Error('Unit is unavailable');
+        if (![1, 3, 6, 12].includes(body.frequency))
+          throw new Error('Select a supported rent frequency');
+        const start = date(body.start_date);
+        const billing = date(body.billing_start || start);
+        const end = body.end_date ? date(body.end_date) : null;
+        if (end && billing >= end) throw new Error('Billing must start before tenancy ends');
+        this.run(
+          'INSERT INTO tenancies VALUES (?,?,?,?,?,?,?,?,?)',
+          id,
+          owner,
+          body.tenant_id,
+          unit.id,
+          start,
+          end,
+          billing,
+          money(body.rent),
+          body.frequency,
+        );
+        this.generate(owner, today());
+      } else throw new Error('Unsupported record type');
+      this.audit(owner, `create.${kind}`, id);
+      return { id };
+    });
+  }
+  openCharges(owner, tenancy) {
+    this.owned('tenancies', tenancy, owner);
+    return this.all(
+      `SELECT c.*, c.amount - COALESCE((SELECT SUM(a.amount)
+      FROM allocations a JOIN payments p ON p.id=a.payment_id
+      WHERE a.charge_id=c.id AND NOT EXISTS(SELECT 1 FROM reversals r WHERE r.payment_id=p.id)
+      AND NOT EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=p.id)),0) AS balance
+      FROM charges c WHERE c.owner_id=? AND c.tenancy_id=?
+      AND NOT EXISTS(SELECT 1 FROM charge_voids v WHERE v.charge_id=c.id)
+      ORDER BY c.due_date,c.period_start,c.id`,
+      owner,
+      tenancy,
+    );
+  }
+  credit(paymentId) {
+    return (
+      this.one(
+        `SELECT p.amount - COALESCE((SELECT SUM(amount) FROM allocations WHERE payment_id=p.id),0) AS credit
+      FROM payments p WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM reversals r WHERE r.payment_id=p.id)
+      AND NOT EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=p.id)`,
+        paymentId,
+      )?.credit || 0
+    );
+  }
+  rentAt(owner, tenancyId, start) {
+    const t = this.owned('tenancies', tenancyId, owner);
+    return (
+      this.one(
+        'SELECT rent FROM rent_rates WHERE owner_id=? AND tenancy_id=? AND effective_date<=? ORDER BY effective_date DESC LIMIT 1',
+        owner,
+        tenancyId,
+        start,
+      )?.rent || t.rent
+    );
+  }
+  periodIndex(t, value) {
+    date(value);
+    const [y, m] = value.split('-').map(Number),
+      [ay, am] = t.billing_start.split('-').map(Number);
+    const offset = (y - ay) * 12 + m - am;
+    if (offset < 0 || offset % t.frequency !== 0 || addMonths(t.billing_start, offset) !== value) {
+      throw new Error(
+        'Choose dates that match this room’s rent schedule. Select an outstanding period or use the suggested dates.',
+      );
+    }
+    return offset / t.frequency;
+  }
+  selectedPeriods(owner, t, start, end) {
+    if (end <= start) throw new Error('The period must end after it starts');
+    const first = this.periodIndex(t, start),
+      last = this.periodIndex(t, end);
+    if (last <= first || last - first > 120)
+      throw new Error('Select between 1 and 120 full rent periods');
+    if (t.end_date && end > t.end_date)
+      throw new Error('The paid-for period cannot extend beyond the rental end date');
+    const periods = [];
+    for (let index = first; index < last; index++) {
+      const periodStart = addMonths(t.billing_start, index * t.frequency);
+      periods.push({
+        id: `charge_${hash(`${owner}:${t.id}:${periodStart}`)}`,
+        owner_id: owner,
+        tenancy_id: t.id,
+        period_start: periodStart,
+        period_end: addMonths(t.billing_start, (index + 1) * t.frequency),
+        due_date: periodStart,
+        amount: this.rentAt(owner, t.id, periodStart),
+      });
+    }
+    return periods;
+  }
+  ensureCharges(owner, t, through) {
+    let created = 0;
+    // Gaps are filled too; a future receipt does not hide intervening arrears.
+    for (let index = 0; index < 1300; index++) {
+      const start = addMonths(t.billing_start, index * t.frequency);
+      if (start > through || (t.end_date && start >= t.end_date)) break;
+      const end = addMonths(t.billing_start, (index + 1) * t.frequency);
+      const result = this.run(
+        'INSERT OR IGNORE INTO charges VALUES (?,?,?,?,?,?,?)',
+        `charge_${hash(`${owner}:${t.id}:${start}`)}`,
+        owner,
+        t.id,
+        start,
+        end,
+        start,
+        this.rentAt(owner, t.id, start),
+      );
+      created += Number(result.changes);
+    }
+    return created;
+  }
+  applyCredits(owner, t) {
+    for (const p of this.all(
+      `SELECT * FROM payments p WHERE owner_id=? AND tenancy_id=?
+      AND NOT EXISTS(SELECT 1 FROM reversals r WHERE r.payment_id=p.id)
+      AND NOT EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=p.id)
+      ORDER BY payment_date,created_at,id`,
+      owner,
+      t.id,
+    )) {
+      let available = this.credit(p.id);
+      if (!available) continue;
+      for (const c of this.openCharges(owner, t.id)) {
+        if (!available) break;
+        const amount = Math.min(available, c.balance);
+        if (amount > 0) {
+          this.run('INSERT INTO allocations VALUES (?,?,?,?)', randomUUID(), p.id, c.id, amount);
+          this.audit(owner, 'credit.allocate', p.id, { charge: c.id, amount });
+          available -= amount;
+        }
+      }
+    }
+  }
+  generate(owner, through) {
+    date(through);
+    if (through > today()) throw new Error('Scheduled billing cannot run beyond today');
+    let count = 0,
+      legacyCount = 0;
+    const reconcile = !this.one(
+      'SELECT owner_id FROM financial_reconciliations WHERE owner_id=?',
+      owner,
+    );
+    for (const t of this.all('SELECT * FROM tenancies WHERE owner_id=?', owner)) {
+      count += this.ensureCharges(owner, t, through);
+      if (reconcile) {
+        for (const r of this.all(
+          `SELECT r.snapshot,r.payment_id FROM receipts r JOIN payments p ON p.id=r.payment_id
+          WHERE r.owner_id=? AND p.tenancy_id=? AND NOT EXISTS(SELECT 1 FROM reversals v WHERE v.payment_id=p.id)
+          AND NOT EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=p.id)`,
+          owner,
+          t.id,
+        )) {
+          const snapshot = JSON.parse(r.snapshot);
+          if (snapshot.financial_version === 2 || !snapshot.period_start || !snapshot.period_end)
+            continue;
+          try {
+            const periods = this.selectedPeriods(
+              owner,
+              t,
+              snapshot.period_start,
+              snapshot.period_end,
+            );
+            count += this.ensureCharges(owner, t, periods.at(-1).period_start);
+            legacyCount++;
+          } catch {
+            this.run(
+              'INSERT OR IGNORE INTO reconciliation_issues VALUES (?,?,?,?)',
+              r.payment_id,
+              owner,
+              'Earlier receipt dates do not match this room’s rent schedule. Review and correct the record if necessary.',
+              new Date().toISOString(),
+            );
+          }
+        }
+      }
+      this.applyCredits(owner, t);
+    }
+    if (reconcile) {
+      this.run(
+        'INSERT INTO financial_reconciliations VALUES (?,?,?)',
+        owner,
+        new Date().toISOString(),
+        JSON.stringify({ legacy_receipts: legacyCount, created: count }),
+      );
+      this.audit(owner, 'ledger.reconcile.v2', owner, {
+        legacy_receipts: legacyCount,
+        created: count,
+      });
+    }
+    this.run(
+      'INSERT INTO billing_state VALUES (?,?,?) ON CONFLICT(owner_id) DO UPDATE SET through_date=excluded.through_date,refreshed_at=excluded.refreshed_at',
+      owner,
+      through,
+      new Date().toISOString(),
+    );
+    this.reminders(owner, through);
+    return { created: count };
+  }
+  reminders(owner, asOf = today()) {
+    for (const c of this.all(
+      `SELECT c.* FROM charges c WHERE c.owner_id=? AND c.due_date<=date(?, '+7 days')
+      AND NOT EXISTS(SELECT 1 FROM charge_voids v WHERE v.charge_id=c.id)`,
+      owner,
+      asOf,
+    )) {
+      if (
+        !this.openCharges(owner, c.tenancy_id).find((item) => item.id === c.id && item.balance > 0)
+      )
+        continue;
+      for (const [kind, days] of [
+        ['seven-days', 7],
+        ['three-days', 3],
+        ['one-day', 1],
+        ['overdue', -1],
+      ]) {
+        const scheduled = new Date(c.due_date + 'T00:00:00Z');
+        scheduled.setUTCDate(scheduled.getUTCDate() - days);
+        const when = scheduled.toISOString().slice(0, 10);
+        if (when <= asOf)
+          this.run(
+            'INSERT OR IGNORE INTO notifications VALUES (?,?,?,?,?,?)',
+            `reminder_${hash(`${owner}:${c.id}:${kind}`)}`,
+            owner,
+            c.id,
+            kind,
+            when,
+            new Date().toISOString(),
+          );
+      }
+    }
+  }
+  billing(owner) {
+    return this.transaction(() => this.generate(owner, today()));
+  }
+  suggestRentPeriod(owner, tenancyId) {
+    const tenancy = this.owned('tenancies', tenancyId, owner);
+    // Use the furthest recorded coverage date, so a late entry for an older
+    // period cannot move the next period backwards. Legacy receipts may store
+    // their coverage only in their immutable allocation snapshot.
+    const previous = this.one(
+      `SELECT MAX(COALESCE(
+        json_extract(r.snapshot,'$.period_end'),
+        (SELECT MAX(json_extract(value,'$.period_end'))
+          FROM json_each(r.snapshot,'$.allocations'))
+      )) AS period_end
+      FROM receipts r JOIN payments p ON p.id=r.payment_id
+      WHERE p.owner_id=? AND r.owner_id=? AND p.tenancy_id=?
+      AND NOT EXISTS(SELECT 1 FROM reversals v WHERE v.payment_id=p.id)
+      AND NOT EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=p.id)`,
+      owner,
+      owner,
+      tenancyId,
+    );
+    const start = previous?.period_end || tenancy.billing_start;
+    const [anchorYear, anchorMonth] = tenancy.billing_start.split('-').map(Number);
+    const [startYear, startMonth] = start.split('-').map(Number);
+    const offset = (startYear - anchorYear) * 12 + startMonth - anchorMonth;
+    // Preserve calendar anchors (31 Jan → 28 Feb → 31 Mar) when possible.
+    const end =
+      addMonths(tenancy.billing_start, offset) === start
+        ? addMonths(tenancy.billing_start, offset + tenancy.frequency)
+        : addMonths(start, tenancy.frequency);
+    return {
+      previous_period_end: previous?.period_end || null,
+      suggested_period_start: start,
+      suggested_period_end: end,
+    };
+  }
+  preview(owner, body) {
+    const amount = money(body.amount),
+      t = this.owned('tenancies', body.tenancy_id, owner);
+    if (body.tenant_id && body.tenant_id !== t.tenant_id)
+      throw new Error('Selected tenant does not match the rental unit');
+    const paid = date(body.payment_date);
+    if (paid > today() || paid < t.start_date)
+      throw new Error('Payment date must be between move-in and today');
+    let charges = this.openCharges(owner, t.id).map((c) => ({ ...c }));
+    let selected = null;
+    if (body.period_start || body.period_end) {
+      const start = date(body.period_start),
+        end = date(body.period_end);
+      if (end <= start || start < t.start_date)
+        throw new Error('The period must end after it starts and cannot start before move-in');
+      selected = this.selectedPeriods(owner, t, start, end);
+      const through = selected.at(-1).period_start;
+      // Project unposted future charges without changing financial data in preview.
+      for (let index = 0; index < 1300; index++) {
+        const periodStart = addMonths(t.billing_start, index * t.frequency);
+        if (periodStart > through || (t.end_date && periodStart >= t.end_date)) break;
+        if (!charges.some((c) => c.period_start === periodStart))
+          charges.push({
+            id: `charge_${hash(`${owner}:${t.id}:${periodStart}`)}`,
+            owner_id: owner,
+            tenancy_id: t.id,
+            period_start: periodStart,
+            period_end: addMonths(t.billing_start, (index + 1) * t.frequency),
+            due_date: periodStart,
+            amount: this.rentAt(owner, t.id, periodStart),
+            balance: this.rentAt(owner, t.id, periodStart),
+          });
+      }
+      charges.sort((a, b) => a.period_start.localeCompare(b.period_start));
+      let credit = this.all(
+        `SELECT p.id FROM payments p WHERE p.owner_id=? AND p.tenancy_id=?`,
+        owner,
+        t.id,
+      ).reduce((sum, p) => sum + this.credit(p.id), 0);
+      for (const c of charges) {
+        const applied = Math.min(credit, c.balance);
+        c.balance -= applied;
+        credit -= applied;
+      }
+    }
+    let eligible = charges.filter(
+      (c) =>
+        c.balance > 0 &&
+        (!selected || (c.period_start >= body.period_start && c.period_end <= body.period_end)),
+    );
+    if (body.charge_ids !== undefined) {
+      if (
+        !Array.isArray(body.charge_ids) ||
+        !body.charge_ids.length ||
+        new Set(body.charge_ids).size !== body.charge_ids.length
+      )
+        throw new Error('Select unique charge IDs');
+      eligible = body.charge_ids.map((id) => {
+        const c = eligible.find((item) => item.id === id);
+        if (!c) throw new Error('Selected charge is not outstanding on this tenancy');
+        return c;
+      });
+    }
+    let left = amount;
+    const allocations = [];
+    for (const c of eligible) {
+      const value = Math.min(left, c.balance);
+      if (value)
+        allocations.push({
+          charge_id: c.id,
+          period_start: c.period_start,
+          period_end: c.period_end,
+          amount: value,
+        });
+      left -= value;
+    }
+    const selectedCharges = selected
+      ? charges.filter(
+          (c) => c.period_start >= body.period_start && c.period_end <= body.period_end,
+        )
+      : charges;
+    const outstandingBefore = selectedCharges.reduce((sum, c) => sum + c.balance, 0);
+    return {
+      allocations,
+      credit: left,
+      period_start: body.period_start || allocations[0]?.period_start || null,
+      period_end: body.period_end || allocations.at(-1)?.period_end || null,
+      remaining: Math.max(0, outstandingBefore - (amount - left)),
+      selected_due: selectedCharges.reduce((sum, c) => sum + c.amount, 0),
+      selected_paid:
+        selectedCharges.reduce((sum, c) => sum + c.amount - c.balance, 0) + (amount - left),
+      portfolio_remaining: Math.max(
+        0,
+        charges.reduce((sum, c) => sum + c.balance, 0) - (amount - left),
+      ),
+    };
+  }
+  pay(owner, body) {
+    const key = text(body.request_key, 'Payment request key', 100);
+    const normalized = {
+      tenancy_id: body.tenancy_id,
+      amount: money(body.amount),
+      payment_date: date(body.payment_date),
+      notes: String(body.notes || '').slice(0, 1000),
+      charge_ids: body.charge_ids ?? null,
+      period_start: body.period_start || null,
+      period_end: body.period_end || null,
+    };
+    if (body.tenant_id) normalized.tenant_id = body.tenant_id;
+    const fingerprint = hash(JSON.stringify(normalized));
+    return this.transaction(() => {
+      const existing = this.one(
+        'SELECT * FROM payments WHERE owner_id=? AND request_key=?',
+        owner,
+        key,
+      );
+      if (existing) {
+        if (existing.request_hash !== fingerprint)
+          throw Object.assign(
+            new Error('This request key was used for different payment details'),
+            { status: 409 },
+          );
+        return this.receipt(
+          owner,
+          this.one('SELECT id FROM receipts WHERE payment_id=?', existing.id).id,
+        );
+      }
+      // Recompute atomically. The preview is advisory, never a balance authority.
+      this.generate(owner, today());
+      const tenancy = this.owned('tenancies', body.tenancy_id, owner);
+      if (body.period_start || body.period_end) {
+        const selected = this.selectedPeriods(
+          owner,
+          tenancy,
+          date(body.period_start),
+          date(body.period_end),
+        );
+        this.ensureCharges(owner, tenancy, selected.at(-1).period_start);
+        this.applyCredits(owner, tenancy);
+      }
+      const allocation = this.preview(owner, body);
+      const id = randomUUID();
+      const issued = new Date().toISOString();
+      this.run(
+        'INSERT INTO payments VALUES (?,?,?,?,?,?,?,?,?)',
+        id,
+        owner,
+        normalized.tenancy_id,
+        normalized.amount,
+        normalized.payment_date,
+        normalized.notes,
+        key,
+        fingerprint,
+        issued,
+      );
+      for (const a of allocation.allocations) {
+        this.run(
+          'INSERT INTO allocations VALUES (?,?,?,?)',
+          randomUUID(),
+          id,
+          a.charge_id,
+          a.amount,
+        );
+      }
+      const details = this.one(
+        `SELECT t.name tenant_name,t.phone tenant_phone,u.number unit,
+        p.name property,p.address,p.district,l.name landlord,l.phone landlord_phone
+        FROM tenancies n JOIN tenants t ON t.id=n.tenant_id JOIN units u ON u.id=n.unit_id
+        JOIN properties p ON p.id=u.property_id JOIN landlords l ON l.id=n.owner_id
+        WHERE n.id=? AND n.owner_id=?`,
+        body.tenancy_id,
+        owner,
+      );
+      const receiptId = randomUUID();
+      const number = `NY-${today().replaceAll('-', '')}-${receiptId.toUpperCase()}`;
+      const snapshot = {
+        financial_version: 2,
+        ...details,
+        number,
+        issued,
+        payment_id: id,
+        payment_date: normalized.payment_date,
+        amount: normalized.amount,
+        amount_words: `${inWords(normalized.amount)} Ugandan shillings only`,
+        method: 'Cash',
+        notes: normalized.notes,
+        ...allocation,
+        balance_display:
+          allocation.remaining === 0
+            ? 'Nil'
+            : `UGX ${new Intl.NumberFormat('en-UG').format(allocation.remaining)}`,
+      };
+      this.run(
+        'INSERT INTO receipts VALUES (?,?,?,?,?)',
+        receiptId,
+        owner,
+        id,
+        number,
+        JSON.stringify(snapshot),
+      );
+      this.audit(owner, 'payment.record', id, { receipt_id: receiptId, amount: body.amount });
+      return this.receipt(owner, receiptId);
+    });
+  }
+  receipt(owner, id) {
+    const r = this.owned('receipts', id, owner);
+    const correction =
+      this.one(
+        `SELECT x.reason,x.created_at,r.id replacement_receipt_id
+      FROM payment_corrections x LEFT JOIN receipts r ON r.payment_id=x.replacement_payment_id
+      WHERE x.original_payment_id=? AND x.owner_id=?`,
+        r.payment_id,
+        owner,
+      ) || null;
+    return {
+      id: r.id,
+      ...JSON.parse(r.snapshot),
+      correction,
+      notes_history: this.all(
+        'SELECT note,created_at FROM record_notes WHERE owner_id=? AND payment_id=? ORDER BY created_at',
+        owner,
+        r.payment_id,
+      ),
+      reversal:
+        this.one('SELECT reason,created_at FROM reversals WHERE payment_id=?', r.payment_id) ||
+        null,
+    };
+  }
+  correct(owner, id, body) {
+    return this.transaction(() => {
+      const original = this.owned('payments', id, owner);
+      if (this.one('SELECT id FROM reversals WHERE payment_id=?', id))
+        throw new Error('This historical record is inactive');
+      const previous = this.one(
+        'SELECT * FROM payment_corrections WHERE original_payment_id=? AND owner_id=?',
+        id,
+        owner,
+      );
+      if (previous) {
+        const replacement = this.owned('payments', previous.replacement_payment_id, owner);
+        if (
+          replacement.request_key !== body.request_key ||
+          previous.reason !== String(body.reason || '').trim()
+        )
+          throw Object.assign(
+            new Error('This record has already been corrected. Open its replacement receipt.'),
+            { status: 409 },
+          );
+        return this.pay(owner, { ...body, tenancy_id: original.tenancy_id });
+      }
+      const reason = text(body.reason, 'Reason for correction', 1000);
+      if (
+        this.one(
+          'SELECT id FROM payments WHERE owner_id=? AND request_key=?',
+          owner,
+          body.request_key,
+        )
+      ) {
+        throw Object.assign(
+          new Error(
+            'Use a new correction request key; this one belongs to an existing rent record',
+          ),
+          { status: 409 },
+        );
+      }
+      const correctionId = randomUUID();
+      this.run(
+        'INSERT INTO payment_corrections VALUES (?,?,?,?,?,?)',
+        correctionId,
+        owner,
+        id,
+        null,
+        reason,
+        new Date().toISOString(),
+      );
+      const replacement = this.pay(owner, { ...body, tenancy_id: original.tenancy_id });
+      this.run(
+        'UPDATE payment_corrections SET replacement_payment_id=? WHERE id=?',
+        replacement.payment_id,
+        correctionId,
+      );
+      this.audit(owner, 'record.correct', id, {
+        replacement_payment_id: replacement.payment_id,
+        reason,
+      });
+      return replacement;
+    });
+  }
+  edit(owner, kind, id, body) {
+    return this.transaction(() => {
+      const old = this.owned(kind, id, owner);
+      if (kind === 'properties') {
+        const archived =
+          body.archived === undefined ? old.archived : Number(Boolean(body.archived));
+        if (
+          archived &&
+          this.one(
+            `SELECT t.id FROM tenancies t JOIN units u ON u.id=t.unit_id WHERE u.property_id=? AND t.owner_id=? AND (t.end_date IS NULL OR t.end_date>?) LIMIT 1`,
+            id,
+            owner,
+            today(),
+          )
+        )
+          throw new Error('End active room assignments before archiving this property');
+        this.run(
+          'UPDATE properties SET name=?,address=?,district=?,type=?,archived=? WHERE id=? AND owner_id=?',
+          text(body.name ?? old.name, 'Property name'),
+          text(body.address ?? old.address, 'Address'),
+          text(body.district ?? old.district, 'District'),
+          text(body.type ?? old.type, 'Type'),
+          archived,
+          id,
+          owner,
+        );
+      } else if (kind === 'units') {
+        const unavailable =
+          body.unavailable === undefined ? old.unavailable : Number(Boolean(body.unavailable));
+        if (
+          unavailable &&
+          this.one(
+            'SELECT id FROM tenancies WHERE owner_id=? AND unit_id=? AND (end_date IS NULL OR end_date>?) LIMIT 1',
+            owner,
+            id,
+            today(),
+          )
+        )
+          throw new Error('End active room assignments before marking a unit unavailable');
+        this.run(
+          'UPDATE units SET number=?,rent=?,unavailable=? WHERE id=? AND owner_id=?',
+          text(body.number ?? old.number, 'Unit number', 40),
+          money(Number(body.rent ?? old.rent)),
+          unavailable,
+          id,
+          owner,
+        );
+      } else if (kind === 'tenants') {
+        this.run(
+          'UPDATE tenants SET name=?,phone=?,emergency_name=?,emergency_phone=?,notes=? WHERE id=? AND owner_id=?',
+          text(body.name ?? old.name, 'Tenant name'),
+          text(body.phone ?? old.phone, 'Telephone', 30),
+          String(body.emergency_name ?? old.emergency_name).slice(0, 200),
+          String(body.emergency_phone ?? old.emergency_phone).slice(0, 30),
+          String(body.notes ?? old.notes).slice(0, 1000),
+          id,
+          owner,
+        );
+      } else throw new Error('Unsupported record type');
+      this.audit(owner, `edit.${kind}`, id, { before: old, after: this.owned(kind, id, owner) });
+      return { id };
+    });
+  }
+  endTenancy(owner, id, endDate) {
+    return this.transaction(() => {
+      const t = this.owned('tenancies', id, owner),
+        end = date(endDate);
+      if (end <= t.start_date) throw new Error('Move-out date must be after move-in');
+      if (t.end_date && end > t.end_date)
+        throw new Error('The end date cannot extend a closed room assignment');
+      const latest = this.suggestRentPeriod(owner, id).previous_period_end;
+      if (latest && latest > end)
+        throw new Error(
+          'Recorded rent extends beyond this move-out date. Correct the affected record before ending the room assignment.',
+        );
+      for (const c of this.openCharges(owner, id).filter((c) => c.period_start >= end)) {
+        if (c.balance !== c.amount)
+          throw new Error('Future rent is already allocated. Review those records first.');
+        this.run(
+          'INSERT INTO charge_voids VALUES (?,?,?,?)',
+          c.id,
+          owner,
+          'Room assignment ended before this charge begins',
+          new Date().toISOString(),
+        );
+      }
+      this.run('UPDATE tenancies SET end_date=? WHERE id=? AND owner_id=?', end, id, owner);
+      this.audit(owner, 'tenancy.end', id, { end_date: end });
+      return { id, end_date: end };
+    });
+  }
+  changeRent(owner, id, body) {
+    return this.transaction(() => {
+      const t = this.owned('tenancies', id, owner),
+        effective = date(body.effective_date),
+        rent = money(Number(body.rent));
+      this.periodIndex(t, effective);
+      if (effective < today()) throw new Error('Rent changes must take effect today or later');
+      if (t.end_date && effective >= t.end_date)
+        throw new Error('The rental ends before this rate takes effect');
+      if (
+        this.one(
+          `SELECT id FROM charges WHERE tenancy_id=? AND owner_id=? AND period_start>=?
+        AND NOT EXISTS(SELECT 1 FROM charge_voids v WHERE v.charge_id=charges.id) LIMIT 1`,
+          id,
+          owner,
+          effective,
+        )
+      )
+        throw new Error(
+          'Rent has already been billed for that date. Choose a future unbilled period.',
+        );
+      const rateId = randomUUID();
+      this.run('INSERT INTO rent_rates VALUES (?,?,?,?,?)', rateId, owner, id, effective, rent);
+      this.audit(owner, 'rent.change', id, { effective_date: effective, rent });
+      return { id: rateId, effective_date: effective, rent };
+    });
+  }
+  report(owner, query = {}) {
+    const from = date(query.from || `${today().slice(0, 4)}-01-01`),
+      to = date(query.to || today());
+    if (to < from) throw new Error('Report end must be on or after its start date');
+    if (query.property_id) this.owned('properties', query.property_id, owner);
+    if (query.tenant_id) this.owned('tenants', query.tenant_id, owner);
+    const portfolio = this.portfolio(owner);
+    const tenancies = portfolio.tenancies.filter(
+      (t) =>
+        (!query.tenant_id || t.tenant_id === query.tenant_id) &&
+        (!query.property_id ||
+          portfolio.units.find((u) => u.id === t.unit_id)?.property_id === query.property_id),
+    );
+    const tenancyIds = new Set(tenancies.map((t) => t.id));
+    const payments = portfolio.payments
+      .filter((p) => tenancyIds.has(p.tenancy_id) && p.payment_date >= from && p.payment_date <= to)
+      .map((p) => ({ ...p, snapshot: this.receipt(owner, p.receipt_id) }));
+    const charges = portfolio.charges
+      .filter((c) => tenancyIds.has(c.tenancy_id) && c.due_date >= from && c.due_date <= to)
+      .map((c) => {
+        const t = tenancies.find((t) => t.id === c.tenancy_id),
+          unit = portfolio.units.find((u) => u.id === t.unit_id),
+          property = portfolio.properties.find((p) => p.id === unit.property_id);
+        return {
+          ...c,
+          tenant_name: portfolio.tenants.find((n) => n.id === t.tenant_id).name,
+          property: property.name,
+          property_id: property.id,
+          unit: unit.number,
+        };
+      });
+    const valid = payments.filter((p) => !p.reversed && !p.corrected);
+    const buckets = (size) => {
+      const map = new Map();
+      for (const p of valid) {
+        const period = p.payment_date.slice(0, size);
+        map.set(period, (map.get(period) || 0) + p.amount);
+      }
+      return [...map]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([period, amount]) => ({ period, amount }));
+    };
+    const properties = portfolio.properties.filter(
+      (p) => !query.property_id || p.id === query.property_id,
+    );
+    const units = portfolio.units.filter(
+      (u) => !query.property_id || u.property_id === query.property_id,
+    );
+    const active = portfolio.tenancies.filter(
+      (t) => t.start_date <= today() && (!t.end_date || t.end_date > today()),
+    );
+    const occupied = units.filter((u) => active.some((t) => t.unit_id === u.id)).length,
+      unavailable = units.filter((u) => u.unavailable).length;
+    return {
+      from,
+      to,
+      property_id: query.property_id || null,
+      tenant_id: query.tenant_id || null,
+      properties,
+      tenants: portfolio.tenants,
+      summary: {
+        cash: valid.reduce((s, p) => s + p.amount, 0),
+        billed: charges.reduce((s, c) => s + c.amount, 0),
+        balance: charges.reduce((s, c) => s + c.balance, 0),
+        overdue: charges.filter((c) => c.due_date < today()).reduce((s, c) => s + c.balance, 0),
+        credit: valid.reduce((s, p) => s + this.credit(p.id), 0),
+      },
+      payments,
+      charges,
+      by_day: buckets(10),
+      by_month: buckets(7),
+      by_year: buckets(4),
+      by_property: properties.map((p) => ({
+        id: p.id,
+        name: p.name,
+        amount: valid
+          .filter(
+            (item) =>
+              portfolio.units.find(
+                (u) => u.id === portfolio.tenancies.find((t) => t.id === item.tenancy_id).unit_id,
+              )?.property_id === p.id,
+          )
+          .reduce((s, item) => s + item.amount, 0),
+      })),
+      occupancy: {
+        total: units.length,
+        occupied,
+        vacant: units.length - occupied - unavailable,
+        unavailable,
+      },
+      balance_basis:
+        'Current unpaid balance of charges due within the selected date range; cash uses actual payment date.',
+    };
+  }
+  reverse(owner, id, reason) {
+    return this.transaction(() => {
+      this.owned('payments', id, owner);
+      const existing = this.one('SELECT * FROM reversals WHERE payment_id=?', id);
+      if (existing) return { id: existing.id };
+      const reversal = randomUUID();
+      this.run(
+        'INSERT INTO reversals VALUES (?,?,?,?,?)',
+        reversal,
+        owner,
+        id,
+        text(reason, 'Reversal reason', 1000),
+        new Date().toISOString(),
+      );
+      this.audit(owner, 'payment.reverse', id, { reason });
+      return { id: reversal };
+    });
+  }
+  portfolio(owner) {
+    this.billing(owner);
+    const properties = this.all('SELECT * FROM properties WHERE owner_id=?', owner);
+    const units = this.all('SELECT * FROM units WHERE owner_id=?', owner);
+    const tenants = this.all('SELECT * FROM tenants WHERE owner_id=?', owner);
+    const tenancies = this.all('SELECT * FROM tenancies WHERE owner_id=?', owner);
+    const charges = tenancies.flatMap((t) => this.openCharges(owner, t.id));
+    const payments = this.all(
+      `SELECT p.*,r.id receipt_id, r.number receipt_number,
+      EXISTS(SELECT 1 FROM reversals v WHERE v.payment_id=p.id) reversed,
+      EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=p.id) corrected
+      FROM payments p JOIN receipts r ON r.payment_id=p.id WHERE p.owner_id=? ORDER BY p.created_at DESC`,
+      owner,
+    );
+    const cash = payments
+      .filter((p) => !p.reversed && !p.corrected)
+      .reduce((s, p) => s + p.amount, 0);
+    const billed = charges.reduce((s, c) => s + c.amount, 0);
+    const balance = charges.reduce((s, c) => s + c.balance, 0);
+    const credit = payments
+      .filter((p) => !p.reversed && !p.corrected)
+      .reduce((s, p) => s + this.credit(p.id), 0);
+    for (const total of [cash, billed, balance, credit]) {
+      if (!Number.isSafeInteger(total))
+        throw new Error('Portfolio aggregate exceeds safe integer range');
+    }
+    const current = tenancies.filter(
+      (t) => t.start_date <= today() && (!t.end_date || t.end_date > today()),
+    );
+    const occupied = new Set(current.map((t) => t.unit_id)).size;
+    const unavailable = units.filter((u) => u.unavailable).length;
+    const monthlyExpected = current.reduce(
+      (s, t) => s + this.rentAt(owner, t.id, today()) / t.frequency,
+      0,
+    );
+    return {
+      properties,
+      units,
+      tenants,
+      tenancies,
+      charges,
+      payments,
+      summary: {
+        cash,
+        billed,
+        balance,
+        credit,
+        overdue: charges.filter((c) => c.due_date < today()).reduce((s, c) => s + c.balance, 0),
+        occupied,
+        vacant: units.length - occupied - unavailable,
+        unavailable,
+        occupancy: units.length ? Math.round((occupied / units.length) * 100) : 0,
+        expected_monthly: Math.round(monthlyExpected),
+      },
+      today: today(),
+      refreshed_at: this.one('SELECT refreshed_at FROM billing_state WHERE owner_id=?', owner)
+        ?.refreshed_at,
+      reconciliation_issues: this.all(
+        'SELECT * FROM reconciliation_issues WHERE owner_id=? AND NOT EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=reconciliation_issues.payment_id)',
+        owner,
+      ),
+      notifications: this.all(
+        'SELECT * FROM notifications WHERE owner_id=? ORDER BY scheduled_date DESC LIMIT 100',
+        owner,
+      ),
+      rates: this.all('SELECT * FROM rent_rates WHERE owner_id=? ORDER BY effective_date', owner),
+    };
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "Nyumba — Rent Records",
+  "short_name": "Nyumba",
+  "description": "Manually record rent received and manage your properties.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f4",
+  "theme_color": "#102e35",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

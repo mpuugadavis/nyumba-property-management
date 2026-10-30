@@ -1,0 +1,47 @@
+[
+  {
+    "id": "FIN-01",
+    "scenario": "Existing month fully settled; UGX 100000 recorded for next month at UGX 300000 monthly rent",
+    "observed": {
+      "receipt_balance": "Nil",
+      "credit": 100000,
+      "period_start": "2026-11-30",
+      "period_end": "2026-12-30",
+      "next_start": "2026-12-30"
+    },
+    "risk": "Nil is shown although next-month rent is not fully covered; next start advances from recorded dates irrespective of settlement."
+  },
+  {
+    "id": "FIN-02",
+    "scenario": "UGX 350000 received for a UGX 300000 month; clock advanced to next billing date",
+    "observed": {
+      "initial_credit": 50000,
+      "next_month_balance": 300000,
+      "remaining_credit": 50000
+    },
+    "risk": "UGX 50000 remains locked to a settled old coverage range instead of reducing next-month rent to UGX 250000."
+  },
+  {
+    "id": "FIN-03",
+    "scenario": "Paid-for range starts one day after the configured billing anchor",
+    "observed": {
+      "allocations": 0,
+      "credit": 300000,
+      "balance": 300000,
+      "accepted_period": [
+        "2026-10-31",
+        "2026-11-30"
+      ]
+    },
+    "risk": "No whole charge fits the range; the full receipt becomes unapplied credit instead of settling rent, without rejecting or clearly explaining the mismatch."
+  },
+  {
+    "id": "OPS-01",
+    "scenario": "Clock moves to next rent date, user opens dashboard before running Update billing",
+    "observed": {
+      "balance_on_read": 0,
+      "balance_after_manual_billing": 300000
+    },
+    "risk": "Dashboard balance stays at zero until a write/manual billing action generates the new charge; no scheduled billing job exists."
+  }
+]

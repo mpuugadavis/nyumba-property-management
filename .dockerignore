@@ -1,0 +1,11 @@
+node_modules
+data
+backups
+*.sqlite*
+*.nyb
+.env
+.env.*
+.git
+docs
+tests
+dist

@@ -1,0 +1,690 @@
+import React, { useEffect, useState } from 'react';
+import { Download, FileText, Save, ShieldCheck } from 'lucide-react';
+
+type Row = Record<string, any>;
+type Request = (path: string, body?: Row, method?: string) => Promise<any>;
+const cash = (value: number) =>
+  `UGX ${new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 }).format(value || 0)}`;
+function nextBillingStart(item: Row, today: string) {
+  const anchor = String(item.billing_start || item.start_date);
+  const [year, month, day] = anchor.split('-').map(Number);
+  for (let count = 0; count < 1300; count++) {
+    const date = new Date(Date.UTC(year, month - 1 + count * Number(item.frequency || 1), 1));
+    const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    date.setUTCDate(Math.min(day, last));
+    const candidate = date.toISOString().slice(0, 10);
+    if (candidate > today) return candidate;
+  }
+  return today;
+}
+
+export function EntityEditor({ kind, item, request, onSaved, busy, setBusy, onError }: any) {
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        onError('');
+        const body: Row = Object.fromEntries(new FormData(e.currentTarget));
+        if (kind === 'units') {
+          body.rent = Number(body.rent);
+          body.unavailable = body.unavailable === 'on';
+        }
+        if (kind === 'properties') body.archived = body.archived === 'on';
+        try {
+          await request(`${kind}/${item.id}`, body, 'PUT');
+          await onSaved();
+        } catch (error: any) {
+          onError(error.message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {kind === 'properties' && (
+        <>
+          <Input label="Property name" name="name" value={item.name} />
+          <Input label="District" name="district" value={item.district} />
+          <Input label="Physical address / area" name="address" value={item.address} />
+          <label className="field">
+            Property type
+            <select name="type" defaultValue={item.type}>
+              <option>Residential</option>
+              <option>Commercial</option>
+              <option>Mixed use</option>
+            </select>
+          </label>
+          <label className="check-field">
+            <input type="checkbox" name="archived" defaultChecked={Boolean(item.archived)} />
+            Archive property
+          </label>
+          <p className="small muted">
+            Archiving preserves history. End active rental arrangements before archiving.
+          </p>
+        </>
+      )}
+      {kind === 'units' && (
+        <>
+          <Input label="Unit / room number" name="number" value={item.number} />
+          <Input
+            label="Reference rental rate (UGX)"
+            name="rent"
+            value={item.rent}
+            type="number"
+            min="1"
+            step="1"
+          />
+          <label className="check-field">
+            <input type="checkbox" name="unavailable" defaultChecked={Boolean(item.unavailable)} />
+            Mark unit unavailable
+          </label>
+          <p className="small muted">
+            Changing the reference rate does not rewrite a tenant’s rent agreement. Use Change rent
+            for an effective-dated rent change.
+          </p>
+        </>
+      )}
+      {kind === 'tenants' && (
+        <>
+          <Input label="Full legal name" name="name" value={item.name} />
+          <Input label="Telephone" name="phone" value={item.phone} type="tel" />
+          <Input
+            label="Emergency contact name"
+            name="emergency_name"
+            value={item.emergency_name}
+            required={false}
+          />
+          <Input
+            label="Emergency telephone"
+            name="emergency_phone"
+            value={item.emergency_phone}
+            required={false}
+          />
+          <Input label="Notes" name="notes" value={item.notes} required={false} />
+        </>
+      )}
+      <button className="primary wide" disabled={busy}>
+        <Save size={16} />
+        {busy ? 'Saving…' : 'Save changes'}
+      </button>
+    </form>
+  );
+}
+
+export function TenancyAction({
+  mode,
+  item,
+  today,
+  request,
+  onSaved,
+  busy,
+  setBusy,
+  onError,
+}: any) {
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const body: Row = Object.fromEntries(new FormData(e.currentTarget));
+        if (body.rent) body.rent = Number(body.rent);
+        setBusy(true);
+        onError('');
+        try {
+          await request(`tenancies/${item.id}/${mode === 'end' ? 'end' : 'rates'}`, body);
+          await onSaved();
+        } catch (error: any) {
+          onError(error.message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {mode === 'end' ? (
+        <>
+          <p>
+            End this tenant’s rental arrangement. Their rent records and receipts will remain in the
+            system. The room becomes vacant from the end date.
+          </p>
+          <Input
+            label="Move-out / end date"
+            name="end_date"
+            type="date"
+            value={today}
+            min={item.start_date}
+          />
+          <p className="small muted">
+            The end date is the first day this tenant no longer occupies the room.
+          </p>
+        </>
+      ) : (
+        <>
+          <Input
+            label="New rent per billing period (UGX)"
+            name="rent"
+            type="number"
+            min="1"
+            step="1"
+            value={item.rent}
+          />
+          <Input
+            label="Effective billing date"
+            name="effective_date"
+            type="date"
+            value={nextBillingStart(item, today)}
+          />
+          <p className="small muted">
+            Choose a future billing-period start. Already issued charges and receipts stay
+            unchanged.
+          </p>
+        </>
+      )}
+      <button className="primary wide" disabled={busy}>
+        {busy ? 'Saving…' : mode === 'end' ? 'Confirm move-out' : 'Save rent change'}
+      </button>
+    </form>
+  );
+}
+
+function Input({ label, name, value, type = 'text', required = true, ...rest }: any) {
+  return (
+    <label className="field">
+      {label}
+      <input name={name} type={type} defaultValue={value || ''} required={required} {...rest} />
+    </label>
+  );
+}
+
+export function Reports({ portfolio, request, initialTenant = '', onTenantClear }: any) {
+  const [period, setPeriod] = useState('month');
+  const [from, setFrom] = useState(portfolio.today.slice(0, 7) + '-01');
+  const [to, setTo] = useState(portfolio.today);
+  const [property, setProperty] = useState('');
+  const [tenant, setTenant] = useState(initialTenant);
+  const [report, setReport] = useState<Row | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [grouping, setGrouping] = useState('month');
+  useEffect(() => {
+    setTenant(initialTenant);
+  }, [initialTenant]);
+  const query = new URLSearchParams({
+    from,
+    to,
+    ...(property ? { property_id: property } : {}),
+    ...(tenant ? { tenant_id: tenant } : {}),
+  }).toString();
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    setReport(null);
+    request(`reports?${query}`)
+      .then((result: Row) => {
+        if (active) setReport(result);
+      })
+      .catch((err: Error) => {
+        if (active) {
+          setReport(null);
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [query]);
+  const shortcut = (value: string) => {
+    setPeriod(value);
+    if (value === 'day') {
+      setFrom(portfolio.today);
+      setTo(portfolio.today);
+    } else if (value === 'month') {
+      setFrom(portfolio.today.slice(0, 7) + '-01');
+      setTo(portfolio.today);
+    } else if (value === 'year') {
+      setFrom(portfolio.today.slice(0, 4) + '-01-01');
+      setTo(portfolio.today);
+    }
+  };
+  return (
+    <section className="panel report-panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{tenant ? 'Tenant statement' : 'Rent reports'}</h2>
+          <p>Actual recorded rent and billed periods · Africa/Kampala</p>
+        </div>
+      </div>
+      <div className="report-filters">
+        <label className="field">
+          Period
+          <select value={period} onChange={(e) => shortcut(e.target.value)}>
+            <option value="day">Today</option>
+            <option value="month">This month</option>
+            <option value="year">This year</option>
+            <option value="custom">Custom dates</option>
+          </select>
+        </label>
+        <label className="field">
+          From
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setPeriod('custom');
+              setFrom(e.target.value);
+            }}
+          />
+        </label>
+        <label className="field">
+          To
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setPeriod('custom');
+              setTo(e.target.value);
+            }}
+          />
+        </label>
+        <label className="field">
+          Property
+          <select value={property} onChange={(e) => setProperty(e.target.value)}>
+            <option value="">All properties</option>
+            {portfolio.properties.map((p: Row) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Tenant
+          <select
+            value={tenant}
+            onChange={(e) => {
+              setTenant(e.target.value);
+              if (!e.target.value) onTenantClear?.();
+            }}
+          >
+            <option value="">All tenants</option>
+            {portfolio.tenants.map((t: Row) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="form-actions report-downloads">
+        <a className="secondary" href={`/api/export?${query}`}>
+          <Download size={16} />
+          Download CSV
+        </a>
+        <a
+          className="secondary"
+          href={`/api/reports/pdf?${query}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <FileText size={16} />
+          Download PDF
+        </a>
+      </div>
+      {loading && (
+        <p className="muted" role="status">
+          Loading report…
+        </p>
+      )}
+      {error && (
+        <div className="error" role="alert">
+          {error}
+          <button
+            className="link"
+            onClick={() => {
+              setFrom(from);
+              setTo(to);
+              setError('');
+              request(`reports?${query}`)
+                .then(setReport)
+                .catch((e: Error) => setError(e.message));
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {report && !loading && (
+        <>
+          <div className="reconciliation">
+            {[
+              ['Rent received', report.summary?.cash],
+              ['Billed rent', report.summary?.billed],
+              ['Outstanding rent', report.summary?.balance],
+              ['Overdue rent', report.summary?.overdue],
+              ['Advance credit', report.summary?.credit],
+            ].map(([label, value]) => (
+              <div key={String(label)}>
+                <span>{label}</span>
+                <strong>{cash(Number(value))}</strong>
+              </div>
+            ))}
+          </div>
+          <p className="small muted">
+            {report.balance_basis ||
+              'Cash is filtered by actual payment date. Charges are filtered by due date; balances are their current unpaid amounts, not a historical balance as of the selected end date.'}
+          </p>
+          <div className="report-grouping">
+            <h3>Income breakdown</h3>
+            <label className="field">
+              Group by
+              <select value={grouping} onChange={(e) => setGrouping(e.target.value)}>
+                <option value="day">Day</option>
+                <option value="month">Month</option>
+                <option value="year">Year</option>
+                <option value="property">Property</option>
+              </select>
+            </label>
+          </div>
+          <div className="reconciliation">
+            {((grouping === 'property' ? report.by_property : report[`by_${grouping}`]) || []).map(
+              (g: Row) => (
+                <div key={g.id || g.period}>
+                  <span>{g.name || g.period}</span>
+                  <strong>{cash(g.amount)}</strong>
+                </div>
+              ),
+            )}
+          </div>
+          {report.occupancy && (
+            <>
+              <h3>Current occupancy</h3>
+              <div className="occupancy-report">
+                {[
+                  ['Total units', report.occupancy.total],
+                  ['Occupied', report.occupancy.occupied],
+                  ['Vacant', report.occupancy.vacant],
+                  ['Unavailable', report.occupancy.unavailable],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <h3>Rent records</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tenant</th>
+                  <th>Property / room</th>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Receipt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(report.payments || []).map((p: Row) => {
+                  const snapshot =
+                    typeof p.snapshot === 'string' ? JSON.parse(p.snapshot) : p.snapshot || {};
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        {snapshot.tenant_name ||
+                          p.tenant_name ||
+                          portfolio.tenants.find(
+                            (t: Row) =>
+                              t.id ===
+                              portfolio.tenancies.find((n: Row) => n.id === p.tenancy_id)
+                                ?.tenant_id,
+                          )?.name}
+                      </td>
+                      <td>
+                        {snapshot.property || p.property} / {snapshot.unit || p.unit}
+                      </td>
+                      <td>{p.payment_date}</td>
+                      <td>{cash(p.amount)}</td>
+                      <td>
+                        <span
+                          className={`badge ${p.corrected ? 'warning' : p.reversed ? 'danger' : 'success'}`}
+                        >
+                          {p.corrected
+                            ? 'Corrected — excluded from cash totals'
+                            : p.reversed
+                              ? 'Historical reversal — excluded'
+                              : 'Recorded'}
+                        </span>
+                      </td>
+                      <td>
+                        {p.receipt_id && (
+                          <a
+                            className="link"
+                            href={`/api/receipts/${p.receipt_id}/pdf`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            PDF
+                          </a>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!report.payments?.length && (
+              <p className="muted report-empty">No rent records match these filters.</p>
+            )}
+          </div>
+          <h3 className="spaced">Rent charges and balances</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tenant / room</th>
+                  <th>Period</th>
+                  <th>Due</th>
+                  <th>Rent</th>
+                  <th>Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(report.charges || []).map((c: Row) => (
+                  <tr key={c.id}>
+                    <td>
+                      {c.tenant_name} · {c.property} / {c.unit}
+                    </td>
+                    <td>
+                      {c.period_start} to {c.period_end}
+                    </td>
+                    <td>{c.due_date}</td>
+                    <td>{cash(c.amount)}</td>
+                    <td>{cash(c.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) {
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit =
+    (path: string, method: string, after: (result: Row) => void) =>
+    (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.currentTarget));
+      setBusy(true);
+      setError('');
+      setMessage('');
+      request(path, body, method)
+        .then(after)
+        .catch((e: Error) => setError(e.message))
+        .finally(() => setBusy(false));
+    };
+  return (
+    <div className="settings-grid">
+      <section className="panel report-panel">
+        <h2>Account details</h2>
+        <p className="small muted">Email: {user.email}</p>
+        <form
+          onSubmit={submit('profile', 'PUT', (result) => {
+            onUpdated(result);
+            setMessage('Profile updated.');
+          })}
+        >
+          <Input label="Your full name" name="name" value={user.name} />
+          <Input label="Telephone" name="phone" value={user.phone} type="tel" />
+          <button className="primary" disabled={busy}>
+            Save profile
+          </button>
+        </form>
+        <h3 className="spaced">Your records</h3>
+        <a className="secondary" href="/api/account/export">
+          <Download size={16} />
+          Export my account data
+        </a>
+      </section>
+      <section className="panel report-panel">
+        <h2>Change password</h2>
+        <form
+          onSubmit={submit('password', 'POST', () => {
+            setMessage('Password changed. Sign in again with your new password.');
+            onSignedOut();
+          })}
+        >
+          <Input
+            label="Current password"
+            name="current_password"
+            type="password"
+            autoComplete="current-password"
+          />
+          <Input
+            label="New password"
+            name="new_password"
+            type="password"
+            minLength={12}
+            maxLength={128}
+            autoComplete="new-password"
+          />
+          <p className="small muted">
+            Use at least 12 characters. Changing your password signs out your existing sessions.
+          </p>
+          <button className="primary" disabled={busy}>
+            Change password
+          </button>
+        </form>
+      </section>
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div className="notice" role="status">
+          {message}
+        </div>
+      )}
+      <section className="panel report-panel settings-privacy">
+        <ShieldCheck size={22} />
+        <h2>Privacy and security</h2>
+        <p>
+          Tenant details are used for tenancy and rent record keeping. Collect only information you
+          need and have a lawful reason to hold. National ID numbers and uploads are disabled until
+          private document controls are fully verified.
+        </p>
+        <p className="small muted">
+          Contact the system operator for data access, retention and deletion requests. Rent records
+          and receipts are retained as auditable records. Currency: UGX. Time zone: Africa/Kampala.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+export function Recovery({
+  request,
+  token,
+  onDone,
+}: {
+  request: Request;
+  token: string;
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  return (
+    <div>
+      <h2>{token ? 'Choose a new password' : 'Recover your account'}</h2>
+      <p className="small muted">
+        {token
+          ? 'Use the recovery link sent to your email.'
+          : 'We will email a recovery link if the address belongs to an account. Email recovery must be configured by the system operator.'}
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const body: Row = Object.fromEntries(new FormData(e.currentTarget));
+          setBusy(true);
+          setError('');
+          try {
+            const result = await request(
+              token ? 'recovery/reset' : 'recovery/request',
+              token ? { ...body, token } : body,
+            );
+            setMessage(
+              result.message ||
+                (token
+                  ? 'Password updated. You can now sign in.'
+                  : 'If an account exists, recovery instructions have been sent.'),
+            );
+          } catch (err: any) {
+            setError(err.message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {token ? (
+          <Input
+            label="New password"
+            name="new_password"
+            type="password"
+            minLength={12}
+            maxLength={128}
+          />
+        ) : (
+          <Input label="Email address" name="email" type="email" autoComplete="email" />
+        )}
+        {error && (
+          <div className="error" role="alert">
+            {error}
+          </div>
+        )}
+        {message && (
+          <div className="notice" role="status">
+            {message}
+          </div>
+        )}
+        <button className="primary wide" disabled={busy}>
+          {busy ? 'Please wait…' : token ? 'Reset password' : 'Send recovery link'}
+        </button>
+      </form>
+      <button className="link spaced" onClick={onDone}>
+        Back to sign in
+      </button>
+    </div>
+  );
+}
