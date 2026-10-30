@@ -23,7 +23,7 @@
 | Backups | AES-256-GCM encrypted online SQLite backups, database integrity validation, new-path restore, wrong-key/overwrite rejection and restore-total/receipt tests. |
 | Local data preservation | Encrypted pre-upgrade backup created; existing three cash records/receipts retained. Old snapshots are never rewritten. Misaligned older receipts are flagged for review. |
 | Production candidate | Node 24 built-asset service, Dockerfile, durable volume configuration, health/readiness, sanitised error logs, billing/backup jobs, graceful shutdown and preflight command. |
-| Source/desktop | Founder-owned private GitHub repository created. Desktop launcher and source/data packaging prepared; completion details recorded at handoff. |
+| Source/desktop | Private GitHub source pushed/verified. Desktop Nyumba folder cloned, dependencies/built app installed, consistent local data snapshot preserved, launcher executed and encrypted desktop backup created. See HANDOFF.md. |
 
 ## Test evidence
 
