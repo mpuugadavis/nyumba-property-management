@@ -20,15 +20,15 @@ Create your own landlord account. Existing evaluation accounts and records are l
 
 ## Workflows
 
-- Register properties, units and tenants; assign tenants to rooms with monthly, quarterly, semiannual or annual rent.
+- Register properties with numbered units and single/double room rates; assign tenants to rooms with monthly rent. Existing nonmonthly agreements retain manual period entry.
 - Find a tenant by name; verify the matched property/room. New tenants must be registered and assigned a room first.
-- Record amount already received, actual date and a full paid-for billing period. Previous recorded period end becomes the next default start; earlier unpaid periods remain available for top-ups.
+- Record amount already received and the actual date; calculate whole months upward and show any unpaid balance. First coverage starts on the payment date; returning tenants continue from their previous end. Earlier unpaid periods remain available for top-ups.
 - Preview allocation and selected-period balance, including future covered rent. Nil appears only when that selected-period balance is zero. Surplus becomes advance credit that rolls forward.
-- Retrieve immutable receipts with blank landlord signature/date spaces. Download actual A4/58mm/80mm PDFs, reprint or prepare a WhatsApp message; no delivery is claimed.
+- Retrieve immutable receipts with short new numbers and blank landlord signature/date spaces. Download A4/58mm/80mm PDFs, reprint or send the actual PDF through configured Meta WhatsApp services; confirmed delivery requires a signed status webhook.
 - Correct an erroneous manual record with a mandatory reason. The original receipt remains marked corrected; totals use its replacement. There is no payment reversal feature.
 - Edit property/unit/tenant details, archive inactive properties, mark unoccupied units unavailable, end room assignments and set future effective rent changes.
 - Filter daily/monthly/annual/property/tenant reports; download CSV/PDF statements. Cash uses actual payment dates; charge balances are current unpaid amounts for the filtered due dates.
-- Manage profile/password, export account data and use configured email verification/recovery. In-app reminders and billing catch-up are idempotent; automated WhatsApp remains disabled.
+- Manage profile/password, export data and use Brevo verification/recovery email. Choose Luganda/English and dark/light settings; receipts stay English. Private tenant documents use configured R2 storage. In-app reminders and billing catch-up are idempotent.
 
 ## Verify
 
@@ -57,6 +57,6 @@ AppDeploy's SDK identity/database contracts differ from this persistent Node/SQL
 
 Runtime data, backup keys, encrypted backups, credentials, node_modules and build outputs are ignored. Founder-owned source: https://github.com/mpuugadavis/nyumba-property-management (private).
 
-National ID uploads, automated WhatsApp delivery, a native Android APK, physically verified Bluetooth printing and reliable offline writes are not advertised as implemented. The manifest supports installation conveniences for online web use only. Production SMTP delivery, off-device recovery, privacy/legal review, domain/name checks and actual-host security acceptance still require real configuration and evidence; code tests cannot certify those external conditions.
+Private ID uploads, WhatsApp PDF delivery and Brevo email are implemented but require provider configuration and live acceptance checks. See [provider setup](docs/INTEGRATIONS.md) and [feature/technology summary](docs/FEATURE-UPDATE.md). Some longer UI prose remains English and needs translation/native Luganda review. Native Android, physically verified Bluetooth printing and reliable offline writes remain outside this release. The manifest supports online installation conveniences only. Off-device recovery, privacy/legal review and actual-host acceptance still require real configuration and evidence.
 
 Historical planning and the initial audit remain in docs for traceability; the current release record supersedes their earlier implementation statuses.

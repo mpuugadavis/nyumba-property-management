@@ -14,7 +14,7 @@ It is private and owned by mpuugadavis. The completed source was pushed and the 
 
 ## What was checked
 
-- 29 automated tests pass.
+- 36 automated tests pass after the feature update. See FEATURE-UPDATE.md for monthly calculations, unit numbering, settings and the full technology summary.
 - TypeScript/Vite build passes.
 - Production-dependency audit reports no known vulnerabilities at this check.
 - Financial fixes cover future-period balances, advance credit, schedule alignment, month-boundary billing and audited corrections.
@@ -29,4 +29,4 @@ Actual HTTPS domain/host, persistent production storage, authorised SMTP sender/
 
 The supplied Docker/Node service is a single-writer persistent SQLite deployment candidate. It is not an AppDeploy SDK backend and cannot be submitted unchanged to AppDeploy. AppDeploy-specific hosted identity/persistence integration and testing remain necessary if that host is required.
 
-National ID upload, automated WhatsApp, native Android, reliable offline financial writes and physically verified Bluetooth printing are not falsely presented as complete. Keep these disabled/out of the advertised release until their separate work and verification are done. See RELEASE-STATUS.md and OPERATIONS.md for exact scope and operating steps.
+Private ID uploads (R2), actual WhatsApp PDF attachments and Brevo email are implemented with test transports but require your provider credentials and live acceptance checks. See INTEGRATIONS.md. Native Android, reliable offline financial writes and physically verified Bluetooth printing remain outside this release. See RELEASE-STATUS.md and OPERATIONS.md for operating steps.

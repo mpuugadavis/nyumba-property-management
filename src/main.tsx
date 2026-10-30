@@ -727,14 +727,24 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <button onClick={() => setPage('Notifications')}>
+          <button
+            onClick={() => {
+              setPage('Notifications');
+              setSidebar(false);
+            }}
+          >
             <Bell size={18} />
-            Notifications{' '}
+            {tr('Notifications')}{' '}
             {overdue.length > 0 && <span className="nav-count">{overdue.length}</span>}
           </button>
-          <button onClick={() => setPage('Settings')}>
+          <button
+            onClick={() => {
+              setPage('Settings');
+              setSidebar(false);
+            }}
+          >
             <Settings size={18} />
-            Settings
+            {tr('Settings')}
           </button>
           <div className="help-card">
             <CircleHelp size={21} />
@@ -756,7 +766,7 @@ function App() {
             </div>
             <button
               className="icon-button"
-              title="Sign out"
+              title={tr('Sign out')}
               onClick={() =>
                 void act(async () => {
                   await api('logout', {});
@@ -988,10 +998,10 @@ function App() {
                 <div>
                   <button className="secondary" onClick={() => open('Add unit')}>
                     <Plus size={16} />
-                    Add unit
+                    {tr('Add unit')}
                   </button>
                   <button className="secondary" onClick={() => open('Assign tenancy')}>
-                    Assign tenancy
+                    {tr('Assign tenancy')}
                   </button>
                 </div>
               </div>
@@ -1006,7 +1016,7 @@ function App() {
                       <div className="entity-heading">
                         <h2>{p.name}</h2>
                         <button className="link" onClick={() => openEditor('properties', p)}>
-                          Edit property
+                          {tr('Edit property')}
                         </button>
                       </div>
                       {Boolean(p.archived) && (
@@ -1074,7 +1084,7 @@ function App() {
                 </label>
                 <button className="secondary" onClick={() => open('Assign tenancy')}>
                   <Plus size={16} />
-                  Assign tenancy
+                  {tr('Assign tenancy')}
                 </button>
               </div>
               <div className="tenant-grid">
@@ -1114,7 +1124,7 @@ function App() {
                                 Move out / end rental
                               </button>
                               <button className="link" onClick={() => openTenancy('rate', n)}>
-                                Change rent
+                                {tr('Change rent')}
                               </button>
                             </div>
                           )}
@@ -1125,7 +1135,7 @@ function App() {
                       </p>
                       <div className="entity-actions">
                         <button className="link" onClick={() => openEditor('tenants', t)}>
-                          Edit tenant
+                          {tr('Edit tenant')}
                         </button>
                         <button
                           className="link"
@@ -1911,7 +1921,7 @@ function App() {
                         setPreview(null);
                       }}
                     >
-                      Edit details
+                      {tr('Edit details')}
                     </button>
                   )}
                   <button
@@ -1960,11 +1970,11 @@ function App() {
                     rel="noreferrer"
                   >
                     <Download size={16} />
-                    Download PDF
+                    {tr('Download PDF')}
                   </a>
                   <button className="secondary" onClick={() => window.print()}>
                     <Printer size={16} />
-                    Print / Save PDF
+                    {tr('Print / Save PDF')}
                   </button>
                 </div>
                 <div className={`receipt paper-${paper}`} id="print-receipt">

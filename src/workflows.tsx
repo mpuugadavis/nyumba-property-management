@@ -72,7 +72,7 @@ export function EntityEditor({
           />
           <Input label="Physical address / area" name="address" value={item.address} />
           <label className="field">
-            Property type
+            {tr('Property type')}
             <select name="type" defaultValue={item.type}>
               <option value="Residential">{tr('Residential')}</option>
               <option value="Commercial">{tr('Commercial')}</option>
@@ -364,7 +364,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
       <div className="form-actions report-downloads">
         <a className="secondary" href={`/api/export?${query}`}>
           <Download size={16} />
-          Download CSV
+          {tr('Download CSV')}
         </a>
         <a
           className="secondary"
@@ -373,7 +373,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
           rel="noreferrer"
         >
           <FileText size={16} />
-          Download PDF
+          {tr('Download PDF')}
         </a>
       </div>
       {loading && (
@@ -591,7 +591,7 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
           <Input label="Your full name" name="name" value={user.name} />
           <Input label="Telephone" name="phone" value={user.phone} type="tel" />
           <button className="primary" disabled={busy}>
-            Save profile
+            {tr('Save profile')}
           </button>
         </form>
         <h3 className="spaced">{tr('Your records')}</h3>
@@ -626,7 +626,7 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
             Use at least 12 characters. Changing your password signs out your existing sessions.
           </p>
           <button className="primary" disabled={busy}>
-            Change password
+            {tr('Change password')}
           </button>
         </form>
       </section>
@@ -645,8 +645,9 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
         <h2>{tr('Privacy and security')}</h2>
         <p>
           Tenant details are used for tenancy and rent record keeping. Collect only information you
-          need and have a lawful reason to hold. National ID numbers and uploads are disabled until
-          private document controls are fully verified.
+          need and have a lawful reason to hold. Private identity document uploads require the
+          operator to configure storage and the tenant to give permission. Documents never appear on
+          rent receipts.
         </p>
         <p className="small muted">
           Contact the system operator for data access, retention and deletion requests. Rent records
