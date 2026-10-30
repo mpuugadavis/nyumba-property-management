@@ -677,7 +677,7 @@ function App() {
       ].map((m) => (
         <article className="metric" key={m.label}>
           <div className="metric-top">
-            {m.label}
+            {tr(m.label)}
             <span className={`metric-icon ${m.tone}`}>
               <m.icon size={18} />
             </span>
@@ -755,7 +755,8 @@ function App() {
               Make more room for life.
             </p>
             <button onClick={() => open('About Nyumba')}>
-              About this version <ArrowRight size={14} />
+              {tr('About this version')}
+              <ArrowRight size={14} />
             </button>
           </div>
           <div className="user">
@@ -790,7 +791,8 @@ function App() {
             >
               <Menu size={20} />
             </button>
-            My portfolio <ChevronRight size={14} />
+            {tr('My portfolio')}
+            <ChevronRight size={14} />
             <strong>{page}</strong>
           </div>
           <div className="top-right">
@@ -815,7 +817,7 @@ function App() {
                   ? `WELCOME BACK, ${user.name.split(' ')[0].toUpperCase()}`
                   : 'YOUR LANDLORD WORKSPACE'}
               </span>
-              <h1>{heading[page]}</h1>
+              <h1>{tr(heading[page])}</h1>
               <p className="muted">
                 {page === 'Overview'
                   ? 'A little clarity for everything you’re building.'
@@ -842,11 +844,13 @@ function App() {
                 }
               >
                 <Plus size={17} />
-                {page === 'Properties'
-                  ? 'Add property'
-                  : page === 'Tenants'
-                    ? 'Add tenant'
-                    : 'Record rent received'}
+                {tr(
+                  page === 'Properties'
+                    ? 'Add property'
+                    : page === 'Tenants'
+                      ? 'Add tenant'
+                      : 'Record rent received',
+                )}
               </button>
             </div>
           </div>
@@ -897,7 +901,8 @@ function App() {
                       <p>{tr('The bigger picture, one property at a time.')}</p>
                     </div>
                     <button className="link" onClick={() => setPage('Properties')}>
-                      View all <ArrowRight size={15} />
+                      {tr('View all')}
+                      <ArrowRight size={15} />
                     </button>
                   </div>
                   {!d.properties.length ? (
@@ -982,7 +987,8 @@ function App() {
                     <p>{tr('Every collection, clearly recorded.')}</p>
                   </div>
                   <button className="link" onClick={() => setPage('Rent records')}>
-                    View all records <ArrowRight size={15} />
+                    {tr('View all records')}
+                    <ArrowRight size={15} />
                   </button>
                 </div>
                 {paymentRows(d.payments.slice(0, 5))}
@@ -1478,7 +1484,7 @@ function App() {
                   />
                 </div>
                 <p className="small muted">
-                  Units are created in order, for example 001, 002, 003. Set each double room�s type
+                  Units are created in order, for example 001, 002, 003. Set each double room’s type
                   after creating the property.
                 </p>
                 <Submit busy={busy} label="Save property" />
@@ -1878,7 +1884,7 @@ function App() {
                 <h3>{tr('Review the rent received')}</h3>
                 {preview.months_covered != null && (
                   <p>
-                    {tr('Months covered')}: <strong>{preview.months_covered}</strong> �{' '}
+                    {tr('Months covered')}: <strong>{preview.months_covered}</strong> ·{' '}
                     {tr('Monthly rent')}: {money(preview.monthly_rate)}
                   </p>
                 )}
@@ -2018,7 +2024,7 @@ function App() {
                         timeStyle: 'short',
                       }).format(new Date(receipt.issued))}
                     </dd>
-                    <dt>Payment date</dt>
+                    <dt>{tr('Payment date')}</dt>
                     <dd>{receipt.payment_date}</dd>
                     <dt>Received from</dt>
                     <dd>{receipt.tenant_name}</dd>
@@ -2026,7 +2032,7 @@ function App() {
                     <dd>
                       {receipt.property} / {receipt.unit}
                     </dd>
-                    <dt>Method</dt>
+                    <dt>{tr('Method')}</dt>
                     <dd>Cash</dd>
                   </dl>
                   <div className="receipt-amount">

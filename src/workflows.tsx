@@ -333,7 +333,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
           />
         </label>
         <label className="field">
-          Property
+          {tr('Property')}
           <select value={property} onChange={(e) => setProperty(e.target.value)}>
             <option value="">{tr('All properties')}</option>
             {portfolio.properties.map((p: Row) => (
@@ -344,7 +344,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
           </select>
         </label>
         <label className="field">
-          Tenant
+          {tr('Tenant')}
           <select
             value={tenant}
             onChange={(e) => {
@@ -597,7 +597,7 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
         <h3 className="spaced">{tr('Your records')}</h3>
         <a className="secondary" href="/api/account/export">
           <Download size={16} />
-          Export my account data
+          {tr('Export my account data')}
         </a>
       </section>
       <section className="panel report-panel">
