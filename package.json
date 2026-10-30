@@ -15,6 +15,7 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1160.0",
     "lucide-react": "^0.469.0",
     "nodemailer": "^10.3.1",
     "pdfkit": "^0.20.2",

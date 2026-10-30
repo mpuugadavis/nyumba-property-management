@@ -1933,3 +1933,103 @@ td strong {
     border-block: 1px solid #333;
   }
 }
+.preferences {
+  margin-bottom: 24px;
+}
+.delivery-panel {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+}
+.private-documents {
+  text-align: left;
+  margin: 12px 0;
+}
+.private-documents form {
+  display: grid;
+  gap: 12px;
+}
+.private-documents input[type='file'] {
+  max-width: 100%;
+}
+.document-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #e4ecf3;
+  --navy: #e4ecf3;
+  --muted: #a8bac8;
+  --paper: #152331;
+  --line: #354451;
+  --bg: #0e1924;
+  background: #0e1924;
+  color: #e4ecf3;
+}
+:root[data-theme='dark'] body,
+:root[data-theme='dark'] .app,
+:root[data-theme='dark'] main,
+:root[data-theme='dark'] .main-content {
+  background: #0e1924;
+  color: #e4ecf3;
+}
+:root[data-theme='dark'] .panel,
+:root[data-theme='dark'] .modal,
+:root[data-theme='dark'] .sidebar,
+:root[data-theme='dark'] .topbar,
+:root[data-theme='dark'] .tenant-card,
+:root[data-theme='dark'] .auth-form {
+  background: #152331;
+  color: #e4ecf3;
+  border-color: #354451;
+}
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] select,
+:root[data-theme='dark'] textarea,
+:root[data-theme='dark'] .secondary {
+  background: #1c2e3e;
+  color: #e4ecf3;
+  border-color: #4a5c6b;
+}
+:root[data-theme='dark'] .muted,
+:root[data-theme='dark'] small {
+  color: #b8c8d3;
+}
+:root[data-theme='dark'] h1,
+:root[data-theme='dark'] h2,
+:root[data-theme='dark'] h3 {
+  color: #e4ecf3;
+}
+:root[data-theme='dark'] .receipt {
+  background: #fff !important;
+  color: #172b3b !important;
+  color-scheme: light;
+}
+:root[data-theme='dark'] .receipt h2,
+:root[data-theme='dark'] .receipt h3,
+:root[data-theme='dark'] .receipt small {
+  color: #172b3b;
+}
+
+:root[data-theme='dark'] {
+  --border: #354451;
+  --canvas: #0e1924;
+  --teal: #50c4af;
+}
+:root[data-theme='dark'] .metric,
+:root[data-theme='dark'] .property-card,
+:root[data-theme='dark'] .search,
+:root[data-theme='dark'] .selected-rental,
+:root[data-theme='dark'] .tenant-match-button,
+:root[data-theme='dark'] .info,
+:root[data-theme='dark'] .unpaid-periods {
+  background: #1c2e3e;
+  color: #e4ecf3;
+  border-color: #354451;
+}
+:root[data-theme='dark'] .receipt .notice {
+  color: #172b3b;
+}

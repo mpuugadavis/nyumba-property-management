@@ -43,7 +43,7 @@ export async function receiptPdf(receipt, paper = 'A4') {
       .text(printable(value), { width: document.page.width - margin * 2, lineGap: 3, ...options });
     document.moveDown(0.4);
   };
-  line('nyumba.', { bold: true, size: thermal ? 21 : 30, align: 'center' });
+  line('Nyumba', { bold: true, size: thermal ? 21 : 30, align: 'center' });
   line('Your Properties. Your Peace of Mind.', { size: thermal ? 7 : 10, align: 'center' });
   line('RENT RECEIPT', { bold: true, size: thermal ? 12 : 17, align: 'center' });
   if (receipt.reversal)
@@ -67,6 +67,10 @@ export async function receiptPdf(receipt, paper = 'A4') {
   line(`Property / room: ${receipt.property} / ${receipt.unit}`);
   line(`Amount paid: ${money(receipt.amount)}`, { bold: true, size: thermal ? 12 : 17 });
   line(receipt.amount_words);
+  if (receipt.months_covered)
+    line(
+      `Rent period: ${receipt.months_covered} month(s) at ${money(receipt.monthly_rate)} per month`,
+    );
   if (receipt.period_start && receipt.period_end) {
     line(`Period paid for: ${receipt.period_start} to ${receipt.period_end}`, { bold: true });
     line(`Period ends on: ${receipt.period_end}`);
@@ -121,7 +125,7 @@ export async function reportPdf(report, title = 'Nyumba rent report') {
     info: { Title: title, Author: 'Nyumba' },
   });
   const result = collect(document);
-  document.font('Helvetica-Bold').fontSize(25).text('nyumba.');
+  document.font('Helvetica-Bold').fontSize(25).text('Nyumba');
   document.fontSize(17).text(title).moveDown();
   document
     .font('Helvetica')

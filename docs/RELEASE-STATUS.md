@@ -27,7 +27,7 @@
 
 ## Test evidence
 
-- 29 automated tests passed, including original financial tests, new future/credit/correction/move-out/rate/report tests, real HTTP auth/isolation checks, production static paths, verification/recovery logic with a test transport, generated PDFs and encrypted restore.
+- 36 automated tests passed, including financial/calendar/bulk-unit tests, real HTTP auth/isolation, provider contracts, production static paths, generated PDFs and encrypted restore. See FEATURE-UPDATE.md for the latest changes and actual stack.
 - TypeScript/Vite build passed after the interface changes.
 - A4, 58mm and 80mm synthetic receipts rendered with Poppler and visually inspected. No physical printer integration claim.
 - Browser checked: upgraded dashboard balance, filtered property reports and profile/password/export controls; existing portfolio was not used to test destructive or financial edits.
@@ -38,12 +38,12 @@
 The code is a substantially completed local web release candidate. It is **not a certified public production launch**. `npm run check:production` intentionally reports not-ready without the actual deployment environment.
 
 1. Actual HTTPS host/domain, persistent data volume and production secret configuration.
-2. Existing authorised SMTP service: delivery/verification/reset tested with its real sender and domain. No email account/provider has been purchased or activated.
+2. Authorised Brevo sender and API key (or SMTP fallback): delivery/verification/reset tested with the real sender and domain. No email provider was activated.
 3. Off-device backup destination/key custody, real-host restoration/failure drill and monitoring alerts. Local encrypted backups alone do not cover loss of the computer.
 4. Operator privacy/terms/retention process and applicable Ugandan privacy/PDPO and commercial-name review. Software tests do not complete legal registration or certify compliance.
 5. Actual-host security/load/rollback acceptance and explicit founder deployment authorisation.
 6. If AppDeploy is mandatory: a supported SDK identity/persistence integration and hosted contract tests. This persistent Node/SQLite service cannot be deployed unchanged as an AppDeploy SDK backend. No compatibility claim is made.
 
-National ID uploads and automated WhatsApp stay disabled. Android APK, reliable offline write/synchronisation, deposits/subscriptions, complete Figma screen inventory and physically tested Bluetooth printing remain outside this local release candidate. They are not labelled complete. No public service was deployed, no paid integration activated and no legal/hardware verification invented.
+Private R2 identity uploads and actual WhatsApp PDF delivery are implemented but remain disabled until configured and live-tested. See INTEGRATIONS.md. Android APK, reliable offline write/synchronisation, deposits/subscriptions, complete Figma screen inventory and physically tested Bluetooth printing remain outside this local release candidate. No public service was deployed or paid integration activated.
 
 See OPERATIONS.md for startup, backup/restore, configuration, migration and rollback steps.

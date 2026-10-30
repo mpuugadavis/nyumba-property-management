@@ -3,6 +3,11 @@ import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
 import { hash, text } from './ledger.mjs';
+import { brevoMailer } from './integrations.mjs';
+
+export function configuredMailer(env = process.env, fetcher = fetch) {
+  return brevoMailer(env, fetcher) || smtpMailer(env);
+}
 
 const derive = promisify(scrypt);
 const WINDOW_MS = 15 * 60 * 1000;

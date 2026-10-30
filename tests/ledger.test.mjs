@@ -41,11 +41,82 @@ const pay = (s, amount, extra = {}) =>
     ...extra,
   });
 
+test('bulk numbered units and mixed room rates are atomic and owner scoped', () => {
+  const s = setup();
+  const property = s.l.create(s.owner, 'properties', {
+    name: 'Mixed Court',
+    address: 'Lane',
+    district: 'Wakiso',
+    unit_count: 3,
+    unit_start: 1,
+    unit_padding: 3,
+    single_rent: 60000,
+    double_rent: 100000,
+  }).id;
+  const units = s.l.all('SELECT * FROM units WHERE property_id=? ORDER BY number', property);
+  assert.deepEqual(
+    units.map((u) => u.number),
+    ['001', '002', '003'],
+  );
+  assert.equal(units[0].rent, 60000);
+  s.l.edit(s.owner, 'units', units[1].id, { unit_type: 'double', rent: 100000 });
+  assert.equal(s.l.owned('units', units[1].id, s.owner).unit_type, 'double');
+  const before = s.l.one('SELECT COUNT(*) n FROM properties').n;
+  assert.throws(() =>
+    s.l.create(s.owner, 'properties', {
+      name: 'Bad',
+      address: 'Lane',
+      district: 'Wakiso',
+      unit_count: 1001,
+      single_rent: 60000,
+    }),
+  );
+  assert.equal(s.l.one('SELECT COUNT(*) n FROM properties').n, before);
+});
+
+test('automatic monthly receipt rounds upward, continues prior coverage and replays without another number', () => {
+  const s = setup('2026-01-01', 60000);
+  const key = randomUUID();
+  const first = pay(s, 150000, { auto_period: true, payment_date: '2026-01-15', request_key: key });
+  assert.equal(first.number, 'A001');
+  assert.equal(first.months_covered, 3);
+  assert.equal(first.period_start, '2026-01-15');
+  assert.equal(first.period_end, '2026-04-15');
+  assert.equal(first.remaining, 30000);
+  assert.equal(first.credit, 0);
+  assert.equal(
+    pay(s, 150000, { auto_period: true, payment_date: '2026-01-15', request_key: key }).id,
+    first.id,
+  );
+  const second = pay(s, 60000, { auto_period: true, payment_date: '2026-02-15' });
+  assert.equal(second.number, 'A002');
+  assert.equal(second.period_start, '2026-04-15');
+  assert.equal(second.period_end, '2026-05-15');
+  assert.equal(second.remaining, 0);
+  assert.equal(second.balance_display, 'Nil');
+  assert.ok(second.portfolio_remaining >= 30000);
+  assert.equal(s.l.receipt(s.owner, first.id).remaining, 30000);
+});
+
 test('calendar anchors preserve month-end and leap-year intent', () => {
   assert.equal(addMonths('2024-01-31', 1), '2024-02-29');
   assert.equal(addMonths('2024-01-31', 2), '2024-03-31');
   assert.equal(addMonths('2024-02-29', 12), '2025-02-28');
   assert.equal(addMonths('2026-01-31', 3), '2026-04-30');
+});
+
+test('first automatic receipt reanchors compatible dates without losing charges and preserves month end', () => {
+  const s = setup('2026-01-01', 60000);
+  const r = pay(s, 60000, { auto_period: true, payment_date: '2026-02-01' });
+  assert.equal(r.period_end, '2026-03-01');
+  const charge = s.l.openCharges(s.owner, s.tenancy).find((c) => c.period_start === '2026-02-01');
+  assert.equal(charge.balance, 0);
+  const e = setup('2026-01-01', 60000);
+  const first = pay(e, 60000, { auto_period: true, payment_date: '2026-01-31' });
+  const second = pay(e, 60000, { auto_period: true, payment_date: '2026-02-01' });
+  assert.equal(first.period_end, '2026-02-28');
+  assert.equal(second.period_start, '2026-02-28');
+  assert.equal(second.period_end, '2026-03-31');
 });
 test('partial payment, repeated key, altered payload, full settlement and advance reconcile', () => {
   const s = setup();

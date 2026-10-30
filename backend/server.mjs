@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { extname, join, resolve, sep } from 'node:path';
 import { isIP } from 'node:net';
 import { Ledger, today } from './ledger.mjs';
-import { Accounts, passwordHash, smtpMailer } from './auth.mjs';
+import { Accounts, passwordHash, configuredMailer } from './auth.mjs';
+import { WhatsAppReceipts } from './integrations.mjs';
+import { TenantDocuments, r2Storage } from './documents.mjs';
 import { receiptPdf, reportPdf } from './pdf.mjs';
 import { backupKey, createBackup, pruneBackups } from './backup.mjs';
 
@@ -91,11 +93,16 @@ function ownerExport(ledger, owner) {
 export function createApp(ledger, frontend, options = {}) {
   const production = options.production ?? process.env.NODE_ENV === 'production';
   const origin = options.origin ?? process.env.PUBLIC_ORIGIN ?? '';
+  const env = options.env ?? process.env;
+  const whatsapp = new WhatsAppReceipts(ledger, { env, ...options.whatsapp });
+  const documents = new TenantDocuments(ledger, {
+    storage: options.storage === undefined ? r2Storage(env) : options.storage,
+  });
   const accounts = new Accounts(ledger, {
     origin,
     secureCookies: options.secureCookies ?? production,
     requireEmailVerification: options.requireEmailVerification ?? production,
-    sendMail: options.sendMail ?? smtpMailer(),
+    sendMail: options.sendMail ?? configuredMailer(env),
   });
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
@@ -163,14 +170,27 @@ export function createApp(ledger, frontend, options = {}) {
           recovery_available: Boolean(accounts.sendMail),
           recovery_enabled: Boolean(accounts.sendMail),
           email_verification_required: accounts.requireVerification,
+          whatsapp_available: whatsapp.available,
+          storage_available: documents.available,
+          mail_provider: env.BREVO_API_KEY ? 'brevo' : accounts.sendMail ? 'smtp' : null,
         });
+      if (req.method === 'GET' && path === '/api/webhooks/whatsapp') {
+        const challenge = whatsapp.verifyChallenge(url);
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        return res.end(challenge);
+      }
       if (!path.startsWith('/api/')) {
         if (frontend) return frontend(req, res);
         return reply({ error: 'Frontend unavailable' }, 404);
       }
       const write = !['GET', 'HEAD'].includes(req.method);
+      const webhook = path === '/api/webhooks/whatsapp' && req.method === 'POST';
       if (write) {
-        if (req.headers.origin && req.headers.origin !== (origin || `http://${req.headers.host}`))
+        if (
+          !webhook &&
+          req.headers.origin &&
+          req.headers.origin !== (origin || `http://${req.headers.host}`)
+        )
           return reply({ error: 'Origin not allowed' }, 403);
         if (req.headers['sec-fetch-site'] === 'cross-site')
           return reply({ error: 'Cross-site request denied' }, 403);
@@ -178,22 +198,26 @@ export function createApp(ledger, frontend, options = {}) {
           return reply({ error: 'JSON content required' }, 415);
       }
       let body = {};
+      let rawBody;
       if (write) {
         const chunks = [];
         let length = 0;
         for await (const chunk of req) {
           length += chunk.length;
-          if (length > 65536) throw fail('Request is too large', 413);
+          if (length > (/^\/api\/tenants\/[\w-]+\/documents$/.test(path) ? 7 * 1024 * 1024 : 65536))
+            throw fail('Request is too large', 413);
           chunks.push(chunk);
         }
         try {
-          body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+          rawBody = Buffer.concat(chunks);
+          body = JSON.parse(rawBody.toString('utf8') || '{}');
         } catch {
           throw fail('Invalid JSON');
         }
         if (!body || typeof body !== 'object' || Array.isArray(body))
           throw fail('JSON object required');
       }
+      if (webhook) return reply(whatsapp.webhook(rawBody, req.headers['x-hub-signature-256']));
       const remote = req.socket.remoteAddress || 'unknown';
       const forwarded = String(req.headers['x-forwarded-for'] || '')
         .split(',')
@@ -219,6 +243,25 @@ export function createApp(ledger, frontend, options = {}) {
       const session = accounts.session(req.headers.cookie);
       if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
       const owner = session.owner_id;
+      const tenantDocuments = path.match(/^\/api\/tenants\/([\w-]+)\/documents$/);
+      if (tenantDocuments && req.method === 'GET')
+        return reply(documents.list(owner, tenantDocuments[1]));
+      if (tenantDocuments && req.method === 'POST')
+        return reply(await documents.upload(owner, tenantDocuments[1], body), 201);
+      const tenantDocument = path.match(/^\/api\/documents\/([\w-]+)$/);
+      if (tenantDocument && req.method === 'DELETE')
+        return reply(await documents.delete(owner, tenantDocument[1]));
+      if (tenantDocument && req.method === 'GET') {
+        const file = await documents.download(owner, tenantDocument[1]);
+        res.writeHead(200, {
+          'Content-Type': file.type,
+          'Content-Disposition': `attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        });
+        return res.end(file.bytes);
+      }
+      const whatsappReceipt = path.match(/^\/api\/receipts\/([\w-]+)\/whatsapp$/);
+      if (whatsappReceipt && req.method === 'POST')
+        return reply(await whatsapp.send(owner, whatsappReceipt[1], body));
       if (req.method === 'POST' && path === '/api/logout') {
         ledger.run('DELETE FROM sessions WHERE token_hash=?', session.tokenHash);
         res.setHeader('Set-Cookie', accounts.cookie('', true));
@@ -388,9 +431,9 @@ export async function startServer(env = process.env) {
       throw new Error(
         'Production requires PUBLIC_ORIGIN=https://your-domain without a trailing slash',
       );
-    if (!env.SMTP_HOST || !env.MAIL_FROM)
+    if ((!env.BREVO_API_KEY && !env.SMTP_HOST) || !env.MAIL_FROM)
       throw new Error(
-        'Configure SMTP_HOST and MAIL_FROM for production account verification/recovery',
+        'Configure BREVO_API_KEY (or SMTP_HOST) and MAIL_FROM for production account verification/recovery',
       );
     if (!env.NYUMBA_DATA_DIR || !env.BACKUP_DIR || !env.BACKUP_KEY)
       throw new Error('Production requires persistent NYUMBA_DATA_DIR, BACKUP_DIR and BACKUP_KEY');
@@ -445,7 +488,8 @@ export async function startServer(env = process.env) {
     secureCookies: production,
     trustedProxyIps: env.TRUST_PROXY_IPS || '',
     requireEmailVerification: production,
-    sendMail: smtpMailer(env),
+    env,
+    sendMail: configuredMailer(env),
     readyCheck: () =>
       !production || (billingHealthy && lastBackupAt > Date.now() - 48 * 60 * 60 * 1000),
   });

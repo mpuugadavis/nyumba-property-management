@@ -106,6 +106,18 @@ export class Ledger {
   constructor(path = ':memory:') {
     this.db = new DatabaseSync(path);
     this.db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+    for (const [table, column, definition] of [
+      ['properties', 'single_rent', 'INTEGER'],
+      ['properties', 'double_rent', 'INTEGER'],
+      ['units', 'unit_type', "TEXT NOT NULL DEFAULT 'single'"],
+    ]) {
+      if (!this.all(`PRAGMA table_info(${table})`).some((c) => c.name === column))
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+    // Keep historical numbers untouched; new receipts share a short, collision-free sequence.
+    this.db.exec(
+      'CREATE TABLE IF NOT EXISTS receipt_sequence (id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL); INSERT OR IGNORE INTO receipt_sequence VALUES(1,0)',
+    );
   }
   all(sql, ...args) {
     return this.db.prepare(sql).all(...args);
@@ -162,6 +174,38 @@ export class Ledger {
           text(body.district, 'District'),
           text(body.type || 'Residential', 'Type'),
         );
+        if (body.single_rent)
+          this.run(
+            'UPDATE properties SET single_rent=?,double_rent=? WHERE id=?',
+            money(Number(body.single_rent)),
+            body.double_rent ? money(Number(body.double_rent)) : null,
+            id,
+          );
+        if (body.unit_count !== undefined) {
+          const count = Number(body.unit_count),
+            start = Number(body.unit_start ?? 1),
+            padding = Number(body.unit_padding ?? 3),
+            prefix = String(body.unit_prefix || '');
+          if (
+            !Number.isInteger(count) ||
+            count < 1 ||
+            count > 1000 ||
+            !Number.isSafeInteger(start) ||
+            start < 0 ||
+            !Number.isInteger(padding) ||
+            padding < 1 ||
+            padding > 8 ||
+            prefix.length > 20
+          )
+            throw new Error('Enter a valid unit count and numbering order');
+          for (let i = 0; i < count; i++)
+            this.create(owner, 'units', {
+              property_id: id,
+              number: prefix + String(start + i).padStart(padding, '0'),
+              rent: Number(body.single_rent),
+              unit_type: 'single',
+            });
+        }
       } else if (kind === 'units') {
         const property = this.owned('properties', body.property_id, owner);
         if (property.archived) throw new Error('Property is archived');
@@ -173,6 +217,10 @@ export class Ledger {
           text(body.number, 'Unit number', 40),
           money(body.rent),
         );
+        const roomType = body.unit_type || 'single';
+        if (!['single', 'double'].includes(roomType))
+          throw new Error('Select single or double room');
+        this.run('UPDATE units SET unit_type=? WHERE id=?', roomType, id);
       } else if (kind === 'tenants') {
         this.run(
           'INSERT INTO tenants VALUES (?,?,?,?,?,?,?)',
@@ -461,15 +509,45 @@ export class Ledger {
       suggested_period_end: end,
     };
   }
+  automaticPeriod(owner, body) {
+    const t = this.owned('tenancies', body.tenancy_id, owner);
+    if (t.frequency !== 1)
+      throw new Error(
+        'Automatic months require a monthly room assignment. Use the existing period selector for this assignment.',
+      );
+    const previous = this.suggestRentPeriod(owner, t.id).previous_period_end;
+    const start = previous || date(body.payment_date);
+    const monthly = this.rentAt(owner, t.id, start);
+    const months = Math.ceil(money(body.amount) / monthly);
+    if (months > 120) throw new Error('Record no more than 120 months at once');
+    const anchor = previous ? t.billing_start : start;
+    const offset =
+      (Number(start.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 +
+      Number(start.slice(5, 7)) -
+      Number(anchor.slice(5, 7));
+    const end = addMonths(anchor, offset + months);
+    return {
+      ...body,
+      period_start: start,
+      period_end: end,
+      months_covered: months,
+      monthly_rate: monthly,
+      auto_anchor: anchor,
+    };
+  }
   preview(owner, body) {
+    if (body.auto_period) body = this.automaticPeriod(owner, body);
     const amount = money(body.amount),
       t = this.owned('tenancies', body.tenancy_id, owner);
+    if (body.auto_anchor) t.billing_start = body.auto_anchor;
     if (body.tenant_id && body.tenant_id !== t.tenant_id)
       throw new Error('Selected tenant does not match the rental unit');
     const paid = date(body.payment_date);
     if (paid > today() || paid < t.start_date)
       throw new Error('Payment date must be between move-in and today');
     let charges = this.openCharges(owner, t.id).map((c) => ({ ...c }));
+    if (body.auto_period && body.auto_anchor !== this.owned('tenancies', t.id, owner).billing_start)
+      charges = [];
     let selected = null;
     if (body.period_start || body.period_end) {
       const start = date(body.period_start),
@@ -544,6 +622,9 @@ export class Ledger {
       : charges;
     const outstandingBefore = selectedCharges.reduce((sum, c) => sum + c.balance, 0);
     return {
+      ...(body.auto_period
+        ? { months_covered: body.months_covered, monthly_rate: body.monthly_rate }
+        : {}),
       allocations,
       credit: left,
       period_start: body.period_start || allocations[0]?.period_start || null,
@@ -570,6 +651,7 @@ export class Ledger {
       period_end: body.period_end || null,
     };
     if (body.tenant_id) normalized.tenant_id = body.tenant_id;
+    if (body.auto_period) normalized.auto_period = true;
     const fingerprint = hash(JSON.stringify(normalized));
     return this.transaction(() => {
       const existing = this.one(
@@ -587,6 +669,41 @@ export class Ledger {
           owner,
           this.one('SELECT id FROM receipts WHERE payment_id=?', existing.id).id,
         );
+      }
+      if (body.auto_period) {
+        body = this.automaticPeriod(owner, body);
+        const current = this.owned('tenancies', body.tenancy_id, owner);
+        if (current.billing_start !== body.auto_anchor) {
+          // Only the first receipt establishes its payment-date calendar anchor.
+          if (this.one('SELECT id FROM payments WHERE tenancy_id=? LIMIT 1', current.id))
+            throw new Error(
+              'Review this assignment’s existing rent records before changing its calendar',
+            );
+          // Retain immutable generated rows. Retire only dates outside the new calendar.
+          for (const c of this.openCharges(owner, current.id)) {
+            let aligned = false;
+            try {
+              const index = this.periodIndex(
+                { ...current, billing_start: body.auto_anchor },
+                c.period_start,
+              );
+              aligned = c.period_end === addMonths(body.auto_anchor, index + 1);
+            } catch {}
+            if (!aligned)
+              this.run(
+                'INSERT OR IGNORE INTO charge_voids VALUES(?,?,?,?)',
+                c.id,
+                owner,
+                'First receipt establishes payment-date rent calendar',
+                new Date().toISOString(),
+              );
+          }
+          this.run('UPDATE tenancies SET billing_start=? WHERE id=?', body.auto_anchor, current.id);
+          this.audit(owner, 'tenancy.billing_anchor', current.id, {
+            before: current.billing_start,
+            after: body.auto_anchor,
+          });
+        }
       }
       // Recompute atomically. The preview is advisory, never a balance authority.
       this.generate(owner, today());
@@ -635,7 +752,8 @@ export class Ledger {
         owner,
       );
       const receiptId = randomUUID();
-      const number = `NY-${today().replaceAll('-', '')}-${receiptId.toUpperCase()}`;
+      this.run('UPDATE receipt_sequence SET value=value+1 WHERE id=1');
+      const number = `A${String(this.one('SELECT value FROM receipt_sequence WHERE id=1').value).padStart(3, '0')}`;
       const snapshot = {
         financial_version: 2,
         ...details,
@@ -775,6 +893,14 @@ export class Ledger {
           id,
           owner,
         );
+        if (body.single_rent !== undefined || body.double_rent !== undefined)
+          this.run(
+            'UPDATE properties SET single_rent=?,double_rent=? WHERE id=? AND owner_id=?',
+            body.single_rent ? money(Number(body.single_rent)) : old.single_rent,
+            body.double_rent ? money(Number(body.double_rent)) : old.double_rent,
+            id,
+            owner,
+          );
       } else if (kind === 'units') {
         const unavailable =
           body.unavailable === undefined ? old.unavailable : Number(Boolean(body.unavailable));
@@ -796,6 +922,10 @@ export class Ledger {
           id,
           owner,
         );
+        const roomType = body.unit_type ?? old.unit_type;
+        if (!['single', 'double'].includes(roomType))
+          throw new Error('Select single or double room');
+        this.run('UPDATE units SET unit_type=? WHERE id=? AND owner_id=?', roomType, id, owner);
       } else if (kind === 'tenants') {
         this.run(
           'UPDATE tenants SET name=?,phone=?,emergency_name=?,emergency_phone=?,notes=? WHERE id=? AND owner_id=?',

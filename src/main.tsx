@@ -26,6 +26,7 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import './style.css';
+import { t as tr, usePreferences, Preferences, TenantDocuments, ReceiptDelivery } from './i18n';
 import { EntityEditor, TenancyAction, Reports, AccountSettings, Recovery } from './workflows';
 
 type Row = Record<string, any>;
@@ -78,7 +79,7 @@ function Mark() {
 function Field({ label, name, type = 'text', required = true, defaultValue, ...rest }: any) {
   return (
     <label className="field">
-      {label}
+      {tr(label)}
       <input name={name} type={type} required={required} defaultValue={defaultValue} {...rest} />
     </label>
   );
@@ -86,7 +87,7 @@ function Field({ label, name, type = 'text', required = true, defaultValue, ...r
 function Select({ label, name, children, ...rest }: any) {
   return (
     <label className="field">
-      {label}
+      {tr(label)}
       <select name={name} aria-label={label} required {...rest}>
         {children}
       </select>
@@ -95,6 +96,8 @@ function Select({ label, name, children, ...rest }: any) {
 }
 
 function App() {
+  usePreferences();
+  const [autoPeriod, setAutoPeriod] = useState(true);
   const [user, setUser] = useState<Row | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [register, setRegister] = useState(false);
@@ -341,8 +344,9 @@ function App() {
       setModal('Pending rent record');
       setSelectedRental(draft.rental);
       setTenantSearch(draft.rental.tenant_name);
-      setPeriodStart(draft.body.period_start);
-      setPeriodEnd(draft.body.period_end);
+      setAutoPeriod(draft.body.auto_period !== false && Number(draft.rental.frequency) === 1);
+      setPeriodStart(draft.body.period_start || '');
+      setPeriodEnd(draft.body.period_end || '');
       setPayment(draft.body);
       try {
         const existing = await api(
@@ -380,10 +384,10 @@ function App() {
         <section className="auth-story">
           <div className="brand">
             <Mark />
-            nyumba<span className="brand-dot">.</span>
+            Nyumba
           </div>
           <div>
-            <span className="eyebrow light">BUILT AROUND YOUR PEACE OF MIND</span>
+            <span className="eyebrow light">{tr('BUILT AROUND YOUR PEACE OF MIND')}</span>
             <h1>
               A clearer view
               <br />
@@ -404,9 +408,9 @@ function App() {
         <section className="auth-form">
           <div className="mobile-brand">
             <Mark />
-            nyumba.
+            Nyumba
           </div>
-          <span className="eyebrow">YOUR PROPERTIES. YOUR PEACE OF MIND.</span>
+          <span className="eyebrow">{tr('YOUR PROPERTIES. YOUR PEACE OF MIND.')}</span>
           {recoveryMode || resetToken ? (
             <Recovery
               request={api}
@@ -473,7 +477,7 @@ function App() {
                 )}
                 {error && (
                   <div className="error" role="alert">
-                    {error}
+                    {tr(error)}
                   </div>
                 )}
                 <button className="primary wide" disabled={busy}>
@@ -483,7 +487,7 @@ function App() {
               </form>
               {notice && (
                 <div className="notice" role="status">
-                  {notice}
+                  {tr(notice)}
                 </div>
               )}
               {!register && (
@@ -584,11 +588,11 @@ function App() {
       <table>
         <thead>
           <tr>
-            <th>Tenant / unit</th>
-            <th>Payment date</th>
-            <th>Method</th>
-            <th>Amount</th>
-            <th>Status</th>
+            <th>{tr('Tenant / unit')}</th>
+            <th>{tr('Payment date')}</th>
+            <th>{tr('Method')}</th>
+            <th>{tr('Amount')}</th>
+            <th>{tr('Status')}</th>
             <th></th>
           </tr>
         </thead>
@@ -692,23 +696,23 @@ function App() {
       <aside inert={Boolean(modal)} className={sidebar ? 'sidebar shown' : 'sidebar'}>
         <div className="brand">
           <Mark />
-          nyumba<span className="brand-dot">.</span>
+          Nyumba
         </div>
         <div className="workspace">
           <span className="workspace-icon">
             <Building2 size={18} />
           </span>
           <div>
-            <strong>My portfolio</strong>
-            <small>Landlord workspace</small>
+            <strong>{tr('My portfolio')}</strong>
+            <small>{tr('Landlord workspace')}</small>
           </div>
-          <span className="tiny-badge">UG</span>
+          <span className="tiny-badge">{tr('UG')}</span>
         </div>
-        <span className="nav-label">MANAGE</span>
+        <span className="nav-label">{tr('MANAGE')}</span>
         <nav>
           {nav.map((n) => (
             <button
-              key={n.name}
+              key={tr(n.name)}
               className={page === n.name ? 'active' : ''}
               onClick={() => {
                 setPage(n.name);
@@ -717,7 +721,7 @@ function App() {
               }}
             >
               <n.icon size={19} />
-              {n.name}
+              {tr(n.name)}
               {page === n.name && <span className="nav-active-dot" />}
             </button>
           ))}
@@ -734,7 +738,7 @@ function App() {
           </button>
           <div className="help-card">
             <CircleHelp size={21} />
-            <strong>A little peace of mind.</strong>
+            <strong>{tr('A little peace of mind.')}</strong>
             <p>
               Keep your records together.
               <br />
@@ -748,7 +752,7 @@ function App() {
             <span className="avatar">{user.name.slice(0, 1)}</span>
             <div>
               <strong>{user.name}</strong>
-              <small>Landlord</small>
+              <small>{tr('Landlord')}</small>
             </div>
             <button
               className="icon-button"
@@ -838,13 +842,13 @@ function App() {
           </div>
           {error && !modal && (
             <div className="error" role="alert">
-              {error}
+              {tr(error)}
             </div>
           )}
           {notice && (
             <div className="notice" role="status">
               <Check size={16} />
-              {notice}
+              {tr(notice)}
               <button className="icon-button" title="Dismiss" onClick={() => setNotice('')}>
                 <X size={15} />
               </button>
@@ -879,8 +883,8 @@ function App() {
                 <section className="panel portfolio-panel">
                   <div className="panel-heading">
                     <div>
-                      <h2>Your properties</h2>
-                      <p>The bigger picture, one property at a time.</p>
+                      <h2>{tr('Your properties')}</h2>
+                      <p>{tr('The bigger picture, one property at a time.')}</p>
                     </div>
                     <button className="link" onClick={() => setPage('Properties')}>
                       View all <ArrowRight size={15} />
@@ -913,7 +917,7 @@ function App() {
                           <div className="occupancy-mini">
                             <strong>
                               {units.length ? Math.round((occupied / units.length) * 100) : 0}%{' '}
-                              <span>occupied</span>
+                              <span>{tr('occupied')}</span>
                             </strong>
                             <div className="progress">
                               <span
@@ -940,7 +944,7 @@ function App() {
                 </section>
                 <section className="due-card">
                   <div className="due-top">
-                    <span className="eyebrow">NEEDS YOUR ATTENTION</span>
+                    <span className="eyebrow">{tr('NEEDS YOUR ATTENTION')}</span>
                     <CalendarDays size={21} />
                   </div>
                   <h2>
@@ -964,8 +968,8 @@ function App() {
               <section className="panel">
                 <div className="panel-heading">
                   <div>
-                    <h2>Recent rent records</h2>
-                    <p>Every collection, clearly recorded.</p>
+                    <h2>{tr('Recent rent records')}</h2>
+                    <p>{tr('Every collection, clearly recorded.')}</p>
                   </div>
                   <button className="link" onClick={() => setPage('Rent records')}>
                     View all records <ArrowRight size={15} />
@@ -1005,7 +1009,9 @@ function App() {
                           Edit property
                         </button>
                       </div>
-                      {Boolean(p.archived) && <span className="badge warning">Archived</span>}
+                      {Boolean(p.archived) && (
+                        <span className="badge warning">{tr('Archived')}</span>
+                      )}
                       <p className="muted">
                         {p.address} · {p.district}
                       </p>
@@ -1018,11 +1024,14 @@ function App() {
                               <div key={u.id}>
                                 <span>
                                   <strong>Unit {u.number}</strong>
+                                  <small>
+                                    {tr(u.unit_type === 'double' ? 'Double room' : 'Single room')}
+                                  </small>
                                   <small>{t ? tenantName(t.tenant_id) : 'Vacant'}</small>
                                 </span>
                                 <span>
                                   {money(u.rent)}
-                                  <small>Reference rate</small>
+                                  <small>{tr('Reference rate')}</small>
                                 </span>
                                 <span className={`badge ${t ? 'success' : ''}`}>
                                   {u.unavailable ? 'Unavailable' : t ? 'Occupied' : 'Vacant'}
@@ -1079,8 +1088,13 @@ function App() {
                       <span className="avatar">{t.name[0]}</span>
                       <h2>{t.name}</h2>
                       <p className="muted">{t.phone}</p>
+                      <TenantDocuments
+                        tenant={t}
+                        request={api}
+                        available={Boolean(config?.storage_available)}
+                      />
                       <div className="tenant-balance">
-                        <small>Outstanding rent</small>
+                        <small>{tr('Outstanding rent')}</small>
                         <strong>{money(balance)}</strong>
                       </div>
                       {tenancies.map((n) => (
@@ -1141,7 +1155,7 @@ function App() {
             <>
               {metrics}
               <div className="section-toolbar">
-                <h2>Rent tracker</h2>
+                <h2>{tr('Rent tracker')}</h2>
                 <button
                   className="secondary"
                   disabled={busy}
@@ -1162,12 +1176,12 @@ function App() {
                   <table>
                     <thead>
                       <tr>
-                        <th>Tenant / unit</th>
-                        <th>Rent period</th>
-                        <th>Due date</th>
-                        <th>Billed</th>
-                        <th>Outstanding</th>
-                        <th>Status</th>
+                        <th>{tr('Tenant / unit')}</th>
+                        <th>{tr('Rent period')}</th>
+                        <th>{tr('Due date')}</th>
+                        <th>{tr('Billed')}</th>
+                        <th>{tr('Outstanding')}</th>
+                        <th>{tr('Status')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1213,8 +1227,8 @@ function App() {
               <section className="panel spaced">
                 <div className="panel-heading">
                   <div>
-                    <h2>Recorded rent</h2>
-                    <p>Rent received is entered manually and preserved in your records.</p>
+                    <h2>{tr('Recorded rent')}</h2>
+                    <p>{tr('Rent received is entered manually and preserved in your records.')}</p>
                   </div>
                 </div>
                 {paymentRows(d.payments)}
@@ -1225,8 +1239,8 @@ function App() {
             <section className="panel">
               <div className="panel-heading">
                 <div>
-                  <h2>Receipt history</h2>
-                  <p>Reprint an existing receipt without recording another payment.</p>
+                  <h2>{tr('Receipt history')}</h2>
+                  <p>{tr('Reprint an existing receipt without recording another payment.')}</p>
                 </div>
               </div>
               {paymentRows(d.payments)}
@@ -1244,10 +1258,10 @@ function App() {
             <section className="panel report-panel">
               <div className="panel-heading">
                 <div>
-                  <h2>Rent reminders</h2>
-                  <p>Prepared messages only. You choose whether to send in WhatsApp.</p>
+                  <h2>{tr('Rent reminders')}</h2>
+                  <p>{tr('Prepared messages only. You choose whether to send in WhatsApp.')}</p>
                 </div>
-                <span className="badge warning">Automation disabled</span>
+                <span className="badge warning">{tr('Automation disabled')}</span>
               </div>
               {overdue.map((c) => {
                 const t = d.tenancies.find((t) => t.id === c.tenancy_id)!;
@@ -1275,8 +1289,10 @@ function App() {
                   </div>
                 );
               })}
-              {!overdue.length && <p className="muted">No overdue rent reminders to prepare.</p>}
-              <h3>Upcoming billing dates</h3>
+              {!overdue.length && (
+                <p className="muted">{tr('No overdue rent reminders to prepare.')}</p>
+              )}
+              <h3>{tr('Upcoming billing dates')}</h3>
               {nextDue.slice(0, 20).map((t) => (
                 <div className="reminder" key={t.id}>
                   <span>{tenancyLabel(t)}</span>
@@ -1290,23 +1306,26 @@ function App() {
             </section>
           )}
           {page === 'Settings' && (
-            <AccountSettings
-              user={user}
-              request={api}
-              onUpdated={(u: Row) => {
-                setUser({ ...user, ...u });
-                setNotice('Profile updated.');
-              }}
-              onSignedOut={() => {
-                setUser(null);
-                setData(null);
-                setNotice('Password updated. Sign in with your new password.');
-              }}
-            />
+            <>
+              <Preferences />
+              <AccountSettings
+                user={user}
+                request={api}
+                onUpdated={(u: Row) => {
+                  setUser({ ...user, ...u });
+                  setNotice('Profile updated.');
+                }}
+                onSignedOut={() => {
+                  setUser(null);
+                  setData(null);
+                  setNotice('Password updated. Sign in with your new password.');
+                }}
+              />
+            </>
           )}
           <footer className="main-footer">
             <span>
-              nyumba. <span>Your Properties. Your Peace of Mind.</span>
+              Nyumba <span>{tr('Your Properties. Your Peace of Mind.')}</span>
             </span>
             <span>Local development · Africa/Kampala</span>
           </footer>
@@ -1323,14 +1342,14 @@ function App() {
             tabIndex={-1}
           >
             <div className="modal-header">
-              <h2>{modal}</h2>
+              <h2>{tr(modal)}</h2>
               <button className="icon-button" aria-label="Close dialog" onClick={close}>
                 <X size={20} />
               </button>
             </div>
             {error && (
               <div className="error" role="alert">
-                {error}
+                {tr(error)}
               </div>
             )}
             {modal === 'Pending rent record' && pendingDraft && (
@@ -1369,6 +1388,7 @@ function App() {
               <EntityEditor
                 kind={editKind}
                 item={editItem}
+                properties={d.properties}
                 request={api}
                 onSaved={saved}
                 busy={busy}
@@ -1394,19 +1414,86 @@ function App() {
                 <div className="form-grid">
                   <Field label="District" name="district" placeholder="e.g. Wakiso" />
                   <Select label="Property type" name="type">
-                    <option>Residential</option>
-                    <option>Commercial</option>
-                    <option>Mixed use</option>
+                    <option value="Residential">{tr('Residential')}</option>
+                    <option value="Commercial">{tr('Commercial')}</option>
+                    <option value="Mixed use">{tr('Mixed use')}</option>
                   </Select>
                 </div>
                 <Field label="Physical address / area" name="address" />
+                <div className="form-grid">
+                  <Field
+                    label="Number of units"
+                    name="unit_count"
+                    type="number"
+                    min="1"
+                    max="1000"
+                    defaultValue="1"
+                  />
+                  <Field
+                    label="First unit number"
+                    name="unit_start"
+                    type="number"
+                    min="0"
+                    defaultValue="1"
+                  />
+                  <Field
+                    label="Number of digits"
+                    name="unit_padding"
+                    type="number"
+                    min="1"
+                    max="8"
+                    defaultValue="3"
+                  />
+                  <Field
+                    label="Unit prefix (optional)"
+                    name="unit_prefix"
+                    required={false}
+                    placeholder="e.g. A"
+                    maxLength={20}
+                  />
+                  <Field
+                    label="Single room monthly rent (UGX)"
+                    name="single_rent"
+                    type="number"
+                    min="1"
+                    step="1"
+                  />
+                  <Field
+                    label="Double room monthly rent (UGX)"
+                    name="double_rent"
+                    type="number"
+                    min="1"
+                    step="1"
+                    required={false}
+                  />
+                </div>
+                <p className="small muted">
+                  Units are created in order, for example 001, 002, 003. Set each double room�s type
+                  after creating the property.
+                </p>
                 <Submit busy={busy} label="Save property" />
               </form>
             )}
             {modal === 'Add unit' && (
-              <form onSubmit={create('units')}>
+              <form
+                onSubmit={create('units')}
+                onChange={(e) => {
+                  const changed = e.target as unknown as HTMLInputElement;
+                  if (!['unit_type', 'property_id'].includes(changed.name)) return;
+                  const form = e.currentTarget;
+                  const property = d.properties.find(
+                    (p) =>
+                      p.id === (form.elements.namedItem('property_id') as HTMLSelectElement).value,
+                  );
+                  const kind = (form.elements.namedItem('unit_type') as HTMLSelectElement).value;
+                  const rate = property?.[kind === 'double' ? 'double_rent' : 'single_rent'];
+                  (form.elements.namedItem('rent') as HTMLInputElement).value = rate
+                    ? String(rate)
+                    : '';
+                }}
+              >
                 <Select label="Property" name="property_id">
-                  <option value="">Select property</option>
+                  <option value="">{tr('Select property')}</option>
                   {d.properties.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -1414,9 +1501,14 @@ function App() {
                   ))}
                 </Select>
                 <Field label="Unit / room number" name="number" />
+                <Select label="Room type" name="unit_type">
+                  <option value="single">{tr('Single room')}</option>
+                  <option value="double">{tr('Double room')}</option>
+                </Select>
                 <Field
                   label="Reference rental rate (UGX)"
                   name="rent"
+                  required={false}
                   type="number"
                   min="1"
                   max="1000000000000"
@@ -1444,8 +1536,8 @@ function App() {
                 <Field label="Notes (optional)" name="notes" required={false} maxLength={1000} />
                 <div className="info">
                   <ShieldCheck size={18} />
-                  National ID collection is disabled until private storage and retention controls
-                  pass security testing.
+                  Save the tenant first, then open their private documents to add identification
+                  securely.
                 </div>
                 <Submit busy={busy} label="Save tenant" />
               </form>
@@ -1453,7 +1545,7 @@ function App() {
             {modal === 'Assign tenancy' && (
               <form onSubmit={create('tenancies')}>
                 <Select label="Tenant" name="tenant_id">
-                  <option value="">Select tenant</option>
+                  <option value="">{tr('Select tenant')}</option>
                   {d.tenants.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -1461,7 +1553,7 @@ function App() {
                   ))}
                 </Select>
                 <Select label="Rental unit" name="unit_id">
-                  <option value="">Select unit</option>
+                  <option value="">{tr('Select unit')}</option>
                   {d.units.map((u) => (
                     <option key={u.id} value={u.id}>
                       {propertyName(u.property_id)} · Unit {u.number}
@@ -1484,10 +1576,7 @@ function App() {
                 </div>
                 <div className="form-grid">
                   <Select label="Rent frequency" name="frequency">
-                    <option value="1">Monthly</option>
-                    <option value="3">Quarterly</option>
-                    <option value="6">Semiannual</option>
-                    <option value="12">Annual</option>
+                    <option value="1">{tr('Monthly')}</option>
                   </Select>
                   <Field
                     label="Rent per full period (UGX)"
@@ -1523,6 +1612,11 @@ function App() {
                   body.tenant_id = selectedRental.tenant_id;
                   body.tenancy_id = selectedRental.id;
                   body.amount = Number(body.amount);
+                  body.auto_period = autoPeriod;
+                  if (autoPeriod) {
+                    delete body.period_start;
+                    delete body.period_end;
+                  }
                   body.request_key = payment?.request_key || crypto.randomUUID();
                   void act(async () => {
                     const draft = {
@@ -1589,7 +1683,10 @@ function App() {
                                 setTenantSearch(tenant.name);
                                 setTenantMatches([]);
                                 setError('');
-                                setPeriodStart(r.suggested_period_start || '');
+                                setAutoPeriod(Number(r.frequency) === 1);
+                                setPeriodStart(
+                                  r.previous_period_end || r.suggested_period_start || '',
+                                );
                                 setPeriodEnd(r.suggested_period_end || '');
                               }}
                             >
@@ -1660,7 +1757,7 @@ function App() {
                 {selectedRental &&
                   d.charges.some((c) => c.tenancy_id === selectedRental.id && c.balance > 0) && (
                     <div className="unpaid-periods">
-                      <h3>Earlier or unpaid rent periods</h3>
+                      <h3>{tr('Earlier or unpaid rent periods')}</h3>
                       <p className="small muted">
                         Choose a period below when recording a top-up for its outstanding balance.
                       </p>
@@ -1672,6 +1769,7 @@ function App() {
                             type="button"
                             className="period-choice"
                             onClick={() => {
+                              setAutoPeriod(false);
                               setPeriodStart(c.period_start);
                               setPeriodEnd(c.period_end);
                             }}
@@ -1689,8 +1787,8 @@ function App() {
                     <p className="small muted">
                       {selectedRental.previous_period_end
                         ? `Previous recorded period ends on ${selectedRental.previous_period_end}. The new period starts from that date.`
-                        : 'This is the first rent record for this room. Dates start from the registered billing start date.'}{' '}
-                      Dates can be adjusted for an earlier-period balance or a different period.
+                        : 'This is the first rent record for this room. The period starts on the payment date.'}{' '}
+                      Months and the end date are calculated from the amount and monthly rate.
                     </p>
                   )}
                   <div className="form-grid">
@@ -1718,22 +1816,39 @@ function App() {
                     maxLength={1000}
                     defaultValue={payment?.notes || ''}
                   />
-                  <div className="form-grid">
-                    <Field
-                      label="Period paid for — from"
-                      name="period_start"
-                      type="date"
-                      value={periodStart}
-                      onChange={(e: any) => setPeriodStart(e.target.value)}
+                  <label className="check-field">
+                    <input
+                      type="checkbox"
+                      checked={autoPeriod}
+                      disabled={Number(selectedRental?.frequency) !== 1}
+                      onChange={(e) => setAutoPeriod(e.target.checked)}
                     />
-                    <Field
-                      label="Period ends on"
-                      name="period_end"
-                      type="date"
-                      value={periodEnd}
-                      onChange={(e: any) => setPeriodEnd(e.target.value)}
-                    />
-                  </div>
+                    {tr('Calculate months and end date automatically')}
+                  </label>
+                  {Number(selectedRental?.frequency) !== 1 && (
+                    <p className="small muted">
+                      Automatic month calculation requires monthly rent. Choose the dates for this
+                      existing rental.
+                    </p>
+                  )}
+                  {!autoPeriod && (
+                    <div className="form-grid">
+                      <Field
+                        label="Period paid for — from"
+                        name="period_start"
+                        type="date"
+                        value={periodStart}
+                        onChange={(e: any) => setPeriodStart(e.target.value)}
+                      />
+                      <Field
+                        label="Period ends on"
+                        name="period_end"
+                        type="date"
+                        value={periodEnd}
+                        onChange={(e: any) => setPeriodEnd(e.target.value)}
+                      />
+                    </div>
+                  )}
                   <div className="info">
                     <FileText size={18} />
                     Enter rent the tenant has already paid outside Nyumba. This only saves a record
@@ -1747,10 +1862,16 @@ function App() {
             {modal === 'Record rent received' && preview && payment && (
               <div>
                 <div className="payment-total">
-                  <span>Cash received</span>
+                  <span>{tr('Cash received')}</span>
                   <strong>{money(payment.amount)}</strong>
                 </div>
-                <h3>Review the rent received</h3>
+                <h3>{tr('Review the rent received')}</h3>
+                {preview.months_covered != null && (
+                  <p>
+                    {tr('Months covered')}: <strong>{preview.months_covered}</strong> �{' '}
+                    {tr('Monthly rent')}: {money(preview.monthly_rate)}
+                  </p>
+                )}
                 <p className="small">
                   Period paid for: {preview.period_start} to {preview.period_end}. The period ends
                   on {preview.period_end}.
@@ -1764,16 +1885,16 @@ function App() {
                   </div>
                 ))}
                 <div className="allocation">
-                  <span>Advance credit</span>
+                  <span>{tr('Advance credit')}</span>
                   <strong>{money(preview.credit)}</strong>
                 </div>
                 <div className="allocation">
-                  <span>Balance for the selected period</span>
+                  <span>{tr('Balance for the selected period')}</span>
                   <strong>{preview.remaining === 0 ? 'Nil' : money(preview.remaining)}</strong>
                 </div>
                 {preview.portfolio_remaining !== undefined && (
                   <div className="allocation">
-                    <span>Total portfolio rent still outstanding for this rental</span>
+                    <span>{tr('Total portfolio rent still outstanding for this rental')}</span>
                     <strong>{money(preview.portfolio_remaining)}</strong>
                   </div>
                 )}
@@ -1849,7 +1970,7 @@ function App() {
                 <div className={`receipt paper-${paper}`} id="print-receipt">
                   <div className="receipt-brand">
                     <Mark />
-                    <strong>nyumba.</strong>
+                    <strong>Nyumba</strong>
                   </div>
                   <p className="receipt-tagline">Your Properties. Your Peace of Mind.</p>
                   <h2>CASH RENT RECEIPT</h2>
@@ -1904,6 +2025,13 @@ function App() {
                   </div>
                   <p>{receipt.amount_words}</p>
                   <h3>Period paid for</h3>
+                  {receipt.months_covered != null && (
+                    <p>
+                      Months covered: {receipt.months_covered}
+                      <br />
+                      Monthly rent: {money(receipt.monthly_rate)}
+                    </p>
+                  )}
                   {receipt.period_start && receipt.period_end && (
                     <p>
                       <strong>
@@ -1937,14 +2065,12 @@ function App() {
                   <p className="receipt-thanks">Thank you. Keep this receipt for your records.</p>
                 </div>
                 <div className="receipt-bottom">
-                  <a
-                    className="secondary"
-                    target="_blank"
-                    rel="noreferrer"
-                    href={`https://wa.me/?text=${encodeURIComponent(`Nyumba receipt ${receipt.number}: ${money(receipt.amount)} cash received on ${receipt.payment_date} for ${receipt.tenant_name}. The PDF receipt is available from your landlord.`)}`}
-                  >
-                    Prepare WhatsApp message
-                  </a>
+                  <ReceiptDelivery
+                    key={receipt.id}
+                    receipt={receipt}
+                    request={api}
+                    available={Boolean(config?.whatsapp_available)}
+                  />
                   {!receipt.reversal && !receipt.correction && (
                     <button
                       className="link"
@@ -1958,8 +2084,8 @@ function App() {
                   )}
                 </div>
                 <p className="small muted">
-                  Download the PDF to save or share it. Bluetooth hardware is untested. WhatsApp
-                  opens a prepared message; attach the downloaded PDF yourself.
+                  Receipts are always generated in English. Device sharing lets you choose the
+                  recipient in WhatsApp.
                 </p>
               </>
             )}
@@ -2035,7 +2161,7 @@ function App() {
                   Bluetooth hardware support remain disabled until their setup and verification are
                   complete.
                 </p>
-                <p>No services have been deployed or paid integrations activated.</p>
+                <p>{tr('No services have been deployed or paid integrations activated.')}</p>
               </div>
             )}
           </section>
@@ -2066,11 +2192,11 @@ function Empty({ title, text, action, onClick }: any) {
       <span className="empty-icon">
         <Home size={25} />
       </span>
-      <h3>{title}</h3>
+      <h3>{tr(title)}</h3>
       <p>{text}</p>
       <button className="secondary" onClick={onClick}>
         <Plus size={16} />
-        {action}
+        {tr(action)}
       </button>
     </div>
   );

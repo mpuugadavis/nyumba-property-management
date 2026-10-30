@@ -1,3 +1,4 @@
+import { t as tr } from './i18n';
 import React, { useEffect, useState } from 'react';
 import { Download, FileText, Save, ShieldCheck } from 'lucide-react';
 
@@ -18,7 +19,16 @@ function nextBillingStart(item: Row, today: string) {
   return today;
 }
 
-export function EntityEditor({ kind, item, request, onSaved, busy, setBusy, onError }: any) {
+export function EntityEditor({
+  kind,
+  item,
+  properties = [],
+  request,
+  onSaved,
+  busy,
+  setBusy,
+  onError,
+}: any) {
   return (
     <form
       onSubmit={async (e) => {
@@ -45,13 +55,28 @@ export function EntityEditor({ kind, item, request, onSaved, busy, setBusy, onEr
         <>
           <Input label="Property name" name="name" value={item.name} />
           <Input label="District" name="district" value={item.district} />
+          <Input
+            label="Single room monthly rent (UGX)"
+            name="single_rent"
+            value={item.single_rent}
+            type="number"
+            min="1"
+          />
+          <Input
+            label="Double room monthly rent (UGX)"
+            name="double_rent"
+            value={item.double_rent || ''}
+            type="number"
+            min="1"
+            required={false}
+          />
           <Input label="Physical address / area" name="address" value={item.address} />
           <label className="field">
             Property type
             <select name="type" defaultValue={item.type}>
-              <option>Residential</option>
-              <option>Commercial</option>
-              <option>Mixed use</option>
+              <option value="Residential">{tr('Residential')}</option>
+              <option value="Commercial">{tr('Commercial')}</option>
+              <option value="Mixed use">{tr('Mixed use')}</option>
             </select>
           </label>
           <label className="check-field">
@@ -66,6 +91,25 @@ export function EntityEditor({ kind, item, request, onSaved, busy, setBusy, onEr
       {kind === 'units' && (
         <>
           <Input label="Unit / room number" name="number" value={item.number} />
+          <label className="field">
+            {tr('Room type')}
+            <select
+              name="unit_type"
+              defaultValue={item.unit_type || 'single'}
+              onChange={(e) => {
+                const property = properties.find((p: Row) => p.id === item.property_id);
+                const rate =
+                  property?.[e.target.value === 'double' ? 'double_rent' : 'single_rent'];
+                const input = e.currentTarget.form?.elements.namedItem(
+                  'rent',
+                ) as HTMLInputElement | null;
+                if (input) input.value = rate ? String(rate) : '';
+              }}
+            >
+              <option value="single">{tr('Single room')}</option>
+              <option value="double">{tr('Double room')}</option>
+            </select>
+          </label>
           <Input
             label="Reference rental rate (UGX)"
             name="rent"
@@ -188,7 +232,7 @@ export function TenancyAction({
 function Input({ label, name, value, type = 'text', required = true, ...rest }: any) {
   return (
     <label className="field">
-      {label}
+      {tr(label)}
       <input name={name} type={type} defaultValue={value || ''} required={required} {...rest} />
     </label>
   );
@@ -260,10 +304,10 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
         <label className="field">
           Period
           <select value={period} onChange={(e) => shortcut(e.target.value)}>
-            <option value="day">Today</option>
-            <option value="month">This month</option>
-            <option value="year">This year</option>
-            <option value="custom">Custom dates</option>
+            <option value="day">{tr('Today')}</option>
+            <option value="month">{tr('This month')}</option>
+            <option value="year">{tr('This year')}</option>
+            <option value="custom">{tr('Custom dates')}</option>
           </select>
         </label>
         <label className="field">
@@ -291,7 +335,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
         <label className="field">
           Property
           <select value={property} onChange={(e) => setProperty(e.target.value)}>
-            <option value="">All properties</option>
+            <option value="">{tr('All properties')}</option>
             {portfolio.properties.map((p: Row) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -308,7 +352,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
               if (!e.target.value) onTenantClear?.();
             }}
           >
-            <option value="">All tenants</option>
+            <option value="">{tr('All tenants')}</option>
             {portfolio.tenants.map((t: Row) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -339,7 +383,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
       )}
       {error && (
         <div className="error" role="alert">
-          {error}
+          {tr(error)}
           <button
             className="link"
             onClick={() => {
@@ -366,7 +410,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
               ['Advance credit', report.summary?.credit],
             ].map(([label, value]) => (
               <div key={String(label)}>
-                <span>{label}</span>
+                <span>{tr(label)}</span>
                 <strong>{cash(Number(value))}</strong>
               </div>
             ))}
@@ -376,14 +420,14 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
               'Cash is filtered by actual payment date. Charges are filtered by due date; balances are their current unpaid amounts, not a historical balance as of the selected end date.'}
           </p>
           <div className="report-grouping">
-            <h3>Income breakdown</h3>
+            <h3>{tr('Income breakdown')}</h3>
             <label className="field">
               Group by
               <select value={grouping} onChange={(e) => setGrouping(e.target.value)}>
-                <option value="day">Day</option>
-                <option value="month">Month</option>
-                <option value="year">Year</option>
-                <option value="property">Property</option>
+                <option value="day">{tr('Day')}</option>
+                <option value="month">{tr('Month')}</option>
+                <option value="year">{tr('Year')}</option>
+                <option value="property">{tr('Property')}</option>
               </select>
             </label>
           </div>
@@ -399,7 +443,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
           </div>
           {report.occupancy && (
             <>
-              <h3>Current occupancy</h3>
+              <h3>{tr('Current occupancy')}</h3>
               <div className="occupancy-report">
                 {[
                   ['Total units', report.occupancy.total],
@@ -407,25 +451,25 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
                   ['Vacant', report.occupancy.vacant],
                   ['Unavailable', report.occupancy.unavailable],
                 ].map(([label, value]) => (
-                  <div key={label}>
-                    <span>{label}</span>
+                  <div key={tr(label)}>
+                    <span>{tr(label)}</span>
                     <strong>{value}</strong>
                   </div>
                 ))}
               </div>
             </>
           )}
-          <h3>Rent records</h3>
+          <h3>{tr('Rent records')}</h3>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Tenant</th>
-                  <th>Property / room</th>
-                  <th>Date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Receipt</th>
+                  <th>{tr('Tenant')}</th>
+                  <th>{tr('Property / room')}</th>
+                  <th>{tr('Date')}</th>
+                  <th>{tr('Amount')}</th>
+                  <th>{tr('Status')}</th>
+                  <th>{tr('Receipt')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -478,19 +522,19 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
               </tbody>
             </table>
             {!report.payments?.length && (
-              <p className="muted report-empty">No rent records match these filters.</p>
+              <p className="muted report-empty">{tr('No rent records match these filters.')}</p>
             )}
           </div>
-          <h3 className="spaced">Rent charges and balances</h3>
+          <h3 className="spaced">{tr('Rent charges and balances')}</h3>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Tenant / room</th>
-                  <th>Period</th>
-                  <th>Due</th>
-                  <th>Rent</th>
-                  <th>Balance</th>
+                  <th>{tr('Tenant / room')}</th>
+                  <th>{tr('Period')}</th>
+                  <th>{tr('Due')}</th>
+                  <th>{tr('Rent')}</th>
+                  <th>{tr('Balance')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -536,7 +580,7 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
   return (
     <div className="settings-grid">
       <section className="panel report-panel">
-        <h2>Account details</h2>
+        <h2>{tr('Account details')}</h2>
         <p className="small muted">Email: {user.email}</p>
         <form
           onSubmit={submit('profile', 'PUT', (result) => {
@@ -550,14 +594,14 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
             Save profile
           </button>
         </form>
-        <h3 className="spaced">Your records</h3>
+        <h3 className="spaced">{tr('Your records')}</h3>
         <a className="secondary" href="/api/account/export">
           <Download size={16} />
           Export my account data
         </a>
       </section>
       <section className="panel report-panel">
-        <h2>Change password</h2>
+        <h2>{tr('Change password')}</h2>
         <form
           onSubmit={submit('password', 'POST', () => {
             setMessage('Password changed. Sign in again with your new password.');
@@ -588,7 +632,7 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
       </section>
       {error && (
         <div className="error" role="alert">
-          {error}
+          {tr(error)}
         </div>
       )}
       {message && (
@@ -598,7 +642,7 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
       )}
       <section className="panel report-panel settings-privacy">
         <ShieldCheck size={22} />
-        <h2>Privacy and security</h2>
+        <h2>{tr('Privacy and security')}</h2>
         <p>
           Tenant details are used for tenancy and rent record keeping. Collect only information you
           need and have a lawful reason to hold. National ID numbers and uploads are disabled until
@@ -670,7 +714,7 @@ export function Recovery({
         )}
         {error && (
           <div className="error" role="alert">
-            {error}
+            {tr(error)}
           </div>
         )}
         {message && (
