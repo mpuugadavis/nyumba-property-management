@@ -1983,7 +1983,7 @@ function App() {
                     {tr('Print / Save PDF')}
                   </button>
                 </div>
-                <div className={`receipt paper-${paper}`} id="print-receipt">
+                <div className={`receipt paper-${paper}`} id="print-receipt" lang="en">
                   <div className="receipt-brand">
                     <Mark />
                     <strong>Nyumba</strong>
@@ -2024,7 +2024,7 @@ function App() {
                         timeStyle: 'short',
                       }).format(new Date(receipt.issued))}
                     </dd>
-                    <dt>{tr('Payment date')}</dt>
+                    <dt>Payment date</dt>
                     <dd>{receipt.payment_date}</dd>
                     <dt>Received from</dt>
                     <dd>{receipt.tenant_name}</dd>
@@ -2032,7 +2032,7 @@ function App() {
                     <dd>
                       {receipt.property} / {receipt.unit}
                     </dd>
-                    <dt>{tr('Method')}</dt>
+                    <dt>Method</dt>
                     <dd>Cash</dd>
                   </dl>
                   <div className="receipt-amount">
