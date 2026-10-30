@@ -33,6 +33,10 @@ Create your own landlord account. Existing evaluation accounts and records are l
 - Filter daily/monthly/annual/property/tenant reports; download CSV/PDF statements. Cash uses actual payment dates; charge balances are current unpaid amounts for the filtered due dates.
 - Manage profile/password, export data and use Brevo verification/recovery email. Choose Luganda/English and dark/light settings; receipts stay English. Private tenant documents use configured R2 storage. In-app reminders and billing catch-up are idempotent.
 
+## Android phone app
+
+The signed Android APK is built from [android-app](android-app/README.md). It connects to a hosted HTTPS Nyumba backend through a native Android client, with a server setup screen and native PDF sharing/document pickers. Android 8.0 or newer is required. The APK has been compiled and signature-verified; phone and live-host acceptance remain pending. It does not contain a database or provider credentials and does not provide offline financial writes.
+
 ## Verify
 
 ```text

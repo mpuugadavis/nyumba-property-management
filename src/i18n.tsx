@@ -228,6 +228,10 @@ export function ReceiptDelivery({ receipt }: any) {
           setBusy(true);
           setMessage('');
           try {
+            if (/NyumbaAndroid\/1/.test(navigator.userAgent)) {
+              window.location.assign('/api/receipts/' + receipt.id + '/pdf');
+              return;
+            }
             const response = await fetch('/api/receipts/' + receipt.id + '/pdf');
             if (!response.ok) throw new Error('Unable to download the receipt. Please try again.');
             const file = new File([await response.blob()], receipt.number + '.pdf', {

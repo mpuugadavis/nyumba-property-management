@@ -11,3 +11,9 @@ backups/
 *.key
 work/
 coverage/
+android-app/artifacts/
+android-app/.gradle/
+android-app/local.properties
+android-app/**/build/
+*.keystore
+*.jks

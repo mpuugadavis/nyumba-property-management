@@ -43,6 +43,11 @@ type Portfolio = {
 const ugx = (n: number) =>
   new Intl.NumberFormat('en-UG', { maximumFractionDigits: 0 }).format(n || 0);
 const money = (n: number) => `UGX ${ugx(n)}`;
+// Android can reclaim the app process between submitting rent and receiving its receipt.
+// Keep that request identity in private WebView storage so resuming cannot silently resend it.
+const rentDraftStorage = /NyumbaAndroid\/1/.test(navigator.userAgent)
+  ? localStorage
+  : sessionStorage;
 async function api(path: string, body?: Row, method = 'POST') {
   const response = await fetch(
     `/api/${path}`,
@@ -169,7 +174,7 @@ function App() {
       return;
     }
     try {
-      const raw = sessionStorage.getItem(`nyumba-rent-draft-${user.id}`);
+      const raw = rentDraftStorage.getItem(`nyumba-rent-draft-${user.id}`);
       const draft = raw ? JSON.parse(raw) : null;
       if (draft) draft.submitted = draft.submitted !== false;
       setPendingDraft(draft);
@@ -324,7 +329,7 @@ function App() {
   const rememberDraft = (draft: Row) => {
     if (!user) return;
     try {
-      sessionStorage.setItem(`nyumba-rent-draft-${user.id}`, JSON.stringify(draft));
+      rentDraftStorage.setItem(`nyumba-rent-draft-${user.id}`, JSON.stringify(draft));
       setPendingDraft(draft);
     } catch {
       throw new Error(
@@ -333,7 +338,7 @@ function App() {
     }
   };
   const clearDraft = () => {
-    if (user) sessionStorage.removeItem(`nyumba-rent-draft-${user.id}`);
+    if (user) rentDraftStorage.removeItem(`nyumba-rent-draft-${user.id}`);
     setPendingDraft(null);
   };
   const resumeDraft = () =>
