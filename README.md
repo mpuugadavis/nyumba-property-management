@@ -1,5 +1,8 @@
 # Nyumba
 
+> Current sharing choice: WhatsApp receipts use manual device file sharing or PDF download/attachment. The automatic WhatsApp API sending endpoint is disabled, even when credentials are configured. Landlords select the recipient and press Send in WhatsApp. No API messaging charges are incurred by this workflow; normal data costs apply. Any Cloud API setup described below is historical and is not required.
+
+
 **Your Properties. Your Peace of Mind.**
 
 Manual rent records and property management for Ugandan landlords. Nyumba does not collect, charge, transfer or reverse money. A landlord records rent already received outside the system.

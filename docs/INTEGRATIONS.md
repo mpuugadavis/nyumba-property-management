@@ -1,5 +1,8 @@
 # Provider setup and operational limits
 
+> Current sharing choice: WhatsApp receipts use manual device file sharing or PDF download/attachment. The automatic WhatsApp API sending endpoint is disabled, even when credentials are configured. Landlords select the recipient and press Send in WhatsApp. No API messaging charges are incurred by this workflow; normal data costs apply. Any Cloud API setup described below is historical and is not required.
+
+
 No account, bucket, paid service, email or WhatsApp message was activated or sent during development. Credentials stay on the Node backend. Configuration flags indicate complete local settings, not a verified live connection. Test your own approved recipient and document before production use.
 
 ## Brevo email

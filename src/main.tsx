@@ -2081,12 +2081,7 @@ function App() {
                   <p className="receipt-thanks">Thank you. Keep this receipt for your records.</p>
                 </div>
                 <div className="receipt-bottom">
-                  <ReceiptDelivery
-                    key={receipt.id}
-                    receipt={receipt}
-                    request={api}
-                    available={Boolean(config?.whatsapp_available)}
-                  />
+                  <ReceiptDelivery key={receipt.id} receipt={receipt} />
                   {!receipt.reversal && !receipt.correction && (
                     <button
                       className="link"

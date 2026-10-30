@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 const words: Record<string, string> = {
+  'Share receipt PDF': 'Gabana lisiiti ya PDF',
+  'Share PDF on WhatsApp': 'Gabana PDF ku WhatsApp',
+  'Preparing PDF…': 'PDF etegeekebwa…',
   Overview: 'Okulambika',
   Properties: 'Ebizimbe',
   Tenants: 'Abapangisa',
@@ -208,79 +211,62 @@ export function Preferences() {
     </section>
   );
 }
-export function ReceiptDelivery({ receipt, request, available }: any) {
-  const [to, setTo] = useState(receipt.tenant_phone || receipt.phone || '');
-  const [consent, setConsent] = useState(false);
+export function ReceiptDelivery({ receipt }: any) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [key] = useState(() => crypto.randomUUID());
   return (
     <section className="delivery-panel">
-      <label className="field">
-        WhatsApp number
-        <input type="tel" value={to} onChange={(e) => setTo(e.target.value)} placeholder="+256…" />
-      </label>
-      <label className="check-field">
-        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        The tenant agrees to receive this receipt at this number.
-      </label>
+      <h3>{t('Share receipt PDF')}</h3>
+      <p className="small muted">
+        Choose WhatsApp, select the tenant, then tap Send. This uses your own WhatsApp account
+        without API messaging charges; normal internet/data costs apply.
+      </p>
       <button
         className="secondary"
-        disabled={!available || busy || !consent || !to.trim()}
+        disabled={busy}
         onClick={async () => {
           setBusy(true);
           setMessage('');
           try {
-            const r = await request(`receipts/${receipt.id}/whatsapp`, {
-              to,
-              consent: true,
-              request_key: key,
+            const response = await fetch('/api/receipts/' + receipt.id + '/pdf');
+            if (!response.ok) throw new Error('Unable to download the receipt. Please try again.');
+            const file = new File([await response.blob()], receipt.number + '.pdf', {
+              type: 'application/pdf',
             });
+            if (!navigator.canShare?.({ files: [file] })) {
+              setMessage(
+                'File sharing is unavailable on this device. Download the PDF below, open WhatsApp and attach it to the tenant’s chat.',
+              );
+              return;
+            }
+            await navigator.share({ files: [file], title: 'Receipt ' + receipt.number });
             setMessage(
-              r.status === 'delivered'
-                ? 'PDF delivered.'
-                : r.status === 'unknown'
-                  ? 'Delivery status is unknown. Do not submit another copy; check with the recipient.'
-                  : r.status === 'failed'
-                    ? `Delivery failed${r.error_code ? ': ' + r.error_code : ''}.`
-                    : 'PDF submitted to WhatsApp. Delivery confirmation is pending.',
+              'Sharing completed or closed. Check the tenant’s WhatsApp chat to confirm the PDF was sent.',
             );
-          } catch (e: any) {
-            setMessage(e.message);
+          } catch (error: any) {
+            if (error.name !== 'AbortError')
+              setMessage(
+                error.message ||
+                  'Sharing could not open. Download the PDF and attach it in WhatsApp.',
+              );
           } finally {
             setBusy(false);
           }
         }}
       >
-        {t('Send PDF on WhatsApp')}
+        {busy ? t('Preparing PDF…') : t('Share PDF on WhatsApp')}
       </button>
-      {!available && (
-        <p className="small muted">
-          WhatsApp PDF delivery needs the business messaging service to be configured.
-        </p>
-      )}
-      <button
-        className="link"
-        onClick={async () => {
-          try {
-            const r = await fetch(`/api/receipts/${receipt.id}/pdf`);
-            if (!r.ok) throw new Error('Unable to download the receipt.');
-            const file = new File([await r.blob()], `${receipt.number}.pdf`, {
-              type: 'application/pdf',
-            });
-            if (!navigator.canShare?.({ files: [file] }))
-              throw new Error(
-                'Device file sharing is unavailable. Download the PDF and attach it in WhatsApp.',
-              );
-            await navigator.share({ files: [file], title: `Receipt ${receipt.number}` });
-            setMessage('Share dialog opened. Choose the recipient inside WhatsApp.');
-          } catch (e: any) {
-            if (e.name !== 'AbortError') setMessage(e.message);
-          }
-        }}
+      <a
+        className="secondary"
+        href={'/api/receipts/' + receipt.id + '/pdf'}
+        download={receipt.number + '.pdf'}
       >
-        Share PDF on this device
-      </button>
+        {t('Download PDF')}
+      </a>
+      <p className="small muted">
+        If WhatsApp does not appear in your device’s share options, download the PDF and attach it
+        manually. Nyumba cannot select the recipient or confirm delivery.
+      </p>
       {message && <p role="status">{message}</p>}
     </section>
   );

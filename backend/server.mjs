@@ -170,7 +170,7 @@ export function createApp(ledger, frontend, options = {}) {
           recovery_available: Boolean(accounts.sendMail),
           recovery_enabled: Boolean(accounts.sendMail),
           email_verification_required: accounts.requireVerification,
-          whatsapp_available: whatsapp.available,
+          whatsapp_available: false,
           storage_available: documents.available,
           mail_provider: env.BREVO_API_KEY ? 'brevo' : accounts.sendMail ? 'smtp' : null,
         });
@@ -261,7 +261,10 @@ export function createApp(ledger, frontend, options = {}) {
       }
       const whatsappReceipt = path.match(/^\/api\/receipts\/([\w-]+)\/whatsapp$/);
       if (whatsappReceipt && req.method === 'POST')
-        return reply(await whatsapp.send(owner, whatsappReceipt[1], body));
+        return reply(
+          { error: 'Automatic WhatsApp sending is disabled. Download or share the PDF manually.' },
+          410,
+        );
       if (req.method === 'POST' && path === '/api/logout') {
         ledger.run('DELETE FROM sessions WHERE token_hash=?', session.tokenHash);
         res.setHeader('Set-Cookie', accounts.cookie('', true));
