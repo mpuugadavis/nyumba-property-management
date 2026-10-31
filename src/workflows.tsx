@@ -667,16 +667,20 @@ export function Recovery({
   token: string;
   onDone: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [stage, setStage] = useState(token ? 'reset' : 'request');
+  const [activeToken, setActiveToken] = useState(token);
+  const [email, setEmail] = useState(
+    () => new URLSearchParams(window.location.search).get('email') || '',
+  );
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
   return (
     <div>
-      <h2>{token ? 'Choose a new password' : 'Recover your account'}</h2>
+      <h2>{stage === 'request' ? 'Forgot your password?' : 'Enter your reset code'}</h2>
       <p className="small muted">
-        {token
-          ? 'Use the recovery link sent to your email.'
-          : 'We will email a recovery link if the address belongs to an account. Email recovery must be configured by the system operator.'}
+        {stage === 'request'
+          ? 'We...ll send an eight-digit code to your registered email address.'
+          : 'Check your inbox and spam folder. Codes expire after 30 minutes.'}
       </p>
       <form
         onSubmit={async (e) => {
@@ -685,16 +689,19 @@ export function Recovery({
           setBusy(true);
           setError('');
           try {
-            const result = await request(
-              token ? 'recovery/reset' : 'recovery/request',
-              token ? { ...body, token } : body,
-            );
-            setMessage(
-              result.message ||
-                (token
-                  ? 'Password updated. You can now sign in.'
-                  : 'If an account exists, recovery instructions have been sent.'),
-            );
+            if (stage === 'request') {
+              await request('recovery/request', { email });
+              setStage('reset');
+            } else {
+              if (body.new_password !== body.confirm_password)
+                throw Error('Passwords do not match.');
+              await request('recovery/reset', {
+                ...body,
+                email,
+                ...(activeToken ? { token: activeToken } : {}),
+              });
+              onDone();
+            }
           } catch (err: any) {
             setError(err.message);
           } finally {
@@ -702,31 +709,66 @@ export function Recovery({
           }
         }}
       >
-        {token ? (
-          <Input
-            label="New password"
-            name="new_password"
-            type="password"
-            minLength={12}
-            maxLength={128}
+        <label className="field">
+          <span>Email address</span>
+          <input
+            required
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
-        ) : (
-          <Input label="Email address" name="email" type="email" autoComplete="email" />
+        </label>
+        {stage === 'reset' && (
+          <>
+            {!activeToken && (
+              <Input
+                label="8-digit reset code"
+                name="code"
+                inputMode="numeric"
+                pattern="[0-9]{8}"
+                minLength={8}
+                maxLength={8}
+              />
+            )}
+            <Input
+              label="New password"
+              name="new_password"
+              type="password"
+              minLength={12}
+              maxLength={128}
+            />
+            <Input
+              label="Confirm new password"
+              name="confirm_password"
+              type="password"
+              minLength={12}
+              maxLength={128}
+            />
+          </>
         )}
         {error && (
           <div className="error" role="alert">
             {tr(error)}
           </div>
         )}
-        {message && (
-          <div className="notice" role="status">
-            {message}
-          </div>
-        )}
         <button className="primary wide" disabled={busy}>
-          {busy ? 'Please wait…' : token ? 'Reset password' : 'Send recovery link'}
+          {busy ? 'Please wait...' : stage === 'request' ? 'Send reset code' : 'Save new password'}
         </button>
       </form>
+      {stage === 'reset' && (
+        <button
+          className="link spaced"
+          disabled={busy}
+          onClick={() => {
+            setStage('request');
+            setActiveToken('');
+            setError('');
+          }}
+        >
+          Resend code
+        </button>
+      )}
       <button className="link spaced" onClick={onDone}>
         Back to sign in
       </button>

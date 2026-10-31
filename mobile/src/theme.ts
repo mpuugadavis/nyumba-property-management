@@ -1,10 +1,10 @@
 export const light = {
-  bg: '#F4F7F3',
+  bg: '#F6F7F4',
   card: '#FFFFFF',
-  ink: '#12383F',
-  muted: '#617C7B',
-  line: '#DDE7E1',
-  accent: '#167D78',
+  ink: '#183338',
+  muted: '#687B7C',
+  line: '#E5EAE5',
+  accent: '#0F766E',
   soft: '#E7F2EB',
   danger: '#A43A3A',
 };

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, ScrollView, Alert, RefreshControl } from 'react-native';
+import { View, ScrollView, Alert, RefreshControl, Pressable } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
@@ -18,154 +18,15 @@ import {
   Form,
   FormField,
   Loading,
+  WorkspaceHeader,
+  BottomNav,
+  Dashboard,
 } from './src/ui';
 import Rent from './src/Rent';
 import Receipt from './src/Receipt';
 import Documents from './src/Documents';
+import Login from './src/Login';
 
-function Login({ signed, notice }: { signed: (profile: Row) => Promise<void>; notice: string }) {
-  const [mode, setMode] = useState('login'),
-    [name, setName] = useState(''),
-    [phone, setPhone] = useState(''),
-    [email, setEmail] = useState(''),
-    [password, setPassword] = useState(''),
-    [message, setMessage] = useState(notice),
-    [busy, setBusy] = useState(false);
-  return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: 25, paddingTop: 50, paddingBottom: 50 }}
-    >
-      <Txt big style={{ fontSize: 42, fontWeight: '800' }}>
-        Nyumba
-      </Txt>
-      <Txt muted>Your Properties. Your Peace of Mind.</Txt>
-      <View style={{ height: 30 }} />
-      <Card>
-        <Txt big style={{ fontWeight: '700' }}>
-          {mode === 'recovery'
-            ? 'Reset your password'
-            : mode === 'register'
-              ? 'Create your landlord account'
-              : 'Welcome home.'}
-        </Txt>
-        <Txt muted>
-          {mode === 'recovery'
-            ? 'We’ll email a secure reset link.'
-            : 'Sign in to look after your properties and tenants.'}
-        </Txt>
-        {mode === 'register' && (
-          <>
-            <Field label="Your full name" value={name} onChange={setName} />
-            <Field label="Telephone" value={phone} onChange={setPhone} />
-          </>
-        )}
-        <Field label="Email address" value={email} onChange={setEmail} />
-        {mode !== 'recovery' && (
-          <Field label="Password" value={password} onChange={setPassword} secret />
-        )}
-        {mode === 'register' && <Txt muted>Use at least 12 characters for your password.</Txt>}
-        <Btn
-          disabled={busy}
-          onPress={async () => {
-            setBusy(true);
-            setMessage('');
-            try {
-              if (mode === 'recovery') {
-                const result = await client.request('/api/recovery/request', { email });
-                setMessage(result.message);
-                return;
-              }
-              const result = await client.request('/api/mobile/' + mode, {
-                email,
-                password,
-                ...(mode === 'register' ? { name, phone } : {}),
-              });
-              if (result.profile.verification_required) {
-                setMessage(result.profile.message);
-                setMode('login');
-                setPassword('');
-                return;
-              }
-              await client.setToken(result.token);
-              setPassword('');
-              await signed(result.profile);
-            } catch (e: any) {
-              setMessage(e.message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy
-            ? 'Connecting…'
-            : mode === 'recovery'
-              ? 'Send reset email'
-              : mode === 'register'
-                ? 'Create account'
-                : 'Sign in'}
-        </Btn>
-        <Btn
-          secondary
-          disabled={busy}
-          onPress={() => {
-            setMode(mode === 'register' ? 'login' : 'register');
-            setMessage('');
-          }}
-        >
-          {mode === 'register' ? 'Already have an account? Sign in' : 'Create account'}
-        </Btn>
-        {mode !== 'recovery' ? (
-          <Btn
-            secondary
-            disabled={busy}
-            onPress={() => {
-              setMode('recovery');
-              setPassword('');
-              setMessage('');
-            }}
-          >
-            Forgot password?
-          </Btn>
-        ) : (
-          <Btn secondary onPress={() => setMode('login')}>
-            Back to sign in
-          </Btn>
-        )}
-        {mode === 'login' && (
-          <Btn
-            secondary
-            disabled={busy}
-            onPress={async () => {
-              setBusy(true);
-              setMessage('');
-              try {
-                const result = await client.request('/api/verification/request', { email });
-                setMessage(result.message);
-              } catch (e: any) {
-                setMessage(e.message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Resend verification email
-          </Btn>
-        )}
-        {!!message && <Txt>{message}</Txt>}
-      </Card>
-      {!configured && (
-        <Card>
-          <Txt muted>
-            This app is ready for the Nyumba online service to be connected. Its login screen is
-            installed on your phone; no website setup is required from landlords.
-          </Txt>
-        </Card>
-      )}
-      <Txt muted>Nyumba records rent already received. It does not process payments.</Txt>
-    </ScrollView>
-  );
-}
 const tabs = [
   'Overview',
   'Properties',
@@ -463,47 +324,7 @@ export default function App() {
             <Login signed={signed} notice={notice} />
           ) : (
             <>
-              <View
-                style={{
-                  paddingHorizontal: 20,
-                  paddingVertical: 12,
-                  borderBottomWidth: 1,
-                  borderColor: p.line,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                }}
-              >
-                <View style={{ flex: 1 }}>
-                  <Txt big style={{ fontWeight: '800' }}>
-                    Nyumba
-                  </Txt>
-                  <Txt muted>{user.name}</Txt>
-                </View>
-                <Btn secondary disabled={busy} onPress={() => act(refresh)}>
-                  Refresh
-                </Btn>
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={{ flexGrow: 0 }}
-                contentContainerStyle={{ padding: 12, gap: 8 }}
-              >
-                {tabs.map((name) => (
-                  <Btn
-                    key={name}
-                    secondary={tab !== name}
-                    onPress={() => {
-                      setTab(name);
-                      setQuery('');
-                      setNotice('');
-                    }}
-                  >
-                    {name}
-                  </Btn>
-                ))}
-              </ScrollView>
+              <WorkspaceHeader name={user.name} busy={busy} refresh={() => act(refresh)} />
               <ScrollView
                 keyboardShouldPersistTaps="handled"
                 refreshControl={
@@ -513,7 +334,8 @@ export default function App() {
                     tintColor={p.accent}
                   />
                 }
-                contentContainerStyle={{ padding: 18, paddingBottom: 45 }}
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: 20, paddingBottom: 28 }}
               >
                 {!!notice && (
                   <Card>
@@ -529,30 +351,7 @@ export default function App() {
                   <>
                     {tab === 'Overview' && (
                       <>
-                        <Txt big style={{ fontWeight: '700', marginBottom: 15 }}>
-                          Your portfolio, at a glance.
-                        </Txt>
-                        <Card>
-                          <Txt muted>{t('Rent received')}</Txt>
-                          <Txt big style={{ fontWeight: '800' }}>
-                            {money(data.summary.cash)}
-                          </Txt>
-                          <Txt muted>Manually recorded · all time</Txt>
-                        </Card>
-                        <Card>
-                          <Txt muted>{t('Outstanding rent')}</Txt>
-                          <Txt big>{money(data.summary.balance)}</Txt>
-                          <Txt muted>{money(data.summary.overdue)} overdue</Txt>
-                        </Card>
-                        <Card>
-                          <Txt big>{data.summary.occupancy}% occupied</Txt>
-                          <Txt>
-                            {data.properties.length} properties · {data.units.length} units
-                          </Txt>
-                          <Txt muted>
-                            {data.summary.occupied} occupied · {data.summary.vacant} vacant
-                          </Txt>
-                        </Card>
+                        <Dashboard data={data} />
                         <Btn
                           onPress={() => setSheet({ kind: 'rent', title: 'Record rent received' })}
                         >
@@ -945,6 +744,14 @@ export default function App() {
                   </>
                 )}
               </ScrollView>
+              <BottomNav
+                tab={tab}
+                select={(name: string) => {
+                  setTab(name);
+                  setQuery('');
+                  setNotice('');
+                }}
+              />
               {sheet && (
                 <Sheet title={sheet.title} close={() => setSheet(null)}>
                   {sheet.kind === 'form' && (

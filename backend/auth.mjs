@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
@@ -145,7 +145,14 @@ export class Accounts {
   }
 
   issueToken(owner, purpose) {
-    const token = randomBytes(32).toString('hex');
+    const token =
+      purpose === 'reset'
+        ? String(randomInt(10000000, 100000000))
+        : randomBytes(32).toString('hex');
+    const identity =
+      purpose === 'reset'
+        ? this.ledger.one('SELECT email FROM landlords WHERE id=?', owner).email + ':' + token
+        : token;
     this.ledger.transaction(() => {
       this.ledger.run(
         'DELETE FROM account_tokens WHERE expires_at < ? OR (owner_id=? AND purpose=?)',
@@ -155,7 +162,7 @@ export class Accounts {
       );
       this.ledger.run(
         'INSERT INTO account_tokens VALUES (?,?,?,?,?)',
-        hash(token),
+        hash(identity),
         owner,
         purpose,
         Date.now() + (purpose === 'verify' ? 24 * 60 * 60 * 1000 : 30 * 60 * 1000),
@@ -267,20 +274,30 @@ export class Accounts {
       await this.sendMail({
         to: user.email,
         subject: 'Reset your Nyumba password',
-        text: `Use this link within 30 minutes to reset your Nyumba password:\n${this.origin}/?reset_token=${token}\n\nIf you did not request a reset, ignore this email.`,
+        text: `Your Nyumba reset code is: ${token}\n\nEnter this code in the app or website within 30 minutes. You can also use this link:\n${this.origin}/?reset_token=${token}&email=${encodeURIComponent(user.email)}\n\nIf you did not request a reset, ignore this email.`,
       });
       this.ledger.audit(user.id, 'account.recovery_requested', user.id);
     }
     return { message: 'If an account exists, recovery instructions have been sent.' };
   }
 
-  async resetPassword(body) {
+  async resetPassword(body, ip = 'unknown') {
+    const email = body.code ? this.email(body.email) : '';
+    this.limit('reset-attempt', ip, email);
+    if (body.code && !/^\d{8}$/.test(String(body.code)))
+      throw fail('Enter the 8-digit reset code from your email');
+    const identity = body.code ? email + ':' + body.code : text(body.token, 'Recovery token', 100);
+    // New email links carry the email-bound code; older 64-character links remain usable.
+    const tokenIdentity =
+      !body.code && /^\d{8}$/.test(String(body.token))
+        ? this.email(body.email) + ':' + body.token
+        : identity;
     const saved = this.ledger.one(
       "SELECT * FROM account_tokens WHERE token_hash=? AND purpose='reset' AND expires_at>?",
-      hash(text(body.token, 'Recovery token', 100)),
+      hash(tokenIdentity),
       Date.now(),
     );
-    if (!saved) throw fail('This recovery link is invalid or expired');
+    if (!saved) throw fail('This reset code or link is invalid or expired');
     const encoded = await passwordHash(body.new_password || body.password);
     this.ledger.transaction(() => {
       // Recheck after asynchronous hashing so two requests cannot consume one token.
@@ -289,7 +306,7 @@ export class Accounts {
         saved.token_hash,
         Date.now(),
       );
-      if (!valid) throw fail('This recovery link is invalid or expired');
+      if (!valid) throw fail('This reset code or link is invalid or expired');
       this.ledger.run(
         'UPDATE landlords SET password_hash=?,email_verified=1 WHERE id=?',
         encoded,

@@ -54,7 +54,7 @@ try{
  $env:NYUMBA_ANDROID_SIGNING_PASSWORD=(Get-Content -Raw -LiteralPath $password).Trim()
  $tools=Join-Path $sdk 'build-tools\36.0.0'
  $out=Join-Path $sourceMobile 'builds';New-Item -ItemType Directory -Force -Path $out | Out-Null
- $target=Join-Path $out 'Nyumba-Android-standalone-v0.2.0.apk'
+ $target=Join-Path $out 'Nyumba-Android-standalone-v0.3.0.apk'
  & (Join-Path $tools 'apksigner.bat') sign --ks $key --ks-key-alias nyumba --ks-pass env:NYUMBA_ANDROID_SIGNING_PASSWORD --key-pass env:NYUMBA_ANDROID_SIGNING_PASSWORD --out $target $unsigned
  if($LASTEXITCODE -ne 0){throw 'APK signing failed'}
  & (Join-Path $tools 'apksigner.bat') verify --verbose $target;if($LASTEXITCODE -ne 0){throw 'APK signature verification failed'}

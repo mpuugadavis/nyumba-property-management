@@ -422,6 +422,7 @@ function App() {
               token={resetToken}
               onDone={() => {
                 setRecoveryMode(false);
+                setRegister(false);
                 setResetToken('');
                 window.history.replaceState({}, '', window.location.pathname);
               }}

@@ -246,7 +246,7 @@ export function createApp(ledger, frontend, options = {}) {
       if (req.method === 'POST' && ['/api/recovery/request', '/api/forgot-password'].includes(path))
         return reply(await accounts.requestRecovery(body, ip));
       if (req.method === 'POST' && ['/api/recovery/reset', '/api/reset-password'].includes(path)) {
-        const result = await accounts.resetPassword(body);
+        const result = await accounts.resetPassword(body, ip);
         res.setHeader('Set-Cookie', accounts.cookie('', true));
         return reply(result);
       }

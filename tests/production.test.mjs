@@ -77,14 +77,37 @@ test('production identity supports real verification/recovery flow, Secure cooki
     const unknown = await app.call('recovery/request', { email: 'unknown@example.test' });
     const known = await app.call('recovery/request', { email: account.email });
     assert.deepEqual(await known.json(), await unknown.json());
-    const resetToken = mail.at(-1).text.match(/reset_token=([a-f0-9]+)/)[1];
+    const resetToken = mail.at(-1).text.match(/reset_token=([0-9]+)/)[1];
+    assert.match(resetToken, /^[0-9]{8}$/);
+    assert.equal(
+      (
+        await app.call('recovery/reset', {
+          email: 'wrong@example.test',
+          code: resetToken,
+          new_password: 'A different secure passphrase',
+        })
+      ).status,
+      400,
+    );
     const newPassword = 'A different secure passphrase';
     assert.equal(
-      (await app.call('recovery/reset', { token: resetToken, new_password: newPassword })).status,
+      (
+        await app.call('recovery/reset', {
+          email: account.email,
+          code: resetToken,
+          new_password: newPassword,
+        })
+      ).status,
       200,
     );
     assert.equal(
-      (await app.call('recovery/reset', { token: resetToken, new_password: newPassword })).status,
+      (
+        await app.call('recovery/reset', {
+          email: account.email,
+          code: resetToken,
+          new_password: newPassword,
+        })
+      ).status,
       400,
     );
     assert.equal((await app.call('portfolio', undefined, cookie)).status, 401);
