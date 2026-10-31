@@ -1,24 +1,8 @@
-export const light = {
-  bg: '#F6F7F4',
-  card: '#FFFFFF',
-  ink: '#183338',
-  muted: '#687B7C',
-  line: '#E5EAE5',
-  accent: '#0F766E',
-  soft: '#E7F2EB',
-  danger: '#A43A3A',
-};
-export const dark = {
-  bg: '#0D1922',
-  card: '#172934',
-  ink: '#EDF6F2',
-  muted: '#A3BBB6',
-  line: '#30464D',
-  accent: '#46B8A4',
-  soft: '#203F40',
-  danger: '#F39191',
-};
+import website from './website-tokens.json';
+export const light = website.light;
+export const dark = website.dark;
 export type Palette = typeof light;
+export { website };
 export const words: Record<string, string> = {
   Overview: 'Okulambika',
   Properties: 'Ebizimbe',

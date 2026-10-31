@@ -1,0 +1,59 @@
+{
+  "stylesheet": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap",
+  "fonts": [
+    {
+      "family": "DM Sans",
+      "weight": 400,
+      "alias": "NyumbaDM400",
+      "source": "https://fonts.gstatic.com/s/dmsans/v17/rP2tp2ywxg089UriI5-g4vlH9VoD8CmcqZG40F9JadbnoEwAopxhTg.ttf"
+    },
+    {
+      "family": "DM Sans",
+      "weight": 500,
+      "alias": "NyumbaDM500",
+      "source": "https://fonts.gstatic.com/s/dmsans/v17/rP2tp2ywxg089UriI5-g4vlH9VoD8CmcqZG40F9JadbnoEwAkJxhTg.ttf"
+    },
+    {
+      "family": "DM Sans",
+      "weight": 600,
+      "alias": "NyumbaDM600",
+      "source": "https://fonts.gstatic.com/s/dmsans/v17/rP2tp2ywxg089UriI5-g4vlH9VoD8CmcqZG40F9JadbnoEwAfJthTg.ttf"
+    },
+    {
+      "family": "DM Sans",
+      "weight": 700,
+      "alias": "NyumbaDM700",
+      "source": "https://fonts.gstatic.com/s/dmsans/v17/rP2tp2ywxg089UriI5-g4vlH9VoD8CmcqZG40F9JadbnoEwARZthTg.ttf"
+    },
+    {
+      "family": "Manrope",
+      "weight": 400,
+      "alias": "NyumbaManrope400",
+      "source": "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk79FO_F.ttf"
+    },
+    {
+      "family": "Manrope",
+      "weight": 500,
+      "alias": "NyumbaManrope500",
+      "source": "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk7PFO_F.ttf"
+    },
+    {
+      "family": "Manrope",
+      "weight": 600,
+      "alias": "NyumbaManrope600",
+      "source": "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk4jE-_F.ttf"
+    },
+    {
+      "family": "Manrope",
+      "weight": 700,
+      "alias": "NyumbaManrope700",
+      "source": "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk4aE-_F.ttf"
+    },
+    {
+      "family": "Manrope",
+      "weight": 800,
+      "alias": "NyumbaManrope800",
+      "source": "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk59E-_F.ttf"
+    }
+  ]
+}

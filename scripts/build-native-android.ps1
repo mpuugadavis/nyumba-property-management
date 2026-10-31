@@ -10,6 +10,7 @@ $marker=Join-Path $buildPath '.nyumba-native-build'
 if((Test-Path -LiteralPath $buildPath) -and !(Test-Path -LiteralPath $marker)){throw 'Build folder is not marked as a Nyumba workspace.'}
 New-Item -ItemType Directory -Force -Path $buildPath | Out-Null
 Set-Content -LiteralPath $marker -Value 'Dedicated Nyumba React Native build workspace'
+$previousMobileConfig=if(Test-Path -LiteralPath (Join-Path $buildPath 'app.json')){Get-Content -Raw -LiteralPath (Join-Path $buildPath 'app.json')}else{''}
 Copy-Item -LiteralPath (Join-Path $sourceMobile 'package.json'),(Join-Path $sourceMobile 'package-lock.json') -Destination $buildPath -Force
 foreach($file in @('App.tsx','index.ts','tsconfig.json','app.json','app.config.js')){Copy-Item -LiteralPath (Join-Path $sourceMobile $file) -Destination (Join-Path $buildPath $file) -Force}
 foreach($folder in @('src','assets')){& robocopy (Join-Path $sourceMobile $folder) (Join-Path $buildPath $folder) /E /XJ /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null;if($LASTEXITCODE -gt 7){throw "Could not prepare $folder"}}
@@ -32,12 +33,32 @@ try{
  $nativeInputs=@('app.json','app.config.js','package.json','package-lock.json')
  $fingerprint=($nativeInputs | ForEach-Object {(Get-FileHash -LiteralPath (Join-Path $buildPath $_) -Algorithm SHA256).Hash}) -join ':'
  $oldFingerprint=if(Test-Path -LiteralPath $fingerprintFile){(Get-Content -Raw -LiteralPath $fingerprintFile).Trim()}else{''}
- if($fingerprint -ne $oldFingerprint -or !(Test-Path -LiteralPath (Join-Path $android 'app\build.gradle'))){
+ $versionOnlyChange=$false
+ $oldParts=$oldFingerprint.Split(':');$newParts=$fingerprint.Split(':')
+ if($previousMobileConfig -and $oldParts.Length -eq 4 -and (($oldParts[1..3] -join ':') -eq ($newParts[1..3] -join ':'))){
+  $priorConfig=$previousMobileConfig | ConvertFrom-Json
+  $nextConfig=Get-Content -Raw app.json | ConvertFrom-Json
+  $priorConfig.expo.version='';$nextConfig.expo.version=''
+  $priorConfig.expo.android.versionCode=0;$nextConfig.expo.android.versionCode=0
+  $versionOnlyChange=(($priorConfig | ConvertTo-Json -Depth 50 -Compress) -eq ($nextConfig | ConvertTo-Json -Depth 50 -Compress))
+ }
+ if(($fingerprint -ne $oldFingerprint -and !$versionOnlyChange) -or !(Test-Path -LiteralPath (Join-Path $android 'app\build.gradle'))){
   npx.cmd expo prebuild --platform android --no-install;if($LASTEXITCODE -ne 0){throw 'Native Android generation failed'}
   Set-Content -LiteralPath $fingerprintFile -Value $fingerprint
- }else{Write-Output 'Native configuration unchanged; reusing its build cache.'}
+ }else{Write-Output 'Native configuration unchanged apart from release version; reusing its build cache.';Set-Content -LiteralPath $fingerprintFile -Value $fingerprint}
  Set-Content -LiteralPath (Join-Path $android 'local.properties') -Value ('sdk.dir='+$sdk.Replace('\','/'))
  $appGradle=Join-Path $android 'app\build.gradle'
+ $releaseConfig=Get-Content -Raw app.json | ConvertFrom-Json
+ $releaseVersion=[string]$releaseConfig.expo.version;$releaseCode=[int]$releaseConfig.expo.android.versionCode
+ if($releaseVersion -notmatch '^\d+\.\d+\.\d+$' -or $releaseCode -lt 1){throw 'Invalid Android release version'}
+ $gradleText=Get-Content -Raw -LiteralPath $appGradle
+ $gradleText=$gradleText -replace 'versionCode\s+\d+',('versionCode '+$releaseCode)
+ $gradleText=$gradleText -replace 'versionName\s+"[^"]+"',('versionName "'+$releaseVersion+'"')
+ Set-Content -LiteralPath $appGradle -Value $gradleText
+ # React Native Android resolves local font families from native assets/fonts.
+ $fontAssets=Join-Path $android 'app\src\main\assets\fonts'
+ New-Item -ItemType Directory -Force -Path $fontAssets | Out-Null
+ Get-ChildItem -LiteralPath (Join-Path $sourceMobile 'assets\fonts') -File | Copy-Item -Destination $fontAssets -Force
  $pathSetting='android { defaultConfig { externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=240" } } } }'
  if(!(Select-String -LiteralPath $appGradle -SimpleMatch 'CMAKE_OBJECT_PATH_MAX' -Quiet)){Add-Content -LiteralPath $appGradle -Value $pathSetting}
  Push-Location $android
@@ -54,7 +75,7 @@ try{
  $env:NYUMBA_ANDROID_SIGNING_PASSWORD=(Get-Content -Raw -LiteralPath $password).Trim()
  $tools=Join-Path $sdk 'build-tools\36.0.0'
  $out=Join-Path $sourceMobile 'builds';New-Item -ItemType Directory -Force -Path $out | Out-Null
- $target=Join-Path $out 'Nyumba-Android-standalone-v0.3.0.apk'
+ $target=Join-Path $out 'Nyumba-Android-standalone-v0.3.1.apk'
  & (Join-Path $tools 'apksigner.bat') sign --ks $key --ks-key-alias nyumba --ks-pass env:NYUMBA_ANDROID_SIGNING_PASSWORD --key-pass env:NYUMBA_ANDROID_SIGNING_PASSWORD --out $target $unsigned
  if($LASTEXITCODE -ne 0){throw 'APK signing failed'}
  & (Join-Path $tools 'apksigner.bat') verify --verbose $target;if($LASTEXITCODE -ne 0){throw 'APK signature verification failed'}

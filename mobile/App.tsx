@@ -335,7 +335,7 @@ export default function App() {
                   />
                 }
                 style={{ flex: 1 }}
-                contentContainerStyle={{ padding: 20, paddingBottom: 28 }}
+                contentContainerStyle={{ paddingHorizontal: 17, paddingTop: 25, paddingBottom: 28 }}
               >
                 {!!notice && (
                   <Card>

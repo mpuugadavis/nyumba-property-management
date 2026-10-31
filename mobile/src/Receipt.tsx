@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { client, Row, money } from './api';
 import { Card, Txt, Btn, Choices, Ui, useUi } from './ui';
+import { light } from './theme';
 export default function Receipt({ receipt }: { receipt: Row }) {
   const { p } = useUi();
   const [paper, setPaper] = useState('A4'),
@@ -23,7 +24,7 @@ export default function Receipt({ receipt }: { receipt: Row }) {
     }
   };
   return (
-    <Ui.Provider value={{ p, t: (s) => s }}>
+    <Ui.Provider value={{ p: light, t: (s) => s }}>
       <Card>
         <Txt big style={{ fontWeight: '800' }}>
           Nyumba

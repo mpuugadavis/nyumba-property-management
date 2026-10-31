@@ -70,39 +70,39 @@ export default function Login({
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ flexGrow: 1, paddingBottom: 28 }}
+      contentContainerStyle={{ flexGrow: 1, paddingBottom: 28, backgroundColor: p.card }}
     >
       <View
         style={{
-          backgroundColor: '#102e35',
-          paddingHorizontal: 25,
-          paddingTop: 38,
-          paddingBottom: 36,
+          backgroundColor: p.card,
+          paddingHorizontal: 26,
+          paddingTop: 45,
+          paddingBottom: 45,
         }}
       >
         <Txt
           style={{
-            fontSize: 35,
-            lineHeight: 44,
+            fontSize: 30,
+            lineHeight: 39,
             fontWeight: '800',
-            color: 'white',
+            color: p.ink,
             letterSpacing: -1,
           }}
         >
-          Nyumba<Txt style={{ color: '#D5A94B', fontSize: 35 }}>.</Txt>
+          Nyumba
         </Txt>
-        <Txt style={{ color: '#B8CECB', fontSize: 10, letterSpacing: 1.6, marginTop: 10 }}>
+        <Txt style={{ color: p.accent, fontSize: 10, letterSpacing: 1.6, marginTop: 10 }}>
           YOUR PROPERTIES. YOUR PEACE OF MIND.
         </Txt>
       </View>
-      <View style={{ padding: 22, paddingTop: 28 }}>
+      <View style={{ paddingHorizontal: 26 }}>
         <Txt
           style={{
             color: p.accent,
             fontWeight: '700',
-            fontSize: 11,
-            letterSpacing: 1.5,
-            marginBottom: 10,
+            fontSize: 8,
+            letterSpacing: 1.65,
+            marginBottom: 14,
           }}
         >
           {reset
@@ -116,11 +116,11 @@ export default function Login({
         <Txt
           big
           style={{
-            fontSize: 28,
-            lineHeight: 36,
-            fontWeight: '800',
-            letterSpacing: -0.7,
-            marginBottom: 8,
+            fontSize: 30,
+            lineHeight: 39,
+            fontWeight: '700',
+            letterSpacing: -1,
+            marginBottom: 12,
           }}
         >
           {reset
@@ -131,14 +131,14 @@ export default function Login({
                 ? 'A simpler way to manage.'
                 : 'Welcome home.'}
         </Txt>
-        <Txt muted style={{ marginBottom: 24 }}>
+        <Txt muted style={{ fontSize: 13, lineHeight: 21.45, marginBottom: 30 }}>
           {reset
             ? 'Use the code sent to ' + email + ' and choose a new password.'
             : recovery
               ? 'We’ll send a code to your registered email address.'
               : 'Look after your properties and tenants, all in one place.'}
         </Txt>
-        <Card style={{ padding: 20 }}>
+        <Card style={{ padding: 0, borderWidth: 0, gap: 0, marginBottom: 0 }}>
           {register && (
             <>
               <Field label="Your full name" value={name} onChange={setName} />

@@ -35,7 +35,7 @@ Create your own landlord account. Existing evaluation accounts and records are l
 
 ## Android phone app
 
-The standalone React Native Android app lives in [mobile](mobile/README.md). Version 0.3.0 opens directly to its bundled login screen and connects to https://nyumba-rent.mpuugadavis67.workers.dev. Android 7 or newer is required. The signed release APK is built and signature-verified; physical-phone acceptance remains pending. Financial writes require internet.
+The standalone React Native Android app lives in [mobile](mobile/README.md). Version 0.3.1 opens directly to its bundled login screen and connects to https://nyumba-rent.mpuugadavis67.workers.dev. Android 7 or newer is required. The signed release APK is built and signature-verified; physical-phone acceptance remains pending. Financial writes require internet.
 
 ## Verify
 

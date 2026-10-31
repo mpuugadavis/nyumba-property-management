@@ -2,7 +2,7 @@
 
 31 October 2026 · manual rent records only · free hosted deployment
 
-Current update: standalone React Native Android 0.3.0 built and signed; Cloudflare Free deployment live; 41 backend tests pass and production dependency audit is clear. Three original records/receipts migrated with exact snapshot hash verification. See FREE-HOSTING.md and mobile/README.md for current architecture and remaining phone/email/backup acceptance. Earlier audit entries below describe the original Node release.
+Current update: standalone React Native Android 0.3.1 built and signed; Cloudflare Free deployment live; 41 backend tests pass and production dependency audit is clear. Three original records/receipts migrated with exact snapshot hash verification. See FREE-HOSTING.md and mobile/README.md for current architecture and remaining phone/email/backup acceptance. Earlier audit entries below describe the original Node release.
 
 ## Completed and verified in this change
 

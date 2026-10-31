@@ -14,24 +14,29 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { light, Palette } from './theme';
+import { light, Palette, website } from './theme';
+import { textFace } from './fonts';
 export const Ui = createContext<{ p: Palette; t: (s: string) => string }>({
   p: light,
   t: (s) => s,
 });
 export const useUi = () => useContext(Ui);
-export function Txt({ children, muted = false, big = false, style }: any) {
+export function Txt({ children, muted = false, big = false, style, ...rest }: any) {
+  const flat = StyleSheet.flatten(style) || {};
+  const heading = big || Number(flat.fontSize) >= 18;
   const { p } = useUi();
   return (
     <Text
+      {...rest}
       style={[
         {
           color: muted ? p.muted : p.ink,
-          fontSize: big ? 21 : 14,
-          lineHeight: big ? 29 : 21,
+          fontSize: big ? website.typography.heading : website.typography.body,
+          lineHeight: big ? website.typography.headingLine : website.typography.bodyLine,
           includeFontPadding: false,
         },
         style,
+        textFace(heading, flat.fontWeight || (big ? 700 : 400)),
       ]}
     >
       {children}
@@ -47,10 +52,11 @@ export function Card({ children, style }: any) {
           backgroundColor: p.card,
           borderColor: p.line,
           borderWidth: 1,
-          borderRadius: 14,
-          padding: 16,
-          gap: 9,
-          marginBottom: 12,
+          borderRadius: website.radius.card,
+          paddingHorizontal: website.spacing.cardX,
+          paddingVertical: website.spacing.cardY,
+          gap: 8,
+          marginBottom: website.spacing.cardGap,
         },
         style,
       ]}
@@ -74,12 +80,12 @@ export function Btn({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderRadius: 10,
-        backgroundColor: danger ? p.danger : secondary ? p.card : p.accent,
+        paddingHorizontal: website.spacing.buttonX,
+        paddingVertical: website.spacing.buttonY,
+        borderRadius: website.radius.button,
+        backgroundColor: danger ? p.danger : secondary ? p.secondary : p.accent,
         borderWidth: secondary ? 1 : 0,
-        borderColor: p.line,
+        borderColor: p.secondaryLine,
         opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
         alignItems: 'center',
         marginVertical: 2,
@@ -90,12 +96,12 @@ export function Btn({
     >
       <Text
         style={{
-          fontWeight: '700',
-          fontSize: 13,
-          lineHeight: 20,
+          ...textFace(false, 600),
+          fontSize: website.typography.button,
+          lineHeight: website.typography.buttonLine,
           includeFontPadding: false,
           textAlign: 'center',
-          color: danger ? 'white' : secondary ? p.ink : p === light ? 'white' : '#082821',
+          color: danger ? 'white' : secondary ? p.secondaryInk : p === light ? 'white' : '#082821',
         }}
       >
         {typeof children === 'string' ? t(children) : children}
@@ -115,8 +121,10 @@ export function Field({
 }: any) {
   const { p, t } = useUi();
   return (
-    <View style={{ gap: 5, marginBottom: 9 }}>
-      <Txt style={{ fontSize: 13, fontWeight: '600' }}>{t(label)}</Txt>
+    <View style={{ gap: website.spacing.fieldGap, marginBottom: website.spacing.fieldBottom }}>
+      <Txt style={{ fontSize: website.typography.fieldLabel, fontWeight: '600', color: p.label }}>
+        {t(label)}
+      </Txt>
       <TextInput
         accessibilityLabel={t(label)}
         value={String(value ?? '')}
@@ -130,15 +138,16 @@ export function Field({
         placeholder={placeholder}
         placeholderTextColor={p.muted}
         style={{
-          borderColor: p.line,
+          borderColor: p.inputLine,
           borderWidth: 1,
-          borderRadius: 9,
+          borderRadius: website.radius.input,
           padding: 12,
-          color: p.ink,
-          backgroundColor: p.bg,
-          minHeight: 46,
-          fontSize: 14,
-          lineHeight: 21,
+          color: p.inputInk,
+          backgroundColor: p.input,
+          minHeight: 43,
+          ...textFace(false, 400),
+          fontSize: website.typography.input,
+          lineHeight: website.typography.inputLine,
           includeFontPadding: false,
           ...(multiline ? { minHeight: 80, textAlignVertical: 'top' } : {}),
         }}
@@ -173,7 +182,13 @@ export function Choices({ label, value, onChange, options }: any) {
             }}
           >
             <Text
-              style={{ color: String(value) === String(o.value) ? '#fff' : p.ink, maxWidth: 240 }}
+              style={{
+                ...textFace(false, 400),
+                fontSize: 12,
+                lineHeight: 18,
+                color: String(value) === String(o.value) ? '#fff' : p.ink,
+                maxWidth: 240,
+              }}
             >
               {t(o.label)}
             </Text>
@@ -331,9 +346,11 @@ export function WorkspaceHeader({ name, busy, refresh }: any) {
   return (
     <View
       style={{
-        backgroundColor: '#102E35',
-        paddingHorizontal: 20,
-        paddingVertical: 17,
+        backgroundColor: p.card,
+        borderBottomWidth: 1,
+        borderColor: p.line,
+        paddingHorizontal: 17,
+        height: 76,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
@@ -342,16 +359,18 @@ export function WorkspaceHeader({ name, busy, refresh }: any) {
       <View style={{ flex: 1 }}>
         <Txt
           style={{
-            fontSize: 25,
-            lineHeight: 32,
+            fontSize: 30,
+            lineHeight: 39,
             fontWeight: '800',
-            color: '#fff',
-            letterSpacing: -0.8,
+            letterSpacing: -1,
+            color: p.ink,
           }}
         >
-          Nyumba<Txt style={{ color: '#D5A94B', fontSize: 25 }}>.</Txt>
+          Nyumba
         </Txt>
-        <Txt style={{ color: '#B8CECB', fontSize: 12, marginTop: 3 }}>{name}</Txt>
+        <Txt muted style={{ fontSize: 11, lineHeight: 16 }}>
+          {name}
+        </Txt>
       </View>
       <Pressable
         accessibilityRole="button"
@@ -361,14 +380,13 @@ export function WorkspaceHeader({ name, busy, refresh }: any) {
         style={{
           width: 42,
           height: 42,
-          borderRadius: 21,
-          backgroundColor: '#24454B',
+          borderRadius: 7,
           alignItems: 'center',
           justifyContent: 'center',
           opacity: busy ? 0.5 : 1,
         }}
       >
-        <NavIcon name="refresh" color="white" size={20} />
+        <NavIcon name="refresh" color={p.muted} size={20} />
       </Pressable>
     </View>
   );
@@ -376,27 +394,49 @@ export function WorkspaceHeader({ name, busy, refresh }: any) {
 export function Dashboard({ data }: any) {
   const { p, t } = useUi();
   const cash = (n: number) => 'UGX ' + Math.round(n || 0).toLocaleString('en-UG');
+  const metrics = [
+    {
+      label: 'Rent received',
+      value: cash(data.summary.cash),
+      note: 'Manually recorded \u00b7 all time',
+    },
+    {
+      label: 'Outstanding rent',
+      value: cash(data.summary.balance),
+      note: cash(data.summary.overdue) + ' overdue',
+    },
+    {
+      label: 'Occupancy',
+      value: data.summary.occupancy + '%',
+      note: data.summary.occupied + ' occupied \u00b7 ' + data.summary.vacant + ' vacant',
+    },
+    {
+      label: 'Your properties',
+      value: String(data.properties.length),
+      note: data.units.length + ' rental units in your portfolio',
+    },
+  ];
   return (
     <>
       <Txt
         style={{
           fontSize: 10,
-          letterSpacing: 1.7,
-          color: p.muted,
+          letterSpacing: 1.65,
+          color: p.accent,
           fontWeight: '700',
-          marginBottom: 8,
+          marginBottom: 11,
         }}
       >
-        YOUR WORKSPACE
+        YOUR PORTFOLIO
       </Txt>
       <Txt
         big
         style={{
-          fontSize: 26,
-          lineHeight: 34,
-          fontWeight: '800',
-          letterSpacing: -0.7,
-          marginBottom: 7,
+          fontSize: website.typography.pageHeading,
+          lineHeight: website.typography.pageHeadingLine,
+          fontWeight: '700',
+          letterSpacing: -1.1,
+          marginBottom: 10,
         }}
       >
         Your portfolio, at a glance.
@@ -404,49 +444,44 @@ export function Dashboard({ data }: any) {
       <Txt muted style={{ fontSize: 12, marginBottom: 22 }}>
         A little clarity. More peace of mind.
       </Txt>
-      <Card
-        style={{ backgroundColor: p.accent, borderColor: p.accent, padding: 22, marginBottom: 12 }}
-      >
-        <Txt style={{ fontSize: 11, color: '#D4EEE7', letterSpacing: 1 }}>
-          {t('Rent received').toUpperCase()}
-        </Txt>
-        <Txt
-          style={{
-            fontSize: 32,
-            lineHeight: 42,
-            color: 'white',
-            fontWeight: '800',
-            letterSpacing: -1,
-            marginVertical: 5,
-          }}
-        >
-          {cash(data.summary.cash)}
-        </Txt>
-        <Txt style={{ fontSize: 11, color: '#D4EEE7' }}>Manually recorded · all time</Txt>
-      </Card>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Card style={{ flex: 1, padding: 14 }}>
-          <Txt muted style={{ fontSize: 11 }}>
-            {t('Outstanding rent')}
-          </Txt>
-          <Txt style={{ fontWeight: '800', fontSize: 19, lineHeight: 27 }}>
-            {cash(data.summary.balance)}
-          </Txt>
-          <Txt muted style={{ fontSize: 10 }}>
-            {cash(data.summary.overdue)} overdue
-          </Txt>
-        </Card>
-        <Card style={{ flex: 1, padding: 14 }}>
-          <Txt muted style={{ fontSize: 11 }}>
-            Occupancy
-          </Txt>
-          <Txt style={{ fontWeight: '800', fontSize: 25, lineHeight: 30 }}>
-            {data.summary.occupancy}%
-          </Txt>
-          <Txt muted style={{ fontSize: 10 }}>
-            {data.summary.occupied} occupied · {data.summary.vacant} vacant
-          </Txt>
-        </Card>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
+        {metrics.map((m) => (
+          <View
+            key={m.label}
+            style={{
+              width: '48%',
+              flexGrow: 1,
+              backgroundColor: p.metric,
+              borderWidth: 1,
+              borderColor: p.line,
+              borderRadius: 9,
+              paddingVertical: 14,
+              paddingHorizontal: 12,
+            }}
+          >
+            <Txt style={{ fontSize: 10, lineHeight: 15, fontWeight: '500', color: p.metricLabel }}>
+              {t(m.label)}
+            </Txt>
+            <Txt
+              big
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              style={{
+                fontSize: 21,
+                lineHeight: 29,
+                letterSpacing: -0.6,
+                fontWeight: '700',
+                marginTop: 15,
+              }}
+            >
+              {m.value}
+            </Txt>
+            <Txt style={{ fontSize: 9, lineHeight: 15.3, color: p.metricNote, marginTop: 9 }}>
+              {m.note}
+            </Txt>
+          </View>
+        ))}
       </View>
     </>
   );
@@ -468,7 +503,7 @@ export function BottomNav({ tab, select }: any) {
           flexDirection: 'row',
           borderTopWidth: 1,
           borderColor: p.line,
-          backgroundColor: p.card,
+          backgroundColor: p === light ? '#102E35' : p.card,
           paddingTop: 7,
           paddingBottom: 7,
         }}
@@ -497,21 +532,21 @@ export function BottomNav({ tab, select }: any) {
                   width: 43,
                   height: 29,
                   borderRadius: 10,
-                  backgroundColor: active ? p.soft : 'transparent',
+                  backgroundColor: active ? '#1E494B' : 'transparent',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <NavIcon name={name} color={active ? p.accent : p.muted} />
+                <NavIcon name={name} color={active ? '#E2F0E9' : '#9EB5B5'} />
               </View>
               <Text
                 style={{
-                  fontSize: 10,
-                  lineHeight: 16,
+                  ...textFace(false, 400),
+                  fontSize: 12,
+                  lineHeight: 18,
                   includeFontPadding: false,
                   textAlign: 'center',
-                  fontWeight: active ? '700' : '500',
-                  color: active ? p.accent : p.muted,
+                  color: active ? '#E2F0E9' : '#9EB5B5',
                 }}
               >
                 {name === 'Rent records' ? t('Rent records') : t(name)}
