@@ -1,3 +1,5 @@
+> Current Android 0.7 uses the actual website interface. Website updates appear on a fresh app launch, with no separate screen export or Check for updates button. The instructions below apply only to the legacy 0.6 React Native client. Native wrapper/hardware changes still require a signed APK.
+
 # Nyumba Android online updates
 
 Install Nyumba Android 0.6.0 once over the existing app. It keeps the same application identity and connects to the same hosted records. Keep the old app installed while installing this upgrade.

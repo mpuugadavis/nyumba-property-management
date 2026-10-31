@@ -1,3 +1,5 @@
+> Legacy React Native client (0.6). The current Android 0.7 release renders the exact website interface; see [android-app/README.md](../android-app/README.md). Keep this source and runtime for existing 0.6 installations.
+
 # Nyumba standalone Android
 
 React Native / Expo release app, package ug.nyumba.mobile, version 0.6.0 (code 7), Android 7+. Login and application screens are bundled in the APK. No website-address setup or Expo Go is required. The compiled production address is https://nyumba-rent.mpuugadavis67.workers.dev.

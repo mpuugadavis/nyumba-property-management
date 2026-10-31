@@ -5,6 +5,7 @@ import java.util.Locale;
 
 /** Network origin policy shared by setup, navigation and authenticated downloads. */
 public final class SitePolicy {
+    public static final String PRODUCTION_ORIGIN="https://nyumba-rent.mpuugadavis67.workers.dev";
     private SitePolicy() {}
     public static String normalOrigin(String value) throws Exception {
         URI uri=new URI(value.trim());String host=uri.getHost();
@@ -14,6 +15,22 @@ public final class SitePolicy {
         if(plainHost.equalsIgnoreCase("localhost")||plainHost.startsWith("127.")||plainHost.equals("::1"))
             throw new Exception("Use your hosted Nyumba address, not this phone’s localhost address.");
         return "https://"+host.toLowerCase(Locale.ROOT)+(uri.getPort()!=-1&&uri.getPort()!=443?":"+uri.getPort():"");
+    }
+    public static boolean isDownload(String url,String expected){
+        if(!sameOrigin(url,expected))return false;
+        try{
+            String path=new URI(url).getPath();
+            return path.matches("/api/receipts/[\\w-]+/pdf")||path.matches("/api/documents/[\\w-]+")||
+                path.equals("/api/reports/pdf")||path.equals("/api/reports/csv")||path.equals("/api/account/export")||path.equals("/api/printing/test");
+        }catch(Exception error){return false;}
+    }
+    public static boolean isPrintable(String url,String expected){
+        if(!isDownload(url,expected))return false;
+        try{String path=new URI(url).getPath();return path.matches("/api/receipts/[\\w-]+/pdf")||path.equals("/api/reports/pdf")||path.equals("/api/printing/test");}catch(Exception error){return false;}
+    }
+    public static String mimeType(String url){
+        try{String path=new URI(url).getPath();if(path.endsWith("/pdf")||path.equals("/api/printing/test"))return "application/pdf";if(path.endsWith("/csv"))return "text/csv";if(path.equals("/api/account/export"))return "application/json";}catch(Exception ignored){}
+        return "application/octet-stream";
     }
     public static boolean sameOrigin(String url,String expected){
         try {

@@ -1,12 +1,20 @@
 param(
   [string]$SdkRoot = "$env:LOCALAPPDATA\Android\Sdk",
-  [string]$Destination = "$PSScriptRoot\artifacts\Nyumba-Android-preview.apk",
+  [string]$Destination = "",
   [switch]$CreateSigningKey
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
+if(!$Destination){
+  [xml]$releaseManifest=Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'app\src\main\AndroidManifest.xml')
+  $releaseVersion=$releaseManifest.manifest.GetAttribute('versionName','http://schemas.android.com/apk/res/android')
+  if($releaseVersion -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid Android release version'}
+  $Destination=Join-Path $projectRoot ('artifacts\Nyumba-Android-website-matched-v'+$releaseVersion+'.apk')
+}
 $toolsRoot = Join-Path $SdkRoot 'build-tools\36.0.0'
-$androidJar = Join-Path $SdkRoot 'platforms\android-36\android.jar'
+$installedPlatform=Get-ChildItem -LiteralPath (Join-Path $SdkRoot 'platforms') -Directory | Where-Object {Test-Path -LiteralPath (Join-Path $_.FullName 'android.jar')} | Sort-Object Name -Descending | Select-Object -First 1
+if(!$installedPlatform){throw 'Install an Android SDK platform before building.'}
+$androidJar=Join-Path $installedPlatform.FullName 'android.jar'
 $javaBin = Split-Path (Get-Command javac.exe -ErrorAction Stop).Source
 $env:JAVA_HOME = Split-Path $javaBin
 foreach ($required in @($androidJar, (Join-Path $toolsRoot 'aapt2.exe'), (Join-Path $toolsRoot 'd8.bat'), (Join-Path $toolsRoot 'zipalign.exe'), (Join-Path $toolsRoot 'apksigner.bat'))) {
@@ -39,7 +47,7 @@ $bootClasspath = (Join-Path $toolsRoot 'core-lambda-stubs.jar') + [IO.Path]::Pat
 Run-Checked (Join-Path $javaBin 'javac.exe') (@('-encoding', 'UTF-8', '-source', '8', '-target', '8', '-bootclasspath', $bootClasspath, '-d', $classes) + $sources)
 $classJar = Join-Path $buildRoot 'classes.jar'
 Run-Checked (Join-Path $javaBin 'jar.exe') @('cf', $classJar, '-C', $classes, '.')
-Run-Checked (Join-Path $toolsRoot 'd8.bat') @('--lib', $androidJar, '--min-api', '26', '--output', $dex, $classJar)
+Run-Checked (Join-Path $toolsRoot 'd8.bat') @('--lib', $androidJar, '--min-api', '24', '--output', $dex, $classJar)
 Run-Checked (Join-Path $javaBin 'jar.exe') @('uf', $unsigned, '-C', $dex, 'classes.dex')
 Run-Checked (Join-Path $toolsRoot 'zipalign.exe') @('-f', '4', $unsigned, $aligned)
 $signing = Join-Path $projectRoot 'work\signing'
@@ -62,5 +70,6 @@ try {
 } finally { Remove-Item Env:NYUMBA_ANDROID_SIGNING_PASSWORD -ErrorAction SilentlyContinue }
 Run-Checked (Join-Path $toolsRoot 'apksigner.bat') @('verify', '--verbose', $Destination)
 Run-Checked (Join-Path $toolsRoot 'zipalign.exe') @('-c', '4', $Destination)
+((Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash + "  " + (Split-Path $Destination -Leaf)) | Set-Content -LiteralPath ($Destination+".sha256.txt") -Encoding ascii
 Write-Output "APK created: $Destination"
 Get-FileHash -LiteralPath $Destination -Algorithm SHA256 | Select-Object Hash

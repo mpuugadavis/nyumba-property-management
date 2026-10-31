@@ -12,6 +12,18 @@ public final class SitePolicyTest {
         check(SitePolicy.sameOrigin("https://nyumba.example/api/receipts/abc/pdf?paper=A4",origin),"Authenticated same-origin PDF");
         check(SitePolicy.sameOrigin("https://nyumba.example:443/api/health",origin),"Default HTTPS port equivalent");
         for(String value:new String[]{"https://nyumba.example.evil/api/receipts/abc/pdf","https://other.example/api/receipts/abc/pdf","http://nyumba.example/api/receipts/abc/pdf","https://nyumba.example:8443/api/receipts/abc/pdf","https://secret@nyumba.example/api/receipts/abc/pdf","file:///data/private","/api/receipts/abc/pdf","not a URL"})check(!SitePolicy.sameOrigin(value,origin),"Do not forward cookies to untrusted URL: "+value);
+        check(SitePolicy.PRODUCTION_ORIGIN.equals("https://nyumba-rent.mpuugadavis67.workers.dev"),"Production opens directly without website setup");
+        for(String path:new String[]{"/api/receipts/abc/pdf?paper=58mm","/api/documents/abc","/api/reports/pdf","/api/reports/csv?from=2026-01-01","/api/account/export","/api/printing/test?paper=80mm"})
+            check(SitePolicy.isDownload(origin+path,origin),"Allowed authenticated download: "+path);
+        for(String path:new String[]{"/api/me","/api/payments","/api/receipts/abc/pdf/extra","/api/documents/abc/../../me","/assets/main.js","/"})
+            check(!SitePolicy.isDownload(origin+path,origin),"Reject unexpected native download: "+path);
+        check(!SitePolicy.isDownload("https://other.example/api/receipts/abc/pdf",origin),"Never forward cookies off site");
+        check(SitePolicy.isPrintable(origin+"/api/receipts/abc/pdf?paper=A4",origin),"Print actual receipt PDF");
+        check(SitePolicy.isPrintable(origin+"/api/printing/test?paper=58mm",origin),"Print calibration PDF");
+        check(!SitePolicy.isPrintable(origin+"/api/documents/abc",origin),"Identity documents cannot enter receipt print bridge");
+        check(!SitePolicy.isPrintable(origin+"/api/account/export",origin),"Account export is not a print action");
+        check(SitePolicy.mimeType(origin+"/api/printing/test?paper=80mm").equals("application/pdf"),"Printer sample type");
+        check(SitePolicy.mimeType(origin+"/api/reports/csv").equals("text/csv"),"Report CSV type");
         System.out.println(checks+" Android connection policy checks passed.");
     }
 }
