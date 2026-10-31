@@ -282,7 +282,7 @@ export class Accounts {
   }
 
   async resetPassword(body, ip = 'unknown') {
-    const email = body.code ? this.email(body.email) : '';
+    const email = body.code || /^\d{8}$/.test(String(body.token)) ? this.email(body.email) : '';
     this.limit('reset-attempt', ip, email);
     if (body.code && !/^\d{8}$/.test(String(body.code)))
       throw fail('Enter the 8-digit reset code from your email');
