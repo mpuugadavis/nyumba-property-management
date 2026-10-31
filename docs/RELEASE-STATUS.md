@@ -1,3 +1,7 @@
+# Release 0.6.0 — online updates
+
+Android version 0.6.0 (code 7) adds a signed self-hosted Expo Updates client, exact native-runtime matching, background checks, next-launch application, embedded fallback and Settings checks. The public update manifest and immutable hashed assets are served by the existing free Cloudflare Worker. No paid EAS subscription is used. All 51 automated tests pass; physical-phone update acceptance remains pending. See ANDROID-UPDATES.md.
+
 # Release 0.5.0 — 31 October 2026
 
 Android version 0.5.0 (code 6) uses the hosted Nyumba service and opens directly to login. The website and app use the website colour tokens and bundled DM Sans / Manrope fonts.

@@ -1,6 +1,6 @@
 # Nyumba standalone Android
 
-React Native / Expo release app, package ug.nyumba.mobile, version 0.5.0 (code 6), Android 7+. Login and application screens are bundled in the APK. No website-address setup or Expo Go is required. The compiled production address is https://nyumba-rent.mpuugadavis67.workers.dev.
+React Native / Expo release app, package ug.nyumba.mobile, version 0.6.0 (code 7), Android 7+. Login and application screens are bundled in the APK. No website-address setup or Expo Go is required. The compiled production address is https://nyumba-rent.mpuugadavis67.workers.dev.
 
 Uses existing landlord accounts and the shared hosted records. Login sessions are stored using SecureStore. Includes properties/units, tenants, rent recording, immutable receipts and audited corrections, reports, private documents, profile and appearance/language settings. Receipts remain English. Share the actual PDF using the phone share sheet; the landlord selects the tenant and presses Send in WhatsApp.
 
@@ -8,11 +8,11 @@ Uses existing landlord accounts and the shared hosted records. Login sessions ar
 
 From the repository run PowerShell: scripts/build-native-android.ps1 -ApiUrl https://nyumba-rent.mpuugadavis67.workers.dev
 
-Requires Node 24, Java 21, Android SDK and the private Nyumba release signing material under android-app/work/signing. The script stages generated native files in a dedicated short build directory and verifies the signed APK. Never commit signing files, passwords, tokens, APKs or generated native directories. Output: mobile/builds/Nyumba-Android-standalone-v0.5.0.apk.
+Requires Node 24, Java 21, Android SDK and the private Nyumba release signing material under android-app/work/signing. The script stages generated native files in a dedicated short build directory and verifies the signed APK. Never commit signing files, passwords, tokens, APKs or generated native directories. Output: mobile/builds/Nyumba-Android-standalone-v0.6.0.apk.
 
 ## Verification and limits
 
-TypeScript check, Metro bundle, Android release compilation and APK signatures passed. Backend suite: 47 passing tests. Local Cloudflare integration exercises rent rounding, idempotency, PDFs, private documents and authentication. Physical-device install, printing and WhatsApp acceptance still need checking. Records require internet; no offline financial writes. Some longer Luganda prose remains English. Expo build tooling reports eight transitive advisories (five low, three high); these require a compatible upstream upgrade and are not resolved by forcing an SDK downgrade.
+TypeScript check, Metro bundle, Android release compilation and APK signatures passed. Backend suite: 51 passing tests. Local Cloudflare integration exercises rent rounding, idempotency, PDFs, private documents and authentication. Physical-device install, printing and WhatsApp acceptance still need checking. Records require internet; no offline financial writes. Some longer Luganda prose remains English. Expo build tooling reports eight transitive advisories (five low, three high); these require a compatible upstream upgrade and are not resolved by forcing an SDK downgrade.
 
 ## Version 0.3.1
 
@@ -28,3 +28,7 @@ Metric cards use the website white surface, 9px corners, 1px border, 14px/12px m
 ## Version 0.5.0
 
 Estate receipt headers, family houses, early move-out, cash-first tenant registration, outstanding-tenant filters and printer settings. See docs/RELEASE-STATUS.md and docs/HARDWARE.md. Existing receipt snapshots remain unchanged.
+
+## Version 0.6.0 — online updates
+
+Install this APK once to enable signed updates from the existing free Cloudflare host. Compatible code changes download at launch and apply on the next full launch; Settings also provides a manual check. Android libraries, permissions, native fonts, runtime or signing changes require a new APK. Native compatibility is fenced by runtime plus the publisher fingerprint. Private update keys stay under ignored android-app/work/update-signing; only the public certificate ships. See docs/ANDROID-UPDATES.md for publication and rollback. Device acceptance of a downloaded update remains pending.

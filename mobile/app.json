@@ -2,13 +2,13 @@
   "expo": {
     "name": "Nyumba",
     "slug": "nyumba",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "orientation": "portrait",
     "scheme": "nyumba",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "ug.nyumba.mobile",
-      "versionCode": 6,
+      "versionCode": 7,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -31,6 +31,17 @@
         }
       ]
     ],
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "runtimeVersion": "nyumba-android-1",
+    "updates": {
+      "url": "https://nyumba-rent.mpuugadavis67.workers.dev/mobile-updates/manifest",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "codeSigningCertificate": "./certs/certificate.pem",
+      "codeSigningMetadata": {
+        "keyid": "nyumba-main",
+        "alg": "rsa-v1_5-sha256"
+      }
+    }
   }
 }

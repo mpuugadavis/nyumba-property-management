@@ -27,6 +27,7 @@ import Receipt from './src/Receipt';
 import Documents from './src/Documents';
 import Login from './src/Login';
 import Hardware from './src/Hardware';
+import AppUpdates from './src/AppUpdates';
 
 const tabs = [
   'Overview',
@@ -390,7 +391,11 @@ export default function App() {
             <Login signed={signed} notice={notice} />
           ) : (
             <>
-              <WorkspaceHeader name={user.estate_name || user.name} busy={busy} refresh={() => act(refresh)} />
+              <WorkspaceHeader
+                name={user.estate_name || user.name}
+                busy={busy}
+                refresh={() => act(refresh)}
+              />
               <ScrollView
                 keyboardShouldPersistTaps="handled"
                 refreshControl={
@@ -766,6 +771,7 @@ export default function App() {
                     )}
                     {tab === 'Settings' && (
                       <>
+                        <AppUpdates />
                         <Hardware />
                         <Card>
                           <Txt big>{t('Settings')}</Txt>

@@ -1,3 +1,5 @@
+import { mobileUpdateResponse } from './mobile-updates.mjs';
+import mobileReleases from './mobile-releases.json';
 import { DurableObject } from 'cloudflare:workers';
 import { httpServerHandler } from 'cloudflare:node';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -165,6 +167,17 @@ export class NyumbaLedger extends DurableObject {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/mobile-updates/manifest')
+      return mobileUpdateResponse(request, mobileReleases);
+    if (/^\/mobile-updates\/assets\/[a-f0-9]{64}\.[a-z0-9]+$/.test(url.pathname)) {
+      const response = await env.ASSETS.fetch(request);
+      const headers = new Headers(response.headers);
+      headers.set('cache-control', 'public, max-age=31536000, immutable');
+      if (/\.(hbc|js)$/.test(url.pathname)) headers.set('content-type', 'application/javascript');
+      if (url.pathname.endsWith('.png')) headers.set('content-type', 'image/png');
+      headers.set('x-content-type-options', 'nosniff');
+      return new Response(response.body, { status: response.status, headers });
+    }
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_migration/')) {
       const headers = new Headers(request.headers);
       headers.set('x-nyumba-client-ip', request.headers.get('cf-connecting-ip') || 'unknown');

@@ -10,11 +10,12 @@ $marker=Join-Path $buildPath '.nyumba-native-build'
 if((Test-Path -LiteralPath $buildPath) -and !(Test-Path -LiteralPath $marker)){throw 'Build folder is not marked as a Nyumba workspace.'}
 New-Item -ItemType Directory -Force -Path $buildPath | Out-Null
 Set-Content -LiteralPath $marker -Value 'Dedicated Nyumba React Native build workspace'
+$previousDependencyHash=if(Test-Path -LiteralPath (Join-Path $buildPath 'package-lock.json')){(Get-FileHash -LiteralPath (Join-Path $buildPath 'package-lock.json') -Algorithm SHA256).Hash}else{''}
 $previousMobileConfig=if(Test-Path -LiteralPath (Join-Path $buildPath 'app.json')){Get-Content -Raw -LiteralPath (Join-Path $buildPath 'app.json')}else{''}
 Copy-Item -LiteralPath (Join-Path $sourceMobile 'package.json'),(Join-Path $sourceMobile 'package-lock.json') -Destination $buildPath -Force
 foreach($file in @('App.tsx','index.ts','tsconfig.json','app.json','app.config.js')){Copy-Item -LiteralPath (Join-Path $sourceMobile $file) -Destination (Join-Path $buildPath $file) -Force}
-foreach($folder in @('src','assets')){& robocopy (Join-Path $sourceMobile $folder) (Join-Path $buildPath $folder) /E /XJ /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null;if($LASTEXITCODE -gt 7){throw "Could not prepare $folder"}}
-if(!(Test-Path -LiteralPath (Join-Path $buildPath 'node_modules\expo\package.json'))){Push-Location $buildPath;try{npm ci;if($LASTEXITCODE -ne 0){throw 'Native dependencies failed to install'}}finally{Pop-Location}}
+foreach($folder in @('src','assets','certs')){& robocopy (Join-Path $sourceMobile $folder) (Join-Path $buildPath $folder) /E /XJ /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null;if($LASTEXITCODE -gt 7){throw "Could not prepare $folder"}}
+if($previousDependencyHash -ne (Get-FileHash -LiteralPath (Join-Path $buildPath 'package-lock.json') -Algorithm SHA256).Hash -or !(Test-Path -LiteralPath (Join-Path $buildPath 'node_modules\expo\package.json')) -or !(Test-Path -LiteralPath (Join-Path $buildPath 'node_modules\expo-updates\package.json'))){Push-Location $buildPath;try{npm ci;if($LASTEXITCODE -ne 0){throw 'Native dependencies failed to install'}}finally{Pop-Location}}
 $sdk=if($env:ANDROID_HOME){$env:ANDROID_HOME}elseif(Test-Path 'D:\WeweHostaAndroidTools\sdk'){'D:\WeweHostaAndroidTools\sdk'}else{'C:\Users\user\AppData\Local\Android\Sdk'}
 $env:ANDROID_HOME=$sdk
 $javaBin=Split-Path (Get-Command javac.exe).Source
