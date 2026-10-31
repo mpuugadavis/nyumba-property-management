@@ -6,7 +6,7 @@ Cloudflare Workers Free serves the built React frontend and API. One SQLite-back
 
 Private tenant documents are owner-authorized, consent-based, private SQLite BLOB chunks. Limits: 5 MB per upload, 50 MB total, 2,000 files and 100 successful uploads/day. This deployment does not use billable R2 storage. Existing R2 buckets were left untouched.
 
-Brevo SMTP credentials are encrypted Cloudflare secrets. SMTP uses certificate-verified STARTTLS and authenticates only after TLS. Live connection/authentication verification passed without sending an email. Delivery and password-reset completion still need a real mailbox acceptance check. The migrated account currently uses qa@nyumba.example; replace it with the owner's confirmed real address before relying on recovery.
+Brevo SMTP credentials are encrypted Cloudflare secrets. SMTP uses certificate-verified STARTTLS and authenticates only after TLS. Live connection/authentication verification passed without sending an email. Delivery and password-reset completion still need a real mailbox acceptance check. The owner's requested real sign-in address has replaced the test address through an audited one-time correction. The password was preserved; prior sessions/reset tokens were revoked. The new email requires verification through Resend verification on the login screen before signing in.
 
 ## Migration and desktop cutover
 
