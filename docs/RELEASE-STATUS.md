@@ -1,3 +1,7 @@
+# Property controls — online update, 31 October 2026
+
+Property cards now provide password-confirmed deletion. This removes a property from the active list and occupancy while retaining owner-scoped historical records, receipts and reports. Current and future room assignments block deletion. Password attempts are rate-limited and passwords are never written to the audit trail. Numbered-unit creation supports explicit first/last references and a count, for example 10 units from S001 to S010. Existing properties can receive additional ranges with a chosen room/house type and monthly rate; duplicates and mismatched counts are rejected atomically. All 56 tests passed. Website build and native TypeScript checks passed; synthetic browser checks confirmed password rejection and range creation. This release uses the existing Android 0.6 native runtime and signed online update channel; no new APK is required. Physical-phone update acceptance is pending.
+
 # Release 0.6.0 — online updates
 
 Android version 0.6.0 (code 7) adds a signed self-hosted Expo Updates client, exact native-runtime matching, background checks, next-launch application, embedded fallback and Settings checks. The public update manifest and immutable hashed assets are served by the existing free Cloudflare Worker. No paid EAS subscription is used. All 51 automated tests pass; physical-phone update acceptance remains pending. See ANDROID-UPDATES.md.

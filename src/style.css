@@ -2103,3 +2103,11 @@ td strong {
 .paper-80mm.receipt::before {
   font-size: 34px;
 }
+
+.property-content .entity-heading {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.property-content .entity-heading h2 {
+  flex-basis: 100%;
+}

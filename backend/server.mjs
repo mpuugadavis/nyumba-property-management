@@ -371,6 +371,12 @@ export function createApp(ledger, frontend, options = {}) {
       }
       if (req.method === 'POST' && /^\/api\/(properties|units|tenants|tenancies)$/.test(path))
         return reply(ledger.create(owner, path.slice(5), body), 201);
+      const deleteProperty = path.match(/^\/api\/properties\/([\w-]+)$/);
+      if (req.method === 'DELETE' && deleteProperty)
+        return reply(await accounts.deleteProperty(owner, deleteProperty[1], body, ip));
+      const numberedUnits = path.match(/^\/api\/properties\/([\w-]+)\/units\/batch$/);
+      if (req.method === 'POST' && numberedUnits)
+        return reply(ledger.addNumberedUnits(owner, numberedUnits[1], body), 201);
       const edit = path.match(/^\/api\/(properties|units|tenants)\/([\w-]+)$/);
       if (req.method === 'PUT' && edit) return reply(ledger.edit(owner, edit[1], edit[2], body));
       const end = path.match(/^\/api\/tenancies\/([\w-]+)\/end$/);

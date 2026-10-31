@@ -166,9 +166,8 @@ export default function App() {
         ...(!item
           ? [
               input('unit_count', 'Number of units', 'number'),
-              input('unit_start', 'First unit number', 'number'),
-              input('unit_padding', 'Number of digits', 'number'),
-              input('unit_prefix', 'Unit prefix (optional)', undefined, false),
+              input('unit_from', 'First unit reference (e.g. S001)'),
+              input('unit_to', 'Last unit reference (e.g. S010)'),
             ]
           : []),
         input('single_rent', 'Single room monthly rent (UGX)', 'number', false),
@@ -181,18 +180,21 @@ export default function App() {
         : {
             type: 'Residential',
             unit_count: '1',
-            unit_start: '1',
-            unit_padding: '3',
-            unit_prefix: '',
+            unit_from: '001',
+            unit_to: '001',
           },
       item ? 'PUT' : 'POST',
     );
   const unitForm = (item?: Row, property?: Row) => {
-    if (!data?.properties.length) {
+    if (!data?.properties.filter((r: Row) => !r.deleted_at).length) {
       setNotice('Add a property first.');
       return;
     }
-    const first = property || data.properties[0];
+    const first = property || data.properties.find((r: Row) => !r.archived);
+    if (!first) {
+      setNotice('Add or unarchive a property before adding units.');
+      return;
+    }
     saveForm(
       item ? 'Edit unit' : 'Add unit',
       '/api/units' + (item ? '/' + item.id : ''),
@@ -466,59 +468,103 @@ export default function App() {
                         <Btn secondary onPress={assign}>
                           Assign room
                         </Btn>
-                        {data.properties.length === 0 && (
+                        {data.properties.filter((r: Row) => !r.deleted_at).length === 0 && (
                           <Card>
                             <Txt>Add your first property and numbered units.</Txt>
                           </Card>
                         )}
-                        {data.properties.map((property: Row) => (
-                          <Card key={property.id}>
-                            <Txt big>{property.name}</Txt>
-                            <Txt muted>
-                              {property.address} · {property.district}
-                              {property.archived ? ' · Archived' : ''}
-                            </Txt>
-                            <Btn secondary onPress={() => propertyForm(property)}>
-                              Edit property
-                            </Btn>
-                            {data.units
-                              .filter((u: Row) => u.property_id === property.id)
-                              .map((u: Row) => (
-                                <Card key={u.id} style={{ backgroundColor: p.bg }}>
-                                  <Txt style={{ fontWeight: '700' }}>
-                                    Unit {u.number} ·{' '}
-                                    {u.unit_type === 'house'
-                                      ? 'Full family house'
-                                      : u.unit_type === 'double'
-                                        ? 'Double room'
-                                        : 'Single room'}
-                                  </Txt>
-                                  <Txt>{money(u.rent)} per month</Txt>
-                                  <Txt muted>
-                                    {data.tenancies
-                                      .filter(
-                                        (n: Row) =>
-                                          n.unit_id === u.id &&
-                                          (!n.end_date || n.end_date > data.today),
-                                      )
-                                      .map(
-                                        (n: Row) =>
-                                          data.tenants.find(
-                                            (tenant: Row) => tenant.id === n.tenant_id,
-                                          )?.name,
-                                      )
-                                      .join(', ') || (u.unavailable ? 'Unavailable' : 'Vacant')}
-                                  </Txt>
-                                  <Btn secondary onPress={() => unitForm(u)}>
-                                    Edit unit
-                                  </Btn>
-                                </Card>
-                              ))}
-                            <Btn secondary onPress={() => unitForm(undefined, property)}>
-                              Add unit
-                            </Btn>
-                          </Card>
-                        ))}
+                        {data.properties
+                          .filter((r: Row) => !r.deleted_at)
+                          .map((property: Row) => (
+                            <Card key={property.id}>
+                              <Txt big>{property.name}</Txt>
+                              <Txt muted>
+                                {property.address} · {property.district}
+                                {property.archived ? ' · Archived' : ''}
+                              </Txt>
+                              <Btn secondary onPress={() => propertyForm(property)}>
+                                Edit property
+                              </Btn>
+                              <Btn
+                                secondary
+                                onPress={() =>
+                                  saveForm(
+                                    'Add numbered units: ' + property.name,
+                                    '/api/properties/' + property.id + '/units/batch',
+                                    [
+                                      input('unit_count', 'Number of units', 'number'),
+                                      input('unit_from', 'First unit reference (S001)'),
+                                      input('unit_to', 'Last unit reference (S010)'),
+                                      select('unit_type', 'Unit type', [
+                                        { value: 'single', label: 'Single room' },
+                                        { value: 'double', label: 'Double room' },
+                                        { value: 'house', label: 'Full family house' },
+                                      ]),
+                                      input('rent', 'Monthly rent per unit (UGX)', 'number', false),
+                                    ],
+                                    {
+                                      unit_count: '1',
+                                      unit_from: 'S001',
+                                      unit_to: 'S001',
+                                      unit_type: 'single',
+                                    },
+                                  )
+                                }
+                              >
+                                Add numbered units
+                              </Btn>
+                              <Btn
+                                secondary
+                                onPress={() =>
+                                  saveForm(
+                                    'Delete property: ' + property.name,
+                                    '/api/properties/' + property.id,
+                                    [input('password', 'Confirm your password', 'password')],
+                                    {},
+                                    'DELETE',
+                                  )
+                                }
+                              >
+                                Delete property
+                              </Btn>
+                              {data.units
+                                .filter((u: Row) => u.property_id === property.id)
+                                .map((u: Row) => (
+                                  <Card key={u.id} style={{ backgroundColor: p.bg }}>
+                                    <Txt style={{ fontWeight: '700' }}>
+                                      Unit {u.number} ·{' '}
+                                      {u.unit_type === 'house'
+                                        ? 'Full family house'
+                                        : u.unit_type === 'double'
+                                          ? 'Double room'
+                                          : 'Single room'}
+                                    </Txt>
+                                    <Txt>{money(u.rent)} per month</Txt>
+                                    <Txt muted>
+                                      {data.tenancies
+                                        .filter(
+                                          (n: Row) =>
+                                            n.unit_id === u.id &&
+                                            (!n.end_date || n.end_date > data.today),
+                                        )
+                                        .map(
+                                          (n: Row) =>
+                                            data.tenants.find(
+                                              (tenant: Row) => tenant.id === n.tenant_id,
+                                            )?.name,
+                                        )
+                                        .join(', ') || (u.unavailable ? 'Unavailable' : 'Vacant')}
+                                    </Txt>
+                                    <Btn secondary onPress={() => unitForm(u)}>
+                                      Edit unit
+                                    </Btn>
+                                  </Card>
+                                ))}
+                              <Btn secondary onPress={() => unitForm(undefined, property)}>
+                                Add unit
+                              </Btn>
+                            </Card>
+                          ))}
                       </>
                     )}
                     {tab === 'Tenants' && (
@@ -883,14 +929,22 @@ export default function App() {
               />
               {sheet && (
                 <Sheet title={sheet.title} close={() => setSheet(null)}>
+                  {sheet.method === 'DELETE' && (
+                    <Txt>
+                      Delete this property from your list. Rent history and receipts will be kept.
+                      Move out all current and future tenants first. Enter your password to confirm.
+                    </Txt>
+                  )}
                   {sheet.kind === 'form' && (
                     <Form
                       key={sheet.path + sheet.title}
                       fields={sheet.fields}
                       label={
-                        sheet.path === '/api/tenants' && sheet.method === 'POST'
-                          ? 'Save tenant and record cash rent'
-                          : 'Save'
+                        sheet.method === 'DELETE'
+                          ? 'Delete property'
+                          : sheet.path === '/api/tenants' && sheet.method === 'POST'
+                            ? 'Save tenant and record cash rent'
+                            : 'Save'
                       }
                       initial={sheet.initial}
                       change={sheet.change}

@@ -1,3 +1,4 @@
+import type { Row } from './api';
 import React, { createContext, useContext, useState } from 'react';
 import {
   View,
@@ -412,8 +413,11 @@ export function Dashboard({ data, onOutstanding }: any) {
     },
     {
       label: 'Your properties',
-      value: String(data.properties.length),
-      note: data.units.length + ' rental units in your properties',
+      value: String(data.properties.filter((p: Row) => !p.deleted_at).length),
+      note:
+        data.units.filter(
+          (u: Row) => !data.properties.find((p: Row) => p.id === u.property_id)?.deleted_at,
+        ).length + ' rental units in your properties',
     },
   ];
   return (

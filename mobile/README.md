@@ -12,7 +12,7 @@ Requires Node 24, Java 21, Android SDK and the private Nyumba release signing ma
 
 ## Verification and limits
 
-TypeScript check, Metro bundle, Android release compilation and APK signatures passed. Backend suite: 51 passing tests. Local Cloudflare integration exercises rent rounding, idempotency, PDFs, private documents and authentication. Physical-device install, printing and WhatsApp acceptance still need checking. Records require internet; no offline financial writes. Some longer Luganda prose remains English. Expo build tooling reports eight transitive advisories (five low, three high); these require a compatible upstream upgrade and are not resolved by forcing an SDK downgrade.
+TypeScript check, Metro bundle, Android release compilation and APK signatures passed. Backend suite: 56 passing tests. Local Cloudflare integration exercises rent rounding, idempotency, PDFs, private documents and authentication. Physical-device install, printing and WhatsApp acceptance still need checking. Records require internet; no offline financial writes. Some longer Luganda prose remains English. Expo build tooling reports eight transitive advisories (five low, three high); these require a compatible upstream upgrade and are not resolved by forcing an SDK downgrade.
 
 ## Version 0.3.1
 
@@ -32,3 +32,7 @@ Estate receipt headers, family houses, early move-out, cash-first tenant registr
 ## Version 0.6.0 — online updates
 
 Install this APK once to enable signed updates from the existing free Cloudflare host. Compatible code changes download at launch and apply on the next full launch; Settings also provides a manual check. Android libraries, permissions, native fonts, runtime or signing changes require a new APK. Native compatibility is fenced by runtime plus the publisher fingerprint. Private update keys stay under ignored android-app/work/update-signing; only the public certificate ships. See docs/ANDROID-UPDATES.md for publication and rollback. Device acceptance of a downloaded update remains pending.
+
+## Property controls online update
+
+Property deletion now requires the landlord password, hides the property from current lists and occupancy, and retains cash records and immutable receipts. Active or future assignments block deletion. Unit counts and explicit ranges (S001 to S010) are available at property creation and on existing property cards. Duplicate and mismatched ranges are rejected. This is a compatible signed update for the existing 0.6.0 APK, with no new native runtime.

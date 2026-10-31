@@ -16,6 +16,47 @@ export function text(value, label, max = 200) {
   }
   return value.trim();
 }
+export function unitNumbers(body) {
+  const count =
+    body.unit_count === undefined || body.unit_count === '' ? null : Number(body.unit_count);
+  let start, end, padding, prefix;
+  if (body.unit_from || body.unit_to) {
+    const parse = (value) => /^([A-Za-z _-]{0,20})(\d{1,8})$/.exec(String(value || '').trim());
+    const first = parse(body.unit_from),
+      last = parse(body.unit_to);
+    if (!first || !last || first[1] !== last[1] || first[2].length !== last[2].length)
+      throw new Error('Use matching numbered references, for example S001 to S010.');
+    prefix = first[1];
+    start = Number(first[2]);
+    end = Number(last[2]);
+    padding = first[2].length;
+    if (count !== null && count !== end - start + 1)
+      throw new Error(
+        'Number of units must match the numbering range. S001 to S010 contains 10 units.',
+      );
+  } else {
+    start = Number(body.unit_start ?? 1);
+    padding = Number(body.unit_padding ?? 3);
+    prefix = String(body.unit_prefix || '');
+    end = start + count - 1;
+  }
+  const total = end - start + 1;
+  if (
+    !Number.isSafeInteger(start) ||
+    start < 0 ||
+    !Number.isSafeInteger(end) ||
+    !Number.isInteger(total) ||
+    total < 1 ||
+    total > 1000 ||
+    !Number.isInteger(padding) ||
+    padding < 1 ||
+    padding > 8 ||
+    prefix.length > 20 ||
+    (count !== null && (!Number.isInteger(count) || count < 1 || count > 1000))
+  )
+    throw new Error('Enter a valid range of 1 to 1000 numbered units.');
+  return Array.from({ length: total }, (_, i) => prefix + String(start + i).padStart(padding, '0'));
+}
 export function money(value) {
   if (!Number.isSafeInteger(value) || value <= 0 || value > 1_000_000_000_000) {
     throw new Error('Enter a positive whole UGX amount up to 1 trillion');
@@ -114,6 +155,7 @@ export class Ledger {
       ['properties', 'single_rent', 'INTEGER'],
       ['properties', 'double_rent', 'INTEGER'],
       ['properties', 'house_rent', 'INTEGER'],
+      ['properties', 'deleted_at', 'TEXT'],
       ['units', 'unit_type', "TEXT NOT NULL DEFAULT 'single'"],
     ]) {
       if (!this.all(`PRAGMA table_info(${table})`).some((c) => c.name === column))
@@ -203,31 +245,15 @@ export class Ledger {
             money(Number(body.house_rent)),
             id,
           );
-        if (body.unit_count !== undefined) {
+        if (body.unit_count !== undefined || body.unit_from || body.unit_to) {
           if (body.type === 'Family house' && !body.house_rent)
             throw new Error('Enter the full family house monthly rent.');
           if (body.type !== 'Family house' && !body.single_rent)
             throw new Error('Enter the single room monthly rent for the initial numbered units.');
-          const count = Number(body.unit_count),
-            start = Number(body.unit_start ?? 1),
-            padding = Number(body.unit_padding ?? 3),
-            prefix = String(body.unit_prefix || '');
-          if (
-            !Number.isInteger(count) ||
-            count < 1 ||
-            count > 1000 ||
-            !Number.isSafeInteger(start) ||
-            start < 0 ||
-            !Number.isInteger(padding) ||
-            padding < 1 ||
-            padding > 8 ||
-            prefix.length > 20
-          )
-            throw new Error('Enter a valid unit count and numbering order');
-          for (let i = 0; i < count; i++)
+          for (const number of unitNumbers(body))
             this.create(owner, 'units', {
               property_id: id,
-              number: prefix + String(start + i).padStart(padding, '0'),
+              number,
               rent: Number(body.type === 'Family house' ? body.house_rent : body.single_rent),
               unit_type: body.type === 'Family house' ? 'house' : 'single',
             });
@@ -907,9 +933,76 @@ export class Ledger {
       return replacement;
     });
   }
+  deleteProperty(owner, id) {
+    return this.transaction(() => {
+      const property = this.owned('properties', id, owner);
+      if (property.deleted_at) return { id, deleted: true };
+      const active = this.one(
+        'SELECT t.id FROM tenancies t JOIN units u ON u.id=t.unit_id WHERE u.property_id=? AND t.owner_id=? AND (t.end_date IS NULL OR t.end_date>?) LIMIT 1',
+        id,
+        owner,
+        today(),
+      );
+      if (active)
+        throw new Error(
+          'Move out or end all current and future room assignments before deleting this property.',
+        );
+      this.run(
+        'UPDATE properties SET deleted_at=?,archived=1 WHERE id=? AND owner_id=?',
+        new Date().toISOString(),
+        id,
+        owner,
+      );
+      this.audit(owner, 'property.delete', id, { name: property.name, history_preserved: true });
+      return { id, deleted: true };
+    });
+  }
+  addNumberedUnits(owner, id, body) {
+    return this.transaction(() => {
+      const property = this.owned('properties', id, owner);
+      if (property.archived || property.deleted_at)
+        throw new Error('This property is not available for new units.');
+      const numbers = unitNumbers(body);
+      const existing = new Set(
+        this.all('SELECT number FROM units WHERE property_id=? AND owner_id=?', id, owner).map(
+          (u) => u.number.toLowerCase(),
+        ),
+      );
+      const duplicate = numbers.find((n) => existing.has(n.toLowerCase()));
+      if (duplicate)
+        throw new Error('Unit ' + duplicate + ' already exists. Choose an unused range.');
+      const type = body.unit_type || 'single';
+      const rent =
+        (body.rent !== undefined && body.rent !== '' ? body.rent : null) ??
+        (type === 'house'
+          ? property.house_rent
+          : type === 'double'
+            ? property.double_rent
+            : property.single_rent);
+      const units = numbers.map((number) =>
+        this.create(owner, 'units', {
+          property_id: id,
+          number,
+          rent: Number(rent),
+          unit_type: type,
+        }),
+      );
+      this.audit(owner, 'property.units_added', id, {
+        count: units.length,
+        first: numbers[0],
+        last: numbers.at(-1),
+      });
+      return { ids: units.map((u) => u.id), count: units.length };
+    });
+  }
   edit(owner, kind, id, body) {
     return this.transaction(() => {
       const old = this.owned(kind, id, owner);
+      if (
+        old.deleted_at ||
+        (kind === 'units' && this.owned('properties', old.property_id, owner).deleted_at)
+      )
+        throw new Error('This property has been deleted.');
       if (kind === 'properties') {
         const archived =
           body.archived === undefined ? old.archived : Number(Boolean(body.archived));
@@ -1093,8 +1186,11 @@ export class Ledger {
     const active = portfolio.tenancies.filter(
       (t) => t.start_date <= today() && (!t.end_date || t.end_date > today()),
     );
-    const occupied = units.filter((u) => active.some((t) => t.unit_id === u.id)).length,
-      unavailable = units.filter((u) => u.unavailable).length;
+    const occupancyUnits = units.filter(
+      (u) => !properties.find((p) => p.id === u.property_id)?.deleted_at,
+    );
+    const occupied = occupancyUnits.filter((u) => active.some((t) => t.unit_id === u.id)).length,
+      unavailable = occupancyUnits.filter((u) => u.unavailable).length;
     return {
       from,
       to,
@@ -1127,9 +1223,9 @@ export class Ledger {
           .reduce((s, item) => s + item.amount, 0),
       })),
       occupancy: {
-        total: units.length,
+        total: occupancyUnits.length,
         occupied,
-        vacant: units.length - occupied - unavailable,
+        vacant: occupancyUnits.length - occupied - unavailable,
         unavailable,
       },
       balance_basis:
@@ -1193,8 +1289,10 @@ export class Ledger {
       balances.set(tenantId, (balances.get(tenantId) || 0) + charge.balance);
       if (charge.due_date < today()) overdueTenants.add(tenantId);
     }
+    const visiblePropertyIds = new Set(properties.filter((p) => !p.deleted_at).map((p) => p.id));
+    const visibleUnits = units.filter((u) => visiblePropertyIds.has(u.property_id));
     const occupied = new Set(current.map((t) => t.unit_id)).size;
-    const unavailable = units.filter((u) => u.unavailable).length;
+    const unavailable = visibleUnits.filter((u) => u.unavailable).length;
     const monthlyExpected = current.reduce(
       (s, t) => s + this.rentAt(owner, t.id, today()) / t.frequency,
       0,
@@ -1213,9 +1311,9 @@ export class Ledger {
         credit,
         overdue: charges.filter((c) => c.due_date < today()).reduce((s, c) => s + c.balance, 0),
         occupied,
-        vacant: units.length - occupied - unavailable,
+        vacant: visibleUnits.length - occupied - unavailable,
         unavailable,
-        occupancy: units.length ? Math.round((occupied / units.length) * 100) : 0,
+        occupancy: visibleUnits.length ? Math.round((occupied / visibleUnits.length) * 100) : 0,
         expected_monthly: Math.round(monthlyExpected),
         outstanding_tenants: balances.size,
         overdue_tenants: overdueTenants.size,

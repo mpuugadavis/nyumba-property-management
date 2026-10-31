@@ -707,8 +707,8 @@ function App() {
         },
         {
           label: 'Your properties',
-          value: String(d.properties.length),
-          note: `${d.units.length} rental units in your properties`,
+          value: String(d.properties.filter((p) => !p.deleted_at).length),
+          note: `${d.units.filter((u) => !d.properties.find((p) => p.id === u.property_id)?.deleted_at).length} rental units in your properties`,
           icon: Building2,
           tone: 'green',
         },
@@ -957,7 +957,7 @@ function App() {
                       <ArrowRight size={15} />
                     </button>
                   </div>
-                  {!d.properties.length ? (
+                  {!d.properties.filter((p) => !p.deleted_at).length ? (
                     <Empty
                       title="Your next chapter starts here"
                       text="Add your first property, then its units and tenants. We’ll help you keep track of the rest."
@@ -965,45 +965,48 @@ function App() {
                       onClick={() => open('Add property')}
                     />
                   ) : (
-                    d.properties.slice(0, 3).map((p, i) => {
-                      const units = d.units.filter((u) => u.property_id === p.id);
-                      const occupied = units.filter((u) =>
-                        currentTenancies.some((t) => t.unit_id === u.id),
-                      ).length;
-                      return (
-                        <div className="property-row" key={p.id}>
-                          <span className={`property-art art-${i % 3}`}>
-                            <Building2 size={26} />
-                          </span>
-                          <div className="property-row-info">
-                            <strong>{p.name}</strong>
-                            <small>
-                              {p.district} · {units.length} units
-                            </small>
-                          </div>
-                          <div className="occupancy-mini">
-                            <strong>
-                              {units.length ? Math.round((occupied / units.length) * 100) : 0}%{' '}
-                              <span>{tr('occupied')}</span>
-                            </strong>
-                            <div className="progress">
-                              <span
-                                style={{
-                                  width: `${units.length ? (occupied / units.length) * 100 : 0}%`,
-                                }}
-                              />
+                    d.properties
+                      .filter((p) => !p.deleted_at)
+                      .slice(0, 3)
+                      .map((p, i) => {
+                        const units = d.units.filter((u) => u.property_id === p.id);
+                        const occupied = units.filter((u) =>
+                          currentTenancies.some((t) => t.unit_id === u.id),
+                        ).length;
+                        return (
+                          <div className="property-row" key={p.id}>
+                            <span className={`property-art art-${i % 3}`}>
+                              <Building2 size={26} />
+                            </span>
+                            <div className="property-row-info">
+                              <strong>{p.name}</strong>
+                              <small>
+                                {p.district} · {units.length} units
+                              </small>
                             </div>
+                            <div className="occupancy-mini">
+                              <strong>
+                                {units.length ? Math.round((occupied / units.length) * 100) : 0}%{' '}
+                                <span>{tr('occupied')}</span>
+                              </strong>
+                              <div className="progress">
+                                <span
+                                  style={{
+                                    width: `${units.length ? (occupied / units.length) * 100 : 0}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                            <button
+                              className="icon-button"
+                              title="Manage properties"
+                              onClick={() => setPage('Properties')}
+                            >
+                              <ChevronRight size={18} />
+                            </button>
                           </div>
-                          <button
-                            className="icon-button"
-                            title="Manage properties"
-                            onClick={() => setPage('Properties')}
-                          >
-                            <ChevronRight size={18} />
-                          </button>
-                        </div>
-                      );
-                    })
+                        );
+                      })
                   )}
                   <div className="portfolio-footer">
                     <ShieldCheck size={16} /> Your properties. Always in perspective.
@@ -1059,7 +1062,13 @@ function App() {
             <>
               <div className="section-toolbar">
                 <p>
-                  {d.properties.length} properties · {d.units.length} units
+                  {d.properties.filter((p) => !p.deleted_at).length} properties ·{' '}
+                  {
+                    d.units.filter(
+                      (u) => !d.properties.find((p) => p.id === u.property_id)?.deleted_at,
+                    ).length
+                  }{' '}
+                  units
                 </p>
                 <div>
                   <button className="secondary" onClick={() => open('Add unit')}>
@@ -1072,68 +1081,88 @@ function App() {
                 </div>
               </div>
               <div className="property-grid">
-                {d.properties.map((p, i) => (
-                  <article className="panel property-card" key={p.id}>
-                    <div className={`property-banner art-${i % 3}`}>
-                      <Building2 size={54} />
-                      <span className="badge">{p.type}</span>
-                    </div>
-                    <div className="property-content">
-                      <div className="entity-heading">
-                        <h2>{p.name}</h2>
-                        <button className="link" onClick={() => openEditor('properties', p)}>
-                          {tr('Edit property')}
+                {d.properties
+                  .filter((p) => !p.deleted_at)
+                  .map((p, i) => (
+                    <article className="panel property-card" key={p.id}>
+                      <div className={`property-banner art-${i % 3}`}>
+                        <Building2 size={54} />
+                        <span className="badge">{p.type}</span>
+                      </div>
+                      <div className="property-content">
+                        <div className="entity-heading">
+                          <h2>{p.name}</h2>
+                          <button className="link" onClick={() => openEditor('properties', p)}>
+                            {tr('Edit property')}
+                          </button>
+                          <button
+                            className="link"
+                            onClick={() => {
+                              open('Add numbered units');
+                              setEditItem(p);
+                            }}
+                          >
+                            Add numbered units
+                          </button>
+                          <button
+                            className="link"
+                            onClick={() => {
+                              open('Delete property');
+                              setEditItem(p);
+                            }}
+                          >
+                            Delete property
+                          </button>
+                        </div>
+                        {Boolean(p.archived) && (
+                          <span className="badge warning">{tr('Archived')}</span>
+                        )}
+                        <p className="muted">
+                          {p.address} · {p.district}
+                        </p>
+                        <div className="unit-list">
+                          {d.units
+                            .filter((u) => u.property_id === p.id)
+                            .map((u) => {
+                              const t = currentTenancies.find((t) => t.unit_id === u.id);
+                              return (
+                                <div key={u.id}>
+                                  <span>
+                                    <strong>Unit {u.number}</strong>
+                                    <small>
+                                      {tr(
+                                        u.unit_type === 'house'
+                                          ? 'Full family house'
+                                          : u.unit_type === 'double'
+                                            ? 'Double room'
+                                            : 'Single room',
+                                      )}
+                                    </small>
+                                    <small>{t ? tenantName(t.tenant_id) : 'Vacant'}</small>
+                                  </span>
+                                  <span>
+                                    {money(u.rent)}
+                                    <small>{tr('Reference rate')}</small>
+                                  </span>
+                                  <span className={`badge ${t ? 'success' : ''}`}>
+                                    {u.unavailable ? 'Unavailable' : t ? 'Occupied' : 'Vacant'}
+                                  </span>
+                                  <button className="link" onClick={() => openEditor('units', u)}>
+                                    Edit
+                                  </button>
+                                </div>
+                              );
+                            })}
+                        </div>
+                        <button className="link" onClick={() => open('Add unit')}>
+                          <Plus size={15} />
+                          Add rental unit
                         </button>
                       </div>
-                      {Boolean(p.archived) && (
-                        <span className="badge warning">{tr('Archived')}</span>
-                      )}
-                      <p className="muted">
-                        {p.address} · {p.district}
-                      </p>
-                      <div className="unit-list">
-                        {d.units
-                          .filter((u) => u.property_id === p.id)
-                          .map((u) => {
-                            const t = currentTenancies.find((t) => t.unit_id === u.id);
-                            return (
-                              <div key={u.id}>
-                                <span>
-                                  <strong>Unit {u.number}</strong>
-                                  <small>
-                                    {tr(
-                                      u.unit_type === 'house'
-                                        ? 'Full family house'
-                                        : u.unit_type === 'double'
-                                          ? 'Double room'
-                                          : 'Single room',
-                                    )}
-                                  </small>
-                                  <small>{t ? tenantName(t.tenant_id) : 'Vacant'}</small>
-                                </span>
-                                <span>
-                                  {money(u.rent)}
-                                  <small>{tr('Reference rate')}</small>
-                                </span>
-                                <span className={`badge ${t ? 'success' : ''}`}>
-                                  {u.unavailable ? 'Unavailable' : t ? 'Occupied' : 'Vacant'}
-                                </span>
-                                <button className="link" onClick={() => openEditor('units', u)}>
-                                  Edit
-                                </button>
-                              </div>
-                            );
-                          })}
-                      </div>
-                      <button className="link" onClick={() => open('Add unit')}>
-                        <Plus size={15} />
-                        Add rental unit
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  ))}
               </div>
-              {!d.properties.length && (
+              {!d.properties.filter((p) => !p.deleted_at).length && (
                 <Empty
                   title="A home for your properties"
                   text="Start with the name and location of your first property."
@@ -1506,6 +1535,71 @@ function App() {
                 onError={setError}
               />
             )}
+            {modal === 'Delete property' && editItem && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const password = new FormData(e.currentTarget).get('password');
+                  void act(async () => {
+                    await api('properties/' + editItem.id, { password }, 'DELETE');
+                    await saved();
+                  });
+                }}
+              >
+                <p>
+                  Delete <strong>{editItem.name}</strong> from your property list? Rent history and
+                  receipts will be preserved. Current and future tenants must be moved out first.
+                </p>
+                <Field
+                  label="Confirm your password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                />
+                <Submit busy={busy} label="Delete property" />
+              </form>
+            )}
+            {modal === 'Add numbered units' && editItem && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const body = Object.fromEntries(new FormData(e.currentTarget));
+                  void act(async () => {
+                    await api('properties/' + editItem.id + '/units/batch', body);
+                    await saved();
+                  });
+                }}
+              >
+                <p>Add a numbered range to {editItem.name}. Existing units are kept.</p>
+                <Field
+                  label="Number of units"
+                  name="unit_count"
+                  type="number"
+                  min="1"
+                  max="1000"
+                  defaultValue="1"
+                />
+                <Field label="First unit reference" name="unit_from" defaultValue="S001" />
+                <Field label="Last unit reference" name="unit_to" defaultValue="S001" />
+                <Select label="Unit type" name="unit_type">
+                  <option value="single">Single room</option>
+                  <option value="double">Double room</option>
+                  <option value="house">Full family house</option>
+                </Select>
+                <Field
+                  label="Monthly rent per unit (UGX)"
+                  name="rent"
+                  type="number"
+                  min="1"
+                  required={false}
+                />
+                <p className="muted">
+                  For 10 units use S001 to S010. Leave rent blank to use the property's rate for the
+                  selected unit type.
+                </p>
+                <Submit busy={busy} label="Add numbered units" />
+              </form>
+            )}
             {modal === 'Add property' && (
               <form onSubmit={create('properties')}>
                 <Field label="Property name" name="name" placeholder="e.g. Mukasa Court" />
@@ -1529,27 +1623,22 @@ function App() {
                     defaultValue="1"
                   />
                   <Field
-                    label="First unit number"
-                    name="unit_start"
-                    type="number"
-                    min="0"
-                    defaultValue="1"
+                    label="First unit reference"
+                    name="unit_from"
+                    defaultValue="001"
+                    placeholder="S001"
+                    maxLength={28}
                   />
                   <Field
-                    label="Number of digits"
-                    name="unit_padding"
-                    type="number"
-                    min="1"
-                    max="8"
-                    defaultValue="3"
+                    label="Last unit reference"
+                    name="unit_to"
+                    defaultValue="001"
+                    placeholder="S010"
+                    maxLength={28}
                   />
-                  <Field
-                    label="Unit prefix (optional)"
-                    name="unit_prefix"
-                    required={false}
-                    placeholder="e.g. A"
-                    maxLength={20}
-                  />
+                  <p className="muted">
+                    For 10 units, enter S001 to S010. The prefix and leading zeros are preserved.
+                  </p>
                   <Field
                     label="Single room monthly rent (UGX)"
                     name="single_rent"
@@ -1609,11 +1698,13 @@ function App() {
               >
                 <Select label="Property" name="property_id">
                   <option value="">{tr('Select property')}</option>
-                  {d.properties.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  {d.properties
+                    .filter((p) => !p.deleted_at)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
                 </Select>
                 <Field label="Unit / room number" name="number" />
                 <Select label="Room type" name="unit_type">
@@ -1692,11 +1783,13 @@ function App() {
                 </Select>
                 <Select label="Rental unit" name="unit_id">
                   <option value="">{tr('Select unit')}</option>
-                  {d.units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {propertyName(u.property_id)} · Unit {u.number}
-                    </option>
-                  ))}
+                  {d.units
+                    .filter((u) => !d.properties.find((p) => p.id === u.property_id)?.archived)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {propertyName(u.property_id)} · Unit {u.number}
+                      </option>
+                    ))}
                 </Select>
                 <div className="form-grid">
                   <Field

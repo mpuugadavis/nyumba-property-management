@@ -325,6 +325,21 @@ export class Accounts {
     return { ok: true, message: 'Password updated. Sign in with your new password.' };
   }
 
+  async deleteProperty(owner, id, body, ip) {
+    this.limit('property-delete', ip, owner);
+    this.ledger.owned('properties', id, owner);
+    const user = this.ledger.one('SELECT password_hash FROM landlords WHERE id=?', owner);
+    if (!(await verifyPassword(body.password, user?.password_hash)))
+      throw fail('Password is incorrect. Property was not deleted.', 403);
+    return this.ledger.transaction(() => {
+      if (
+        this.ledger.one('SELECT password_hash FROM landlords WHERE id=?', owner)?.password_hash !==
+        user.password_hash
+      )
+        throw fail('Your password changed. Sign in again before deleting.', 409);
+      return this.ledger.deleteProperty(owner, id);
+    });
+  }
   async changePassword(owner, body) {
     const user = this.ledger.one('SELECT password_hash FROM landlords WHERE id=?', owner);
     if (!(await verifyPassword(body.current_password, user?.password_hash)))
