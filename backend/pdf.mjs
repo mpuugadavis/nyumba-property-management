@@ -34,6 +34,23 @@ export async function receiptPdf(receipt, paper = 'A4') {
   });
   const result = collect(document),
     contentWidth = document.page.width - 2 * margin;
+  const watermark = () => {
+    const x = document.x,
+      y = document.y;
+    const centerX = document.page.width / 2;
+    const centerY = thermal ? 260 : document.page.height / 2;
+    const size = thermal ? 34 : 100;
+    document.save();
+    document.rotate(-30, { origin: [centerX, centerY] });
+    document.font('Helvetica-Bold').fontSize(size).fillColor('#e6edeb');
+    const textWidth = document.widthOfString('Nyumba');
+    document.text('Nyumba', centerX - textWidth / 2, centerY - size / 2, { lineBreak: false });
+    document.restore();
+    document.x = x;
+    document.y = y;
+  };
+  watermark();
+  document.on('pageAdded', watermark);
   const line = (value, size = thermal ? 9 : 11, bold = false, options = {}) => {
     document
       .fillColor('#183338')

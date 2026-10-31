@@ -2079,3 +2079,27 @@ td strong {
     gap: 14px;
   }
 }
+
+/* Receipt branding stays behind the readable financial details. */
+.receipt {
+  position: relative;
+  isolation: isolate;
+}
+.receipt::before {
+  content: 'Nyumba';
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-30deg);
+  font:
+    700 clamp(36px, 12vw, 100px) Arial,
+    sans-serif;
+  color: #e6edeb;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+}
+.paper-58mm.receipt::before,
+.paper-80mm.receipt::before {
+  font-size: 34px;
+}
