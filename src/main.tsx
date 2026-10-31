@@ -114,6 +114,8 @@ function App() {
   const [modal, setModal] = useState('');
   const [sidebar, setSidebar] = useState(false);
   const [query, setQuery] = useState('');
+  const [tenantFilter, setTenantFilter] = useState('all');
+  const [tenantSort, setTenantSort] = useState('name');
   const [receipt, setReceipt] = useState<Row | null>(null);
   const [preview, setPreview] = useState<Row | null>(null);
   const [payment, setPayment] = useState<Row | null>(null);
@@ -300,11 +302,39 @@ function App() {
     if (body.rent) body.rent = Number(body.rent);
     if (body.frequency) body.frequency = Number(body.frequency);
     void act(async () => {
-      await api(kind, body);
+      const result = await api(kind, body);
+      if ((kind === 'tenants' && result.tenancy_id) || kind === 'tenancies') {
+        await refresh().catch(() =>
+          setNotice('Tenant saved. Refresh the properties when the connection returns.'),
+        );
+        close();
+        try {
+          await startCashRecord(result.tenancy_id || result.id);
+        } catch {
+          setNotice(
+            'Tenant and room saved. Open the tenant card to record cash when the connection returns.',
+          );
+        }
+        return;
+      }
       await refresh();
       close();
-      setNotice('Saved to your portfolio.');
+      setNotice('Saved to your records.');
     });
+  };
+  const startCashRecord = async (id: string) => {
+    if (pendingDraft) {
+      open('Record rent received');
+      setNotice('Complete the pending cash record first; the new tenant and room are saved.');
+      return;
+    }
+    const rental = await api('tenancies/' + id + '/rent-context');
+    open('Record rent received');
+    setSelectedRental(rental);
+    setTenantSearch(rental.tenant_name);
+    setAutoPeriod(Number(rental.frequency) === 1);
+    setPeriodStart(rental.suggested_period_start);
+    setPeriodEnd(rental.suggested_period_end);
   };
   const showReceipt = (id: string) =>
     void act(async () => {
@@ -361,7 +391,7 @@ function App() {
         setModal('Receipt');
         clearDraft();
         await refresh().catch(() =>
-          setNotice('Receipt recovered. Portfolio refresh failed; retry from the overview.'),
+          setNotice('Receipt recovered. Properties refresh failed; retry from the overview.'),
         );
       } catch (e: any) {
         if (e.status !== 404) throw e;
@@ -434,7 +464,7 @@ function App() {
               <p className="muted">
                 {register
                   ? 'Create your landlord account to begin.'
-                  : 'Sign in to look after your portfolio.'}
+                  : 'Sign in to look after your properties.'}
               </p>
               <form
                 onSubmit={(e) => {
@@ -457,6 +487,11 @@ function App() {
                 {register && (
                   <>
                     <Field label="Your full name" name="name" autoComplete="name" />
+                    <Field
+                      label="Estate name (receipt header)"
+                      name="estate_name"
+                      maxLength={160}
+                    />
                     <Field
                       label="Telephone"
                       name="phone"
@@ -527,9 +562,6 @@ function App() {
               </p>
             </>
           )}
-          <p className="local-note">
-            <ShieldCheck size={15} /> Local development · not a live commercial service
-          </p>
         </section>
       </div>
     );
@@ -537,7 +569,7 @@ function App() {
     return (
       <div className="loading">
         <div>
-          <p role="status">{error || 'Loading your portfolio…'}</p>
+          <p role="status">{error || 'Loading your properties…'}</p>
           <button className="primary" onClick={() => void act(refresh)}>
             Retry
           </button>
@@ -580,7 +612,7 @@ function App() {
     .filter((t) => (!t.end_date || t.due < t.end_date) && t.due >= d.today)
     .sort((a, b) => a.due.localeCompare(b.due));
   const heading: Row = {
-    Overview: 'Your portfolio, at a glance.',
+    Overview: 'Your properties, at a glance.',
     Properties: 'Good places. Well managed.',
     Tenants: 'The people who call it home.',
     'Rent records': 'Every shilling accounted for.',
@@ -655,14 +687,14 @@ function App() {
         {
           label: 'Rent received',
           value: money(d.summary.cash),
-          note: 'Manually recorded · all time',
+          note: 'Cash recorded · all time',
           icon: Wallet,
           tone: 'green',
         },
         {
-          label: 'Outstanding rent',
-          value: money(d.summary.balance),
-          note: `${money(d.summary.overdue)} overdue`,
+          label: 'Tenants with outstanding rent',
+          value: String(d.summary.outstanding_tenants || 0),
+          note: 'View and sort these tenants separately',
           icon: CalendarDays,
           tone: 'amber',
         },
@@ -676,7 +708,7 @@ function App() {
         {
           label: 'Your properties',
           value: String(d.properties.length),
-          note: `${d.units.length} rental units in your portfolio`,
+          note: `${d.units.length} rental units in your properties`,
           icon: Building2,
           tone: 'green',
         },
@@ -690,6 +722,20 @@ function App() {
           </div>
           <div className="metric-value">{m.value}</div>
           <p>{m.note}</p>
+          {m.label === 'Tenants with outstanding rent' && (
+            <button
+              className="link"
+              style={{ marginTop: 10 }}
+              onClick={() => {
+                setPage('Tenants');
+                setTenantFilter('outstanding');
+                setTenantSort('balance');
+                setQuery('');
+              }}
+            >
+              View tenants
+            </button>
+          )}
         </article>
       ))}
     </div>
@@ -709,7 +755,7 @@ function App() {
             <Building2 size={18} />
           </span>
           <div>
-            <strong>{tr('My portfolio')}</strong>
+            <strong>{tr('My properties')}</strong>
             <small>{tr('Landlord workspace')}</small>
           </div>
           <span className="tiny-badge">{tr('UG')}</span>
@@ -797,7 +843,7 @@ function App() {
             >
               <Menu size={20} />
             </button>
-            {tr('My portfolio')}
+            {tr('My properties')}
             <ChevronRight size={14} />
             <strong>{page}</strong>
           </div>
@@ -960,7 +1006,7 @@ function App() {
                     })
                   )}
                   <div className="portfolio-footer">
-                    <ShieldCheck size={16} /> Your portfolio. Always in perspective.
+                    <ShieldCheck size={16} /> Your properties. Always in perspective.
                   </div>
                 </section>
                 <section className="due-card">
@@ -969,17 +1015,25 @@ function App() {
                     <CalendarDays size={21} />
                   </div>
                   <h2>
-                    {overdue.length
-                      ? `${overdue.length} rent ${overdue.length === 1 ? 'period needs' : 'periods need'} a follow-up.`
-                      : 'A calmer collection day.'}
+                    {d.summary.outstanding_tenants
+                      ? d.summary.outstanding_tenants +
+                        ' ' +
+                        (d.summary.outstanding_tenants === 1 ? 'tenant has' : 'tenants have') +
+                        ' an unpaid rent balance.'
+                      : 'No tenants have unpaid rent.'}
                   </h2>
                   <p>
-                    {overdue.length
-                      ? `${money(d.summary.overdue)} is overdue. See what’s outstanding and prepare a reminder.`
-                      : 'See outstanding balances, record cash, and issue a receipt in one simple flow.'}
+                    Review tenants with unpaid balances separately, ordered by the amount remaining.
                   </p>
-                  <button onClick={() => setPage('Rent records')}>
-                    View rent tracker <ArrowRight size={17} />
+                  <button
+                    onClick={() => {
+                      setPage('Tenants');
+                      setTenantFilter('outstanding');
+                      setTenantSort('balance');
+                      setQuery('');
+                    }}
+                  >
+                    View tenants with balances <ArrowRight size={17} />
                   </button>
                   <span className="due-decoration" aria-hidden="true">
                     ⌂
@@ -1047,7 +1101,13 @@ function App() {
                                 <span>
                                   <strong>Unit {u.number}</strong>
                                   <small>
-                                    {tr(u.unit_type === 'double' ? 'Double room' : 'Single room')}
+                                    {tr(
+                                      u.unit_type === 'house'
+                                        ? 'Full family house'
+                                        : u.unit_type === 'double'
+                                          ? 'Double room'
+                                          : 'Single room',
+                                    )}
                                   </small>
                                   <small>{t ? tenantName(t.tenant_id) : 'Vacant'}</small>
                                 </span>
@@ -1075,7 +1135,7 @@ function App() {
               </div>
               {!d.properties.length && (
                 <Empty
-                  title="A home for your portfolio"
+                  title="A home for your properties"
                   text="Start with the name and location of your first property."
                   action="Add property"
                   onClick={() => open('Add property')}
@@ -1085,6 +1145,31 @@ function App() {
           )}
           {page === 'Tenants' && (
             <>
+              <div className="heading-actions" style={{ flexWrap: 'wrap', marginBottom: 18 }}>
+                <label className="field" style={{ marginBottom: 0 }}>
+                  Show tenants
+                  <select
+                    aria-label="Show tenants"
+                    value={tenantFilter}
+                    onChange={(e) => setTenantFilter(e.target.value)}
+                  >
+                    <option value="all">All tenants</option>
+                    <option value="outstanding">With outstanding rent</option>
+                    <option value="clear">No outstanding rent</option>
+                  </select>
+                </label>
+                <label className="field" style={{ marginBottom: 0 }}>
+                  Sort tenants
+                  <select
+                    aria-label="Sort tenants"
+                    value={tenantSort}
+                    onChange={(e) => setTenantSort(e.target.value)}
+                  >
+                    <option value="name">Name A–Z</option>
+                    <option value="balance">Highest balance first</option>
+                  </select>
+                </label>
+              </div>
               <div className="section-toolbar">
                 <label className="search">
                   <Search size={17} />
@@ -1100,69 +1185,115 @@ function App() {
                 </button>
               </div>
               <div className="tenant-grid">
-                {d.tenants.filter(filter).map((t) => {
-                  const tenancies = d.tenancies.filter((n) => n.tenant_id === t.id);
-                  const balance = d.charges
-                    .filter((c) => tenancies.some((n) => n.id === c.tenancy_id))
-                    .reduce((s, c) => s + c.balance, 0);
-                  return (
-                    <article className="panel tenant-card" key={t.id}>
-                      <span className="avatar">{t.name[0]}</span>
-                      <h2>{t.name}</h2>
-                      <p className="muted">{t.phone}</p>
-                      <TenantDocuments
-                        tenant={t}
-                        request={api}
-                        available={Boolean(config?.storage_available)}
-                      />
-                      <div className="tenant-balance">
-                        <small>{tr('Outstanding rent')}</small>
-                        <strong>{money(balance)}</strong>
-                      </div>
-                      {tenancies.map((n) => (
-                        <div className="tenancy-line" key={n.id}>
-                          Unit {d.units.find((u) => u.id === n.unit_id)?.number} · {n.start_date}
-                          {n.end_date && ` to ${n.end_date}`}
-                          <br />
-                          {money(n.rent)} /{' '}
-                          {
-                            ({ 1: 'month', 3: 'quarter', 6: 'half-year', 12: 'year' } as Row)[
-                              n.frequency
-                            ]
-                          }
-                          {(!n.end_date || n.end_date > d.today) && (
-                            <div className="entity-actions">
-                              <button className="link" onClick={() => openTenancy('end', n)}>
-                                Move out / end rental
-                              </button>
-                              <button className="link" onClick={() => openTenancy('rate', n)}>
-                                {tr('Change rent')}
-                              </button>
-                            </div>
-                          )}
+                {d.tenants
+                  .filter(filter)
+                  .filter(
+                    (t) =>
+                      tenantFilter === 'all' ||
+                      (tenantFilter === 'outstanding'
+                        ? t.outstanding_balance > 0
+                        : !t.outstanding_balance),
+                  )
+                  .sort((a, b) =>
+                    tenantSort === 'balance'
+                      ? (b.outstanding_balance || 0) - (a.outstanding_balance || 0) ||
+                        a.name.localeCompare(b.name)
+                      : a.name.localeCompare(b.name),
+                  )
+                  .map((t) => {
+                    const tenancies = d.tenancies.filter((n) => n.tenant_id === t.id);
+                    const balance = d.charges
+                      .filter((c) => tenancies.some((n) => n.id === c.tenancy_id))
+                      .reduce((s, c) => s + c.balance, 0);
+                    return (
+                      <article className="panel tenant-card" key={t.id}>
+                        <span className="avatar">{t.name[0]}</span>
+                        <h2>{t.name}</h2>
+                        <p className="muted">{t.phone}</p>
+                        <TenantDocuments
+                          tenant={t}
+                          request={api}
+                          available={Boolean(config?.storage_available)}
+                        />
+                        <div className="tenant-balance">
+                          <small>
+                            {tr(balance > 0 ? 'Unpaid rent balance' : 'No outstanding rent')}
+                          </small>
+                          <strong>{money(balance)}</strong>
                         </div>
-                      ))}
-                      <p className="small muted">
-                        Emergency: {t.emergency_name || 'Not added'} {t.emergency_phone}
-                      </p>
-                      <div className="entity-actions">
-                        <button className="link" onClick={() => openEditor('tenants', t)}>
-                          {tr('Edit tenant')}
-                        </button>
-                        <button
-                          className="link"
-                          onClick={() => {
-                            setReportTenant(t.id);
-                            setPage('Reports');
-                          }}
-                        >
-                          View statement
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
+                        {tenancies.map((n) => (
+                          <div className="tenancy-line" key={n.id}>
+                            Unit {d.units.find((u) => u.id === n.unit_id)?.number} · {n.start_date}
+                            {n.end_date && ` to ${n.end_date}`}
+                            <br />
+                            {(!n.end_date || n.end_date > d.today) && (
+                              <button
+                                className="link"
+                                onClick={() => void act(() => startCashRecord(n.id))}
+                              >
+                                Record cash received
+                              </button>
+                            )}
+                            <br />
+                            {money(n.rent)} /{' '}
+                            {
+                              ({ 1: 'month', 3: 'quarter', 6: 'half-year', 12: 'year' } as Row)[
+                                n.frequency
+                              ]
+                            }
+                            {(!n.end_date || n.end_date > d.today) && (
+                              <div className="entity-actions">
+                                <button className="link" onClick={() => openTenancy('end', n)}>
+                                  Move out / end rental
+                                </button>
+                                <button className="link" onClick={() => openTenancy('rate', n)}>
+                                  {tr('Change rent')}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        <p className="small muted">
+                          Emergency: {t.emergency_name || 'Not added'} {t.emergency_phone}
+                        </p>
+                        <div className="entity-actions">
+                          <button className="link" onClick={() => openEditor('tenants', t)}>
+                            {tr('Edit tenant')}
+                          </button>
+                          <button
+                            className="link"
+                            onClick={() => {
+                              setReportTenant(t.id);
+                              setPage('Reports');
+                            }}
+                          >
+                            View statement
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
               </div>
+              {d.tenants.length > 0 &&
+                !d.tenants
+                  .filter(filter)
+                  .some(
+                    (t) =>
+                      tenantFilter === 'all' ||
+                      (tenantFilter === 'outstanding'
+                        ? t.outstanding_balance > 0
+                        : !t.outstanding_balance),
+                  ) && (
+                  <Empty
+                    title="No tenants match this filter"
+                    text="Change the balance filter or search to see other tenants."
+                    action="Show all tenants"
+                    onClick={() => {
+                      setTenantFilter('all');
+                      setQuery('');
+                    }}
+                  />
+                )}
               {!d.tenants.length && (
                 <Empty
                   title="Meet your tenants"
@@ -1177,81 +1308,27 @@ function App() {
             <>
               {metrics}
               <div className="section-toolbar">
-                <h2>{tr('Rent tracker')}</h2>
+                <h2>Cash rent received</h2>
+                <button className="primary" onClick={() => open('Record rent received')}>
+                  Record cash received
+                </button>
                 <button
                   className="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(async () => {
-                      const result = await api('billing', {});
-                      await refresh();
-                      setNotice(`Billing checked. ${result.created} new rent periods posted.`);
-                    })
-                  }
+                  onClick={() => {
+                    setPage('Tenants');
+                    setTenantFilter('outstanding');
+                    setTenantSort('balance');
+                  }}
                 >
-                  <CalendarDays size={16} />
-                  Update billing
+                  View tenants with unpaid rent
                 </button>
               </div>
               <section className="panel">
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{tr('Tenant / unit')}</th>
-                        <th>{tr('Rent period')}</th>
-                        <th>{tr('Due date')}</th>
-                        <th>{tr('Billed')}</th>
-                        <th>{tr('Outstanding')}</th>
-                        <th>{tr('Status')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {d.charges
-                        .filter((c) => filter(c) || !query)
-                        .sort((a, b) => a.due_date.localeCompare(b.due_date))
-                        .map((c) => {
-                          const t = d.tenancies.find((t) => t.id === c.tenancy_id)!;
-                          return (
-                            <tr key={c.id}>
-                              <td>
-                                <strong>{tenancyLabel(t)}</strong>
-                              </td>
-                              <td>
-                                {c.period_start}
-                                <span className="subtext">to {c.period_end} (exclusive)</span>
-                              </td>
-                              <td>{c.due_date}</td>
-                              <td>{money(c.amount)}</td>
-                              <td className="amount">{money(c.balance)}</td>
-                              <td>
-                                <span
-                                  className={`badge ${!c.balance ? 'success' : c.due_date < d.today ? 'danger' : 'warning'}`}
-                                >
-                                  {!c.balance ? 'Paid' : c.due_date < d.today ? 'Overdue' : 'Due'}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                  {!d.charges.length && (
-                    <Empty
-                      title="No rent billed yet"
-                      text="Assign a tenancy to create its calendar-based rent schedule."
-                      action="Assign tenancy"
-                      onClick={() => open('Assign tenancy')}
-                    />
-                  )}
-                </div>
-              </section>
-              <section className="panel spaced">
                 <div className="panel-heading">
-                  <div>
-                    <h2>{tr('Recorded rent')}</h2>
-                    <p>{tr('Rent received is entered manually and preserved in your records.')}</p>
-                  </div>
+                  <p className="muted">
+                    These are records of cash already received. Coverage dates are calculated from
+                    the room rate; unpaid balances are listed under Tenants.
+                  </p>
                 </div>
                 {paymentRows(d.payments)}
               </section>
@@ -1349,7 +1426,6 @@ function App() {
             <span>
               Nyumba <span>{tr('Your Properties. Your Peace of Mind.')}</span>
             </span>
-            <span>Local development · Africa/Kampala</span>
           </footer>
         </main>
       </div>
@@ -1437,6 +1513,7 @@ function App() {
                   <Field label="District" name="district" placeholder="e.g. Wakiso" />
                   <Select label="Property type" name="type">
                     <option value="Residential">{tr('Residential')}</option>
+                    <option value="Family house">Full family house</option>
                     <option value="Commercial">{tr('Commercial')}</option>
                     <option value="Mixed use">{tr('Mixed use')}</option>
                   </Select>
@@ -1476,9 +1553,18 @@ function App() {
                   <Field
                     label="Single room monthly rent (UGX)"
                     name="single_rent"
+                    required={false}
                     type="number"
                     min="1"
                     step="1"
+                  />
+                  <Field
+                    label="Full family house monthly rent (UGX)"
+                    name="house_rent"
+                    type="number"
+                    min="1"
+                    step="1"
+                    required={false}
                   />
                   <Field
                     label="Double room monthly rent (UGX)"
@@ -1508,7 +1594,14 @@ function App() {
                       p.id === (form.elements.namedItem('property_id') as HTMLSelectElement).value,
                   );
                   const kind = (form.elements.namedItem('unit_type') as HTMLSelectElement).value;
-                  const rate = property?.[kind === 'double' ? 'double_rent' : 'single_rent'];
+                  const rate =
+                    property?.[
+                      kind === 'house'
+                        ? 'house_rent'
+                        : kind === 'double'
+                          ? 'double_rent'
+                          : 'single_rent'
+                    ];
                   (form.elements.namedItem('rent') as HTMLInputElement).value = rate
                     ? String(rate)
                     : '';
@@ -1526,6 +1619,7 @@ function App() {
                 <Select label="Room type" name="unit_type">
                   <option value="single">{tr('Single room')}</option>
                   <option value="double">{tr('Double room')}</option>
+                  <option value="house">Full family house</option>
                 </Select>
                 <Field
                   label="Reference rental rate (UGX)"
@@ -1546,6 +1640,28 @@ function App() {
               <form onSubmit={create('tenants')}>
                 <Field label="Full legal name" name="name" />
                 <Field label="Telephone" name="phone" type="tel" />
+                <Select label="Room / unit" name="unit_id">
+                  <option value="">Choose an available room</option>
+                  {d.units
+                    .filter(
+                      (u) =>
+                        !u.unavailable &&
+                        !d.properties.find((p) => p.id === u.property_id)?.archived &&
+                        !d.tenancies.some(
+                          (n) => n.unit_id === u.id && (!n.end_date || n.end_date > d.today),
+                        ),
+                    )
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {propertyName(u.property_id)} · {u.number} · {money(u.rent)}/month
+                      </option>
+                    ))}
+                </Select>
+                <Field label="Move-in date" name="start_date" type="date" defaultValue={d.today} />
+                <p className="small muted">
+                  The room's price is used automatically. After saving, record the cash already
+                  received for this tenant.
+                </p>
                 <div className="form-grid">
                   <Field label="Emergency contact name" name="emergency_name" required={false} />
                   <Field
@@ -1561,7 +1677,7 @@ function App() {
                   Save the tenant first, then open their private documents to add identification
                   securely.
                 </div>
-                <Submit busy={busy} label="Save tenant" />
+                <Submit busy={busy} label="Save tenant and record cash rent" />
               </form>
             )}
             {modal === 'Assign tenancy' && (
@@ -1776,9 +1892,10 @@ function App() {
                     </div>
                   </div>
                 )}
-                {selectedRental &&
+                {selectedRental?.previous_period_end &&
                   d.charges.some((c) => c.tenancy_id === selectedRental.id && c.balance > 0) && (
-                    <div className="unpaid-periods">
+                    <details className="unpaid-periods">
+                      <summary>Record cash against an earlier balance</summary>
                       <h3>{tr('Earlier or unpaid rent periods')}</h3>
                       <p className="small muted">
                         Choose a period below when recording a top-up for its outstanding balance.
@@ -1802,7 +1919,7 @@ function App() {
                             <strong>{money(c.balance)} remaining</strong>
                           </button>
                         ))}
-                    </div>
+                    </details>
                   )}
                 <fieldset className="rent-entry-fields" disabled={!selectedRental}>
                   {selectedRental && (
@@ -1815,7 +1932,7 @@ function App() {
                   )}
                   <div className="form-grid">
                     <Field
-                      label="Amount already received (UGX)"
+                      label="Cash already received (UGX)"
                       name="amount"
                       type="number"
                       min="1"
@@ -1824,7 +1941,7 @@ function App() {
                       defaultValue={payment?.amount || ''}
                     />
                     <Field
-                      label="Actual payment date"
+                      label="Date cash was received"
                       name="payment_date"
                       type="date"
                       defaultValue={payment?.payment_date || d.today}
@@ -1916,7 +2033,7 @@ function App() {
                 </div>
                 {preview.portfolio_remaining !== undefined && (
                   <div className="allocation">
-                    <span>{tr('Total portfolio rent still outstanding for this rental')}</span>
+                    <span>{tr('Total unpaid rent for this rental')}</span>
                     <strong>{money(preview.portfolio_remaining)}</strong>
                   </div>
                 )}
@@ -1950,7 +2067,7 @@ function App() {
                         clearDraft();
                         await refresh().catch(() =>
                           setNotice(
-                            'Rent record saved and receipt issued. Portfolio refresh failed; retry from the overview.',
+                            'Rent record saved and receipt issued. Properties refresh failed; retry from the overview.',
                           ),
                         );
                       })
@@ -1991,94 +2108,68 @@ function App() {
                 </div>
                 <div className={`receipt paper-${paper}`} id="print-receipt" lang="en">
                   <div className="receipt-brand">
-                    <Mark />
-                    <strong>Nyumba</strong>
+                    <strong>{receipt.estate_name || receipt.landlord}</strong>
                   </div>
-                  <p className="receipt-tagline">Your Properties. Your Peace of Mind.</p>
                   <h2>CASH RENT RECEIPT</h2>
-                  {receipt.reversal && (
-                    <div className="reversed-stamp">REVERSED · {receipt.reversal.reason}</div>
-                  )}
                   {receipt.correction && (
-                    <div className="notice">
-                      <span>
-                        Corrected — this original receipt has been replaced.{' '}
-                        {receipt.correction.reason}
-                      </span>
+                    <p className="notice">
+                      CORRECTED ORIGINAL: {receipt.correction.reason}
+                      <br />
                       <button
                         className="link"
                         onClick={() => showReceipt(receipt.correction.replacement_receipt_id)}
                       >
                         Open replacement receipt
                       </button>
-                    </div>
+                    </p>
                   )}
-                  <strong>{receipt.landlord}</strong>
-                  <p>
-                    {receipt.landlord_phone}
-                    <br />
-                    {receipt.property} · {receipt.address}, {receipt.district}
+                  {receipt.reversal && (
+                    <p className="notice">HISTORICAL RECORD: {receipt.reversal.reason}</p>
+                  )}
+                  <p className="small">
+                    {receipt.landlord} · {receipt.landlord_phone}
                   </p>
                   <dl>
-                    <dt>Receipt number</dt>
+                    <dt>Receipt No.</dt>
                     <dd>{receipt.number}</dd>
-                    <dt>Issued (Kampala)</dt>
-                    <dd>
-                      {new Intl.DateTimeFormat('en-UG', {
-                        timeZone: 'Africa/Kampala',
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      }).format(new Date(receipt.issued))}
-                    </dd>
-                    <dt>Payment date</dt>
-                    <dd>{receipt.payment_date}</dd>
-                    <dt>Received from</dt>
+                    <dt>Cash received from</dt>
                     <dd>{receipt.tenant_name}</dd>
-                    <dt>Property / unit</dt>
+                    <dt>Property / rental unit</dt>
                     <dd>
                       {receipt.property} / {receipt.unit}
                     </dd>
-                    <dt>Method</dt>
-                    <dd>Cash</dd>
+                    <dt>Amount received</dt>
+                    <dd>
+                      <strong>{money(receipt.amount)}</strong>
+                    </dd>
+                    <dt>Amount in words</dt>
+                    <dd>{receipt.amount_words}</dd>
+                    <dt>Payment date</dt>
+                    <dd>{receipt.payment_date}</dd>
+                    <dt>Rental period</dt>
+                    <dd>
+                      {receipt.period_start || receipt.allocations?.[0]?.period_start} to{' '}
+                      {receipt.period_end || receipt.allocations?.at(-1)?.period_end}
+                    </dd>
+                    <dt>Coverage end date</dt>
+                    <dd>{receipt.period_end || receipt.allocations?.at(-1)?.period_end}</dd>
+                    {receipt.months_covered != null && (
+                      <>
+                        <dt>Months covered</dt>
+                        <dd>
+                          {receipt.months_covered} at {money(receipt.monthly_rate)} per month
+                        </dd>
+                      </>
+                    )}
+                    <dt>Balance for this period</dt>
+                    <dd>{receipt.remaining === 0 ? 'Nil' : money(receipt.remaining)}</dd>
+                    {receipt.credit > 0 && (
+                      <>
+                        <dt>Advance rent credit</dt>
+                        <dd>{money(receipt.credit)}</dd>
+                      </>
+                    )}
                   </dl>
-                  <div className="receipt-amount">
-                    <span>Amount received</span>
-                    <strong>{money(receipt.amount)}</strong>
-                  </div>
-                  <p>{receipt.amount_words}</p>
-                  <h3>Period paid for</h3>
-                  {receipt.months_covered != null && (
-                    <p>
-                      Months covered: {receipt.months_covered}
-                      <br />
-                      Monthly rent: {money(receipt.monthly_rate)}
-                    </p>
-                  )}
-                  {receipt.period_start && receipt.period_end && (
-                    <p>
-                      <strong>
-                        From: {receipt.period_start}
-                        <br />
-                        Period ends on: {receipt.period_end}
-                      </strong>
-                    </p>
-                  )}
-                  <p className="small">The end date is when the next rent period begins.</p>
-                  {receipt.allocations.map((a: Row) => (
-                    <p key={a.charge_id}>
-                      {a.period_start} to {a.period_end} (exclusive)
-                      <br />
-                      {money(a.amount)}
-                    </p>
-                  ))}
-                  {!receipt.allocations.length && (
-                    <p>Advance credit only; no rent period settled.</p>
-                  )}
-                  <p>
-                    Advance credit: {money(receipt.credit)}
-                    <br />
-                    Balance for period: {receipt.remaining === 0 ? 'Nil' : money(receipt.remaining)}
-                  </p>
                   {receipt.notes && <p>Notes: {receipt.notes}</p>}
                   <div className="signature">
                     <div>Landlord’s signature</div>
@@ -2120,7 +2211,7 @@ function App() {
                     setEditItem(null);
                     await refresh().catch(() =>
                       setNotice(
-                        'Correction saved. Refresh the portfolio when the connection is available.',
+                        'Correction saved. Refresh the properties when the connection is available.',
                       ),
                     );
                   });

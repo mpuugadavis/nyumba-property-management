@@ -265,8 +265,11 @@ test('real A4 and thermal PDFs include receipt facts and blank signature/date la
       assert.ok(bytes.length > 1000);
       const text = pdfText(bytes);
       assert.match(text, /Backup Tenant/);
+      assert.match(text, /Cash received from/);
+      assert.match(text, /Amount in words/);
+      assert.match(text, /Coverage end date/);
       assert.match(text, /300,000/);
-      assert.match(text, /Balance: Nil/);
+      assert.match(text, /Balance for this rental period\s*Nil/);
       assert.match(text, /Landlord's signature/);
       assert.match(text, /Signing date:/);
     }

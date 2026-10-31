@@ -9,22 +9,25 @@ export default function Rent({
   day,
   charges,
   done,
+  initialRental,
 }: {
+  initialRental?: Row;
   owner: string;
   day: string;
   charges: Row[];
   done: (r: Row) => void;
 }) {
   const { t } = useUi();
-  const [q, setQ] = useState(''),
+  const [q, setQ] = useState(initialRental?.tenant_name || ''),
     [matches, setMatches] = useState<Row[]>([]),
-    [rental, setRental] = useState<Row | null>(null),
+    [rental, setRental] = useState<Row | null>(initialRental || null),
     [amount, setAmount] = useState(''),
     [paid, setPaid] = useState(day),
     [notes, setNotes] = useState(''),
-    [auto, setAuto] = useState(true),
-    [start, setStart] = useState(''),
-    [end, setEnd] = useState(''),
+    [auto, setAuto] = useState(!initialRental || Number(initialRental.frequency) === 1),
+    [showBalances, setShowBalances] = useState(false),
+    [start, setStart] = useState(initialRental?.suggested_period_start || ''),
+    [end, setEnd] = useState(initialRental?.suggested_period_end || ''),
     [draft, setDraft] = useState<Row | null>(null),
     [preview, setPreview] = useState<Row | null>(null),
     [error, setError] = useState(''),
@@ -158,8 +161,8 @@ export default function Rent({
       {!preview && (!draft || !draft.body) && (
         <Card>
           <Txt muted>
-            Record money already received outside Nyumba. New tenants must first be registered and
-            assigned a room.
+            Record cash already received from the tenant. The room rate determines the months
+            covered and the end date.
           </Txt>
           <Field
             label="Tenant name"
@@ -215,9 +218,14 @@ export default function Rent({
                     : 'First coverage starts on the actual payment date.'}
                 </Txt>
               </Card>
-              <Field label="Amount received (UGX)" number value={amount} onChange={setAmount} />
               <Field
-                label="Payment date"
+                label="Cash already received (UGX)"
+                number
+                value={amount}
+                onChange={setAmount}
+              />
+              <Field
+                label="Date cash was received"
                 value={paid}
                 onChange={setPaid}
                 placeholder="YYYY-MM-DD"
@@ -236,25 +244,37 @@ export default function Rent({
                   <Field label="Period ends on" value={end} onChange={setEnd} />
                 </>
               )}
-              <Txt muted>
-                For an earlier unpaid balance, choose its period below. New months do not erase
-                earlier arrears.
-              </Txt>
-              {charges
-                .filter((c) => c.tenancy_id === rental.id && c.balance > 0)
-                .map((c) => (
-                  <Btn
-                    key={c.id}
-                    secondary
-                    onPress={() => {
-                      setAuto(false);
-                      setStart(c.period_start);
-                      setEnd(c.period_end);
-                    }}
-                  >
-                    {c.period_start + ' → ' + c.period_end + ' · ' + money(c.balance)}
+              {rental.previous_period_end &&
+                charges.some((c) => c.tenancy_id === rental.id && c.balance > 0) && (
+                  <Btn secondary onPress={() => setShowBalances(!showBalances)}>
+                    {showBalances
+                      ? 'Hide earlier balances'
+                      : 'Record cash against an earlier balance'}
                   </Btn>
-                ))}
+                )}
+              {showBalances && (
+                <>
+                  <Txt muted>
+                    For an earlier unpaid balance, choose its period below. New months do not erase
+                    earlier arrears.
+                  </Txt>
+                  {charges
+                    .filter((c) => c.tenancy_id === rental.id && c.balance > 0)
+                    .map((c) => (
+                      <Btn
+                        key={c.id}
+                        secondary
+                        onPress={() => {
+                          setAuto(false);
+                          setStart(c.period_start);
+                          setEnd(c.period_end);
+                        }}
+                      >
+                        {c.period_start + ' → ' + c.period_end + ' · ' + money(c.balance)}
+                      </Btn>
+                    ))}
+                </>
+              )}
               <Btn
                 disabled={busy}
                 onPress={() =>
@@ -290,7 +310,7 @@ export default function Rent({
         <Card>
           <Txt big>{t('Preview receipt')}</Txt>
           <Txt>{draft.label}</Txt>
-          <Txt>Received: {money(draft.body.amount)}</Txt>
+          <Txt>Cash received: {money(draft.body.amount)}</Txt>
           {preview.months_covered != null && (
             <Txt>
               Months: {preview.months_covered} at {money(preview.monthly_rate)} per month
@@ -302,7 +322,10 @@ export default function Rent({
           <Txt style={{ fontWeight: '700' }}>
             Balance: {preview.remaining === 0 ? 'Nil' : money(preview.remaining)}
           </Txt>
-          <Txt muted>Total outstanding for this rental: {money(preview.portfolio_remaining)}</Txt>
+          <Txt muted>
+            Other unpaid rent for this rental (including this period):{' '}
+            {money(preview.portfolio_remaining)}
+          </Txt>
           <Btn
             disabled={busy}
             onPress={() =>

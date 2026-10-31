@@ -2,13 +2,13 @@
   "expo": {
     "name": "Nyumba",
     "slug": "nyumba",
-    "version": "0.3.1",
+    "version": "0.5.0",
     "orientation": "portrait",
     "scheme": "nyumba",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "ug.nyumba.mobile",
-      "versionCode": 4,
+      "versionCode": 6,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",

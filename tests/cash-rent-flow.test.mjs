@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { Ledger, today, addMonths } from '../backend/ledger.mjs';
+import { createApp } from '../backend/server.mjs';
+function fixture() {
+  const l = new Ledger();
+  for (const owner of ['a', 'b'])
+    l.run(
+      'INSERT INTO landlords VALUES (?,?,?,?,?,?)',
+      owner,
+      owner + '@example.test',
+      owner,
+      '+256700000000',
+      'unused',
+      new Date().toISOString(),
+    );
+  const property = l.create('a', 'properties', {
+    name: 'Cash Court',
+    address: 'Test',
+    district: 'Wakiso',
+  }).id;
+  const room = (number, rent = 60000) =>
+    l.create('a', 'units', { property_id: property, number, rent }).id;
+  return { l, room };
+}
+test('cash record covers months and retains only the unpaid portion in the tenant count', () => {
+  const { l, room } = fixture();
+  try {
+    const saved = l.create('a', 'tenants', {
+      name: 'Cash Tenant',
+      phone: '+256700000001',
+      unit_id: room('001'),
+      start_date: today(),
+    });
+    assert.ok(saved.tenancy_id);
+    assert.equal(l.one('SELECT rent FROM tenancies WHERE id=?', saved.tenancy_id).rent, 60000);
+    assert.equal(l.one('SELECT COUNT(*) n FROM payments').n, 0);
+    const first = l.pay('a', {
+      tenant_id: saved.id,
+      tenancy_id: saved.tenancy_id,
+      amount: 150000,
+      payment_date: today(),
+      auto_period: true,
+      request_key: randomUUID(),
+    });
+    assert.equal(first.months_covered, 3);
+    assert.equal(first.remaining, 30000);
+    let d = l.portfolio('a');
+    assert.equal(d.summary.cash, 150000);
+    assert.equal(d.summary.outstanding_tenants, 1);
+    assert.equal(d.tenants[0].outstanding_balance, 30000);
+    const second = l.pay('a', {
+      tenancy_id: saved.tenancy_id,
+      amount: 60000,
+      payment_date: today(),
+      auto_period: true,
+      request_key: randomUUID(),
+    });
+    assert.equal(second.period_start, first.period_end);
+    const unpaid = l.openCharges('a', saved.tenancy_id).find((c) => c.balance > 0);
+    l.pay('a', {
+      tenancy_id: saved.tenancy_id,
+      amount: unpaid.balance,
+      payment_date: today(),
+      period_start: unpaid.period_start,
+      period_end: unpaid.period_end,
+      request_key: randomUUID(),
+    });
+    d = l.portfolio('a');
+    assert.equal(d.summary.outstanding_tenants, 0);
+    assert.equal(d.tenants[0].outstanding_balance, 0);
+  } finally {
+    l.db.close();
+  }
+});
+test('tenant counts deduplicate multiple rooms and failed room registration rolls back the tenant', () => {
+  const { l, room } = fixture();
+  try {
+    const unit = room('001');
+    const first = l.create('a', 'tenants', {
+      name: 'One Tenant',
+      phone: '+256700000001',
+      unit_id: unit,
+      start_date: today(),
+    });
+    l.create('a', 'tenancies', {
+      tenant_id: first.id,
+      unit_id: room('002'),
+      start_date: today(),
+      rent: 60000,
+      frequency: 1,
+    });
+    assert.equal(l.portfolio('a').summary.outstanding_tenants, 1);
+    assert.equal(l.portfolio('a').tenants[0].outstanding_balance, 120000);
+    const before = l.one('SELECT COUNT(*) n FROM tenants').n;
+    assert.throws(() =>
+      l.create('a', 'tenants', {
+        name: 'Failed Occupancy',
+        phone: '+256700000002',
+        unit_id: unit,
+        start_date: today(),
+      }),
+    );
+    assert.equal(l.one('SELECT COUNT(*) n FROM tenants').n, before);
+    assert.throws(() =>
+      l.create('b', 'tenants', { name: 'Foreign Room', phone: '+256700000003', unit_id: unit }),
+    );
+    assert.equal(l.one('SELECT COUNT(*) n FROM tenants').n, before);
+    assert.equal(l.portfolio('b').summary.outstanding_tenants, 0);
+  } finally {
+    l.db.close();
+  }
+});
+test('new tenant API returns a room context that is scoped to its owner', async () => {
+  const ledger = new Ledger();
+  const server = createApp(ledger);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = (path, body, token) =>
+    fetch(base + '/api/' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  try {
+    const reg = async (email) =>
+      (
+        await (
+          await call('mobile/register', {
+            name: 'Owner',
+            email,
+            phone: '+256700000000',
+            password: 'A secure cash test passphrase',
+          })
+        ).json()
+      ).token;
+    const a = await reg('a@example.test'),
+      b = await reg('b@example.test');
+    const property = await (
+      await call('properties', { name: 'API Court', address: 'Test', district: 'Wakiso' }, a)
+    ).json();
+    const unit = await (
+      await call(
+        'units',
+        { property_id: property.id, number: 'D001', rent: 120000, unit_type: 'double' },
+        a,
+      )
+    ).json();
+    const response = await call(
+      'tenants',
+      { name: 'Double Room Tenant', phone: '+256700000001', unit_id: unit.id, start_date: today() },
+      a,
+    );
+    assert.equal(response.status, 201);
+    const saved = await response.json();
+    const ctx = await call('tenancies/' + saved.tenancy_id + '/rent-context', undefined, a);
+    assert.equal(ctx.status, 200);
+    const rental = await ctx.json();
+    assert.equal(rental.tenant_id, saved.id);
+    assert.equal(rental.unit, 'D001');
+    assert.equal(rental.rent, 120000);
+    const beforePrint = ledger.one('SELECT COUNT(*) n FROM payments').n;
+    assert.equal((await call('printing/test', undefined)).status, 401);
+    for (const paper of ['A4', '58mm', '80mm']) {
+      const print = await call('printing/test?paper=' + paper, undefined, a);
+      assert.equal(print.status, 200);
+      assert.equal(
+        Buffer.from(await print.arrayBuffer())
+          .subarray(0, 5)
+          .toString(),
+        '%PDF-',
+      );
+    }
+    assert.equal(ledger.one('SELECT COUNT(*) n FROM payments').n, beforePrint);
+
+    const receiptResponse = await call(
+      'payments',
+      {
+        tenancy_id: rental.id,
+        tenant_id: saved.id,
+        amount: 240000,
+        payment_date: today(),
+        auto_period: true,
+        request_key: randomUUID(),
+      },
+      a,
+    );
+    assert.equal(receiptResponse.status, 201);
+    const receipt = await receiptResponse.json();
+    assert.equal(receipt.months_covered, 2);
+    assert.equal(receipt.period_end, addMonths(today(), 2));
+    assert.equal(receipt.remaining, 0);
+    const portfolio = await (await call('portfolio', undefined, a)).json();
+    assert.equal(portfolio.summary.outstanding_tenants, 0);
+    assert.equal(portfolio.summary.cash, 240000);
+    const next = await (
+      await call('tenancies/' + rental.id + '/rent-context', undefined, a)
+    ).json();
+    assert.equal(next.previous_period_end, receipt.period_end);
+    assert.equal(
+      (await call('tenancies/' + saved.tenancy_id + '/rent-context', undefined, b)).status,
+      404,
+    );
+  } finally {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    ledger.db.close();
+  }
+});

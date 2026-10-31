@@ -391,19 +391,19 @@ export function WorkspaceHeader({ name, busy, refresh }: any) {
     </View>
   );
 }
-export function Dashboard({ data }: any) {
+export function Dashboard({ data, onOutstanding }: any) {
   const { p, t } = useUi();
   const cash = (n: number) => 'UGX ' + Math.round(n || 0).toLocaleString('en-UG');
   const metrics = [
     {
       label: 'Rent received',
       value: cash(data.summary.cash),
-      note: 'Manually recorded \u00b7 all time',
+      note: 'Cash recorded \u00b7 all time',
     },
     {
-      label: 'Outstanding rent',
-      value: cash(data.summary.balance),
-      note: cash(data.summary.overdue) + ' overdue',
+      label: 'Tenants with outstanding rent',
+      value: String(data.summary.outstanding_tenants || 0),
+      note: 'View and sort these tenants separately',
     },
     {
       label: 'Occupancy',
@@ -413,7 +413,7 @@ export function Dashboard({ data }: any) {
     {
       label: 'Your properties',
       value: String(data.properties.length),
-      note: data.units.length + ' rental units in your portfolio',
+      note: data.units.length + ' rental units in your properties',
     },
   ];
   return (
@@ -439,7 +439,7 @@ export function Dashboard({ data }: any) {
           marginBottom: 10,
         }}
       >
-        Your portfolio, at a glance.
+        Your properties, at a glance.
       </Txt>
       <Txt muted style={{ fontSize: 12, marginBottom: 22 }}>
         A little clarity. More peace of mind.
@@ -480,6 +480,15 @@ export function Dashboard({ data }: any) {
             <Txt style={{ fontSize: 9, lineHeight: 15.3, color: p.metricNote, marginTop: 9 }}>
               {m.note}
             </Txt>
+            {m.label === 'Tenants with outstanding rent' && onOutstanding && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={onOutstanding}
+                style={{ paddingTop: 8, paddingBottom: 4 }}
+              >
+                <Txt style={{ fontSize: 11, fontWeight: '600', color: p.accent }}>View tenants</Txt>
+              </Pressable>
+            )}
           </View>
         ))}
       </View>

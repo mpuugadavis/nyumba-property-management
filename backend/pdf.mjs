@@ -20,92 +20,96 @@ function collect(document) {
 export async function receiptPdf(receipt, paper = 'A4') {
   if (!['A4', '58mm', '80mm'].includes(paper))
     throw Object.assign(new Error('Choose A4, 58mm or 80mm paper'), { status: 400 });
-  const thermal = paper !== 'A4';
-  const width = paper === '58mm' ? 164.4 : 226.8;
-  const margin = thermal ? 10 : 48;
+  const thermal = paper !== 'A4',
+    width = paper === '58mm' ? 164.4 : 226.8,
+    margin = thermal ? (paper === '58mm' ? 14.2 : 12) : 48;
   const document = new PDFDocument({
     size: thermal ? [width, 1800] : 'A4',
     margin,
-    info: {
-      Title: `Nyumba rent receipt ${receipt.number}`,
-      Author: 'Nyumba',
-      Subject: 'Manually recorded rent received',
-    },
-    autoFirstPage: true,
     bufferPages: true,
+    info: {
+      Title: 'Cash rent receipt ' + receipt.number,
+      Author: receipt.estate_name || receipt.landlord || 'Nyumba',
+    },
   });
-  const result = collect(document);
-  const body = thermal ? 8 : 11;
-  const line = (value, options = {}) => {
+  const result = collect(document),
+    contentWidth = document.page.width - 2 * margin;
+  const line = (value, size = thermal ? 9 : 11, bold = false, options = {}) => {
     document
-      .font(options.bold ? 'Helvetica-Bold' : 'Helvetica')
-      .fontSize(options.size || body)
-      .text(printable(value), { width: document.page.width - margin * 2, lineGap: 3, ...options });
-    document.moveDown(0.4);
+      .fillColor('#183338')
+      .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(size)
+      .text(printable(value), { width: contentWidth, lineGap: 3, ...options });
   };
-  line('Nyumba', { bold: true, size: thermal ? 21 : 30, align: 'center' });
-  line('Your Properties. Your Peace of Mind.', { size: thermal ? 7 : 10, align: 'center' });
-  line('RENT RECEIPT', { bold: true, size: thermal ? 12 : 17, align: 'center' });
-  if (receipt.reversal)
-    line(`HISTORICAL REVERSED RECORD: ${receipt.reversal.reason}`, { bold: true });
-  if (receipt.correction)
-    line(
-      `CORRECTED RECORD - ${receipt.correction.reason}. Replacement receipt: ${receipt.correction.replacement_receipt_id}`,
-      { bold: true },
-    );
-  if (receipt.amendment || receipt.superseded)
-    line('HISTORICAL RECORD - see the recorded amendment.', { bold: true });
-  line(receipt.landlord, { bold: true });
-  line(receipt.landlord_phone);
-  line(`${receipt.property} - ${receipt.address}, ${receipt.district}`);
-  line(`Receipt number: ${receipt.number}`);
-  line(
-    `Issued (Kampala): ${new Intl.DateTimeFormat('en-UG', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(receipt.issued))}`,
-  );
-  line(`Actual payment date: ${receipt.payment_date}`);
-  line(`Tenant name: ${receipt.tenant_name}`, { bold: true });
-  line(`Property / room: ${receipt.property} / ${receipt.unit}`);
-  line(`Amount paid: ${money(receipt.amount)}`, { bold: true, size: thermal ? 12 : 17 });
-  line(receipt.amount_words);
-  if (receipt.months_covered)
-    line(
-      `Rent period: ${receipt.months_covered} month(s) at ${money(receipt.monthly_rate)} per month`,
-    );
-  if (receipt.period_start && receipt.period_end) {
-    line(`Period paid for: ${receipt.period_start} to ${receipt.period_end}`, { bold: true });
-    line(`Period ends on: ${receipt.period_end}`);
-  } else {
-    for (const allocation of receipt.allocations || [])
-      line(
-        `Period: ${allocation.period_start} to ${allocation.period_end} - ${money(allocation.amount)}`,
-      );
-  }
-  line('The period end is when the next rent period begins.', { size: thermal ? 7 : 9 });
-  line(`Balance: ${receipt.remaining === 0 ? 'Nil' : money(receipt.remaining)}`, {
-    bold: true,
-    size: thermal ? 11 : 14,
+  const field = (label, value, bold = false) => {
+    document.moveDown(0.65);
+    document
+      .fillColor('#687b7c')
+      .font('Helvetica-Bold')
+      .fontSize(thermal ? 7 : 9)
+      .text(printable(label), { width: contentWidth, lineGap: 2 });
+    document.moveDown(0.25);
+    line(value, thermal ? 9 : 12, bold);
+  };
+  line(receipt.estate_name || receipt.landlord || 'Nyumba', thermal ? 17 : 26, true, {
+    align: 'center',
   });
-  if (receipt.portfolio_remaining !== undefined)
-    line(`Total portfolio rent outstanding for this rental: ${money(receipt.portfolio_remaining)}`);
-  line(`Advance credit: ${money(receipt.credit)}`);
-  if (receipt.notes) line(`Notes: ${receipt.notes}`);
-  line('Method: Cash. Manually recorded after receipt outside Nyumba.', { size: thermal ? 7 : 9 });
-  // Deliberately reserve a physical handwritten signing area; no signature image.
-  const blockHeight = thermal ? 95 : 125;
-  if (document.y + blockHeight > document.page.height - margin) document.addPage();
-  document.moveDown(thermal ? 3 : 4);
-  const y = document.y;
+  document.moveDown(0.5);
+  line('CASH RENT RECEIPT', thermal ? 10 : 13, true, { align: 'center' });
+  document.moveDown(0.6);
+  line('Receipt No. ' + receipt.number, thermal ? 8 : 10, false, { align: 'center' });
+  document.moveDown(0.6);
   document
-    .moveTo(margin, y)
-    .lineTo(document.page.width - margin, y)
+    .moveTo(margin, document.y)
+    .lineTo(document.page.width - margin, document.y)
+    .strokeColor('#dce4df')
     .stroke();
-  document.moveDown(0.7);
-  line("Landlord's signature", { size: body });
-  line('Signing date: ______________________', { size: body });
-  line('Keep this receipt for your records.', { size: thermal ? 7 : 9, align: 'center' });
+  if (receipt.correction)
+    field('CORRECTED ORIGINAL', receipt.correction.reason + ' - see replacement receipt.');
+  if (receipt.reversal) field('HISTORICAL RECORD', receipt.reversal.reason);
+  field('Cash received from', receipt.tenant_name, true);
+  field('Property / rental unit', receipt.property + ' / ' + receipt.unit);
+  field('Amount received', money(receipt.amount), true);
+  field('Amount in words', receipt.amount_words);
+  field('Payment date', receipt.payment_date);
+  const start = receipt.period_start || receipt.allocations?.[0]?.period_start,
+    end = receipt.period_end || receipt.allocations?.at(-1)?.period_end;
+  field('Rental period', start && end ? start + ' to ' + end : 'Advance rent credit');
+  field('Coverage end date', end || 'Not allocated to a rental period');
+  if (receipt.months_covered)
+    field(
+      'Rent covered',
+      receipt.months_covered + ' month(s) at ' + money(receipt.monthly_rate) + ' per month',
+    );
+  field(
+    'Balance for this rental period',
+    receipt.remaining === 0 ? 'Nil' : money(receipt.remaining),
+    true,
+  );
+  if (receipt.credit > 0) field('Advance rent credit', money(receipt.credit));
+  if (receipt.notes) field('Notes', receipt.notes);
+  if (document.y + (thermal ? 90 : 120) > document.page.height - margin) document.addPage();
+  document.moveDown(thermal ? 3 : 4);
+  document
+    .moveTo(margin, document.y)
+    .lineTo(margin + Math.min(contentWidth, 260), document.y)
+    .strokeColor('#687b7c')
+    .stroke();
+  document.moveDown(0.5);
+  line("Landlord's signature", thermal ? 8 : 10);
+  document.moveDown(0.8);
+  line('Signing date: ____________________', thermal ? 8 : 10);
+  document.moveDown(1.3);
+  line('Issued by ' + receipt.landlord + ' | ' + receipt.landlord_phone, thermal ? 7 : 9, false, {
+    align: 'center',
+  });
+  document.moveDown(0.4);
+  line('Cash received and recorded. Keep this receipt for your records.', thermal ? 7 : 9, false, {
+    align: 'center',
+  });
+  document.moveDown(0.4);
+  line('Powered by Nyumba', thermal ? 7 : 8, false, { align: 'center' });
   if (thermal) {
-    // Crop the final roll page to its used length while preserving PDFKit's
-    // top-origin transform. Do not feed hundreds of millimetres of blank paper.
     const used = Math.min(document.page.height, Math.max(300, document.y + margin));
     document.page.dictionary.data.MediaBox = [
       0,
@@ -163,5 +167,42 @@ export async function reportPdf(report, title = 'Nyumba rent report') {
       'Nyumba records money received outside the system; this report does not process payments.',
     );
   document.end();
+  return result;
+}
+
+export async function printerTestPdf(paper = 'A4') {
+  if (!['A4', '58mm', '80mm'].includes(paper))
+    throw Object.assign(new Error('Choose A4, 58mm or 80mm paper'), { status: 400 });
+  const thermal = paper !== 'A4',
+    width = paper === '58mm' ? 164.4 : 226.8;
+  const doc = new PDFDocument({
+    size: thermal ? [width, 350] : 'A4',
+    margin: thermal ? (paper === '58mm' ? 14.2 : 12) : 48,
+  });
+  const result = collect(doc);
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(thermal ? 12 : 20)
+    .text('NYUMBA PRINTER TEST')
+    .moveDown();
+  doc
+    .fontSize(thermal ? 9 : 13)
+    .text('NOT A RENT RECEIPT')
+    .moveDown();
+  doc
+    .font('Helvetica')
+    .fontSize(thermal ? 8 : 11)
+    .text('Paper: ' + paper)
+    .moveDown()
+    .text('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+    .text('0123456789')
+    .moveDown();
+  doc.rect(doc.x, doc.y, (20 * 72) / 25.4, (20 * 72) / 25.4).stroke();
+  doc.y += (20 * 72) / 25.4 + 12;
+  doc
+    .text('Square: 20 mm x 20 mm at actual size.')
+    .moveDown()
+    .text('Check alignment, text and paper width. No rent record has been created.');
+  doc.end();
   return result;
 }

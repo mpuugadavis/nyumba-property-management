@@ -133,3 +133,5 @@ CREATE TRIGGER IF NOT EXISTS immutable_reversal_update BEFORE UPDATE ON reversal
 CREATE TRIGGER IF NOT EXISTS immutable_reversal_delete BEFORE DELETE ON reversals BEGIN SELECT RAISE(ABORT,'Reversals are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS immutable_audit_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT,'Audit is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS immutable_audit_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT,'Audit is immutable'); END;
+
+CREATE TABLE IF NOT EXISTS estate_profiles (owner_id TEXT PRIMARY KEY REFERENCES landlords(id), estate_name TEXT NOT NULL);

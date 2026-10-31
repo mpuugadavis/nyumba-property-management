@@ -87,14 +87,14 @@ const words: Record<string, string> = {
 };
 Object.assign(words, {
   Notifications: 'Obubaka',
-  'My portfolio': 'Ebizimbe byange',
+  'My properties': 'Ebizimbe byange',
   'Landlord workspace': 'Ekifo kya nnannyini nnyumba',
   MANAGE: 'Dukanya',
   Landlord: 'Nnannyini nnyumba',
   'Your properties': 'Ebizimbe byo',
   'Rent received': 'Obupangisa obufuniddwa',
   Occupancy: 'Ebipangisiddwa',
-  'Your portfolio, at a glance.': 'Ebizimbe byo mu bufunze.',
+  'Your properties, at a glance.': 'Ebizimbe byo mu bufunze.',
   'Good places. Well managed.': 'Ebizimbe ebirungi ebiddukanyizibwa obulungi.',
   'The people who call it home.': 'Abantu abasulamu.',
   'Every shilling accounted for.': 'Buli siringi ewandiikiddwa.',
@@ -157,7 +157,7 @@ Object.assign(words, {
   'Select unit': 'Londa ekisenge',
   'No results': 'Tewali bizuuliddwa',
   'Saving…': 'Kitereka…',
-  'Saved to your portfolio.': 'Kiterekeddwa mu biwandiiko byo.',
+  'Saved to your properties.': 'Kiterekeddwa mu biwandiiko byo.',
   'Profile updated.': 'Ebikukwatako bikyusiddwa.',
   'Request failed': 'Kigaanyi. Gezaako nate.',
 });

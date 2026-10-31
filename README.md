@@ -23,7 +23,7 @@ Create your own landlord account. Existing evaluation accounts and records are l
 
 ## Workflows
 
-- Register properties with numbered units and single/double room rates; assign tenants to rooms with monthly rent. Existing nonmonthly agreements retain manual period entry.
+- Register properties with numbered units and single/double room and family-house rates; assign tenants to rooms with monthly rent. Existing nonmonthly agreements retain manual period entry.
 - Find a tenant by name; verify the matched property/room. New tenants must be registered and assigned a room first.
 - Record amount already received and the actual date; calculate whole months upward and show any unpaid balance. First coverage starts on the payment date; returning tenants continue from their previous end. Earlier unpaid periods remain available for top-ups.
 - Preview allocation and selected-period balance, including future covered rent. Nil appears only when that selected-period balance is zero. Surplus becomes advance credit that rolls forward.

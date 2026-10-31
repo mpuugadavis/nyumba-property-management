@@ -112,7 +112,7 @@ export class Accounts {
 
   publicProfile(owner) {
     return this.ledger.one(
-      'SELECT id,email,name,phone,email_verified FROM landlords WHERE id=?',
+      'SELECT l.id,l.email,l.name,l.phone,l.email_verified,COALESCE(e.estate_name,l.name) estate_name FROM landlords l LEFT JOIN estate_profiles e ON e.owner_id=l.id WHERE l.id=?',
       owner,
     );
   }
@@ -185,6 +185,7 @@ export class Accounts {
       email,
       name: text(body.name, 'Name'),
       phone: text(body.phone, 'Telephone', 30),
+      estate_name: text(body.estate_name || body.name, 'Estate name', 160),
     };
     this.ledger.transaction(() => {
       this.ledger.run(
@@ -196,6 +197,11 @@ export class Accounts {
         encoded,
         new Date().toISOString(),
         this.requireVerification ? 0 : 1,
+      );
+      this.ledger.run(
+        'INSERT INTO estate_profiles(owner_id,estate_name) VALUES (?,?)',
+        user.id,
+        user.estate_name,
       );
       this.ledger.audit(user.id, 'account.register', user.id);
     });
@@ -345,6 +351,12 @@ export class Accounts {
     const phone = text(body.phone, 'Telephone', 30);
     this.ledger.transaction(() => {
       this.ledger.run('UPDATE landlords SET name=?,phone=? WHERE id=?', name, phone, owner);
+      if (body.estate_name !== undefined)
+        this.ledger.run(
+          'INSERT INTO estate_profiles(owner_id,estate_name) VALUES (?,?) ON CONFLICT(owner_id) DO UPDATE SET estate_name=excluded.estate_name',
+          owner,
+          text(body.estate_name, 'Estate name', 160),
+        );
       this.ledger.audit(owner, 'account.profile_updated', owner);
     });
     return this.publicProfile(owner);

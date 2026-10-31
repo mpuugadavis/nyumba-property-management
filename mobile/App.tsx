@@ -26,6 +26,7 @@ import Rent from './src/Rent';
 import Receipt from './src/Receipt';
 import Documents from './src/Documents';
 import Login from './src/Login';
+import Hardware from './src/Hardware';
 
 const tabs = [
   'Overview',
@@ -59,6 +60,8 @@ export default function App() {
     [prefs, setPrefs] = useState({ dark: false, language: 'en' }),
     [sheet, setSheet] = useState<Row | null>(null),
     [query, setQuery] = useState(''),
+    [tenantFilter, setTenantFilter] = useState('all'),
+    [tenantSort, setTenantSort] = useState('name'),
     [report, setReport] = useState<Row | null>(null),
     [from, setFrom] = useState(''),
     [to, setTo] = useState('');
@@ -155,6 +158,7 @@ export default function App() {
         input('district', 'District'),
         select('type', 'Property type', [
           { value: 'Residential', label: 'Residential' },
+          { value: 'Family house', label: 'Full family house' },
           { value: 'Commercial', label: 'Commercial' },
           { value: 'Mixed use', label: 'Mixed use' },
         ]),
@@ -166,8 +170,9 @@ export default function App() {
               input('unit_prefix', 'Unit prefix (optional)', undefined, false),
             ]
           : []),
-        input('single_rent', 'Single room monthly rent (UGX)', 'number', !item),
+        input('single_rent', 'Single room monthly rent (UGX)', 'number', false),
         input('double_rent', 'Double room monthly rent (UGX)', 'number', false),
+        input('house_rent', 'Full family house monthly rent (UGX)', 'number', false),
         ...(item ? [input('archived', 'Archive property', 'boolean', false)] : []),
       ],
       item
@@ -207,40 +212,90 @@ export default function App() {
         select('unit_type', 'Room type', [
           { value: 'single', label: 'Single room' },
           { value: 'double', label: 'Double room' },
+          { value: 'house', label: 'Full family house' },
         ]),
         input('rent', 'Monthly reference rent (UGX)', 'number'),
         ...(item ? [input('unavailable', 'Mark unit unavailable', 'boolean', false)] : []),
       ],
       item
         ? { ...item }
-        : { property_id: first.id, unit_type: 'single', rent: first.single_rent || '' },
+        : {
+            property_id: first.id,
+            unit_type: first.type === 'Family house' ? 'house' : 'single',
+            rent: (first.type === 'Family house' ? first.house_rent : first.single_rent) || '',
+          },
       item ? 'PUT' : 'POST',
       (body: Row, key: string) => {
         if (key === 'unit_type' || key === 'property_id') {
           const selected = data.properties.find(
             (r: Row) => r.id === (body.property_id || item?.property_id),
           );
-          const rate = selected?.[body.unit_type === 'double' ? 'double_rent' : 'single_rent'];
+          const rate =
+            selected?.[
+              body.unit_type === 'house'
+                ? 'house_rent'
+                : body.unit_type === 'double'
+                  ? 'double_rent'
+                  : 'single_rent'
+            ];
           body.rent = rate ? String(rate) : '';
         }
         return body;
       },
     );
   };
-  const tenantForm = (item?: Row) =>
+  const tenantForm = (item?: Row) => {
+    const portfolio = data;
+    if (!portfolio) return;
+    const rooms = portfolio.units.filter(
+      (u: Row) =>
+        !u.unavailable &&
+        !portfolio.properties.find((p: Row) => p.id === u.property_id)?.archived &&
+        !portfolio.tenancies.some(
+          (n: Row) => n.unit_id === u.id && (!n.end_date || n.end_date > portfolio.today),
+        ),
+    );
+    if (!item && !rooms.length) {
+      setNotice('Add an available room before registering a new tenant and recording cash rent.');
+      setTab('Properties');
+      return;
+    }
     saveForm(
-      item ? 'Edit tenant' : 'Add tenant',
+      item ? 'Edit tenant' : 'Add tenant and record cash rent',
       '/api/tenants' + (item ? '/' + item.id : ''),
       [
         input('name', 'Tenant name'),
         input('phone', 'Telephone'),
+        ...(!item
+          ? [
+              select('unit_id', 'Room / unit', [
+                { value: '', label: 'Choose a room' },
+                ...rooms.map((u: Row) => ({
+                  value: u.id,
+                  label:
+                    (portfolio.properties.find((p: Row) => p.id === u.property_id)?.name || '') +
+                    ' · ' +
+                    u.number +
+                    ' · ' +
+                    money(u.rent) +
+                    '/month',
+                })),
+              ]),
+              input('start_date', 'Move-in date (YYYY-MM-DD)'),
+            ]
+          : []),
         input('emergency_name', 'Emergency contact name', undefined, false),
         input('emergency_phone', 'Emergency telephone', undefined, false),
         input('notes', 'Notes (optional)', 'notes', false),
       ],
-      item || {},
+      item || { unit_id: '', start_date: portfolio.today },
       item ? 'PUT' : 'POST',
     );
+  };
+  const rentFor = async (id: string) => {
+    const rental = await client.request('/api/tenancies/' + id + '/rent-context');
+    setSheet({ kind: 'rent', title: 'Record cash rent received', initialRental: rental });
+  };
   const assign = () => {
     if (!data?.tenants.length || !data?.units.length) {
       setNotice('Register a tenant and a unit first.');
@@ -308,11 +363,22 @@ export default function App() {
     setSheet({ kind: 'receipt', title: 'Receipt', receipt });
     setNotice('Rent record saved.');
     refresh().catch(() =>
-      setNotice('Receipt saved. Refresh the portfolio when your connection returns.'),
+      setNotice('Receipt saved. Refresh the properties when your connection returns.'),
     );
   };
-  const visibleTenants =
-    data?.tenants.filter((r: Row) => r.name.toLowerCase().includes(query.toLowerCase())) || [];
+  const visibleTenants = (data?.tenants || [])
+    .filter(
+      (r: Row) =>
+        r.name.toLowerCase().includes(query.toLowerCase()) &&
+        (tenantFilter === 'all' ||
+          (tenantFilter === 'outstanding' ? r.outstanding_balance > 0 : !r.outstanding_balance)),
+    )
+    .sort((a: Row, b: Row) =>
+      tenantSort === 'balance'
+        ? (b.outstanding_balance || 0) - (a.outstanding_balance || 0) ||
+          a.name.localeCompare(b.name)
+        : a.name.localeCompare(b.name),
+    );
   return (
     <SafeAreaProvider>
       <Ui.Provider value={{ p, t }}>
@@ -324,7 +390,7 @@ export default function App() {
             <Login signed={signed} notice={notice} />
           ) : (
             <>
-              <WorkspaceHeader name={user.name} busy={busy} refresh={() => act(refresh)} />
+              <WorkspaceHeader name={user.estate_name || user.name} busy={busy} refresh={() => act(refresh)} />
               <ScrollView
                 keyboardShouldPersistTaps="handled"
                 refreshControl={
@@ -351,7 +417,15 @@ export default function App() {
                   <>
                     {tab === 'Overview' && (
                       <>
-                        <Dashboard data={data} />
+                        <Dashboard
+                          data={data}
+                          onOutstanding={() => {
+                            setTab('Tenants');
+                            setTenantFilter('outstanding');
+                            setTenantSort('balance');
+                            setQuery('');
+                          }}
+                        />
                         <Btn
                           onPress={() => setSheet({ kind: 'rent', title: 'Record rent received' })}
                         >
@@ -408,7 +482,11 @@ export default function App() {
                                 <Card key={u.id} style={{ backgroundColor: p.bg }}>
                                   <Txt style={{ fontWeight: '700' }}>
                                     Unit {u.number} ·{' '}
-                                    {u.unit_type === 'double' ? 'Double room' : 'Single room'}
+                                    {u.unit_type === 'house'
+                                      ? 'Full family house'
+                                      : u.unit_type === 'double'
+                                        ? 'Double room'
+                                        : 'Single room'}
                                   </Txt>
                                   <Txt>{money(u.rent)} per month</Txt>
                                   <Txt muted>
@@ -444,11 +522,40 @@ export default function App() {
                         <Btn secondary onPress={assign}>
                           Assign room
                         </Btn>
+                        <Choices
+                          label="Show tenants"
+                          value={tenantFilter}
+                          onChange={setTenantFilter}
+                          options={[
+                            { value: 'all', label: 'All tenants' },
+                            { value: 'outstanding', label: 'With outstanding rent' },
+                            { value: 'clear', label: 'No outstanding rent' },
+                          ]}
+                        />
+                        <Choices
+                          label="Sort tenants"
+                          value={tenantSort}
+                          onChange={setTenantSort}
+                          options={[
+                            { value: 'name', label: 'Name A–Z' },
+                            { value: 'balance', label: 'Highest balance first' },
+                          ]}
+                        />
                         <Field label="Search tenants" value={query} onChange={setQuery} />
+                        {!visibleTenants.length && (
+                          <Card>
+                            <Txt>No tenants match this filter.</Txt>
+                          </Card>
+                        )}
                         {visibleTenants.map((tenant: Row) => (
                           <Card key={tenant.id}>
                             <Txt big>{tenant.name}</Txt>
                             <Txt>{tenant.phone}</Txt>
+                            <Txt>
+                              {tenant.outstanding_balance > 0
+                                ? 'Unpaid balance: ' + money(tenant.outstanding_balance)
+                                : 'No outstanding rent'}
+                            </Txt>
                             {data.tenancies
                               .filter((n: Row) => n.tenant_id === tenant.id)
                               .map((n: Row) => {
@@ -467,6 +574,13 @@ export default function App() {
                                     </Txt>
                                     {(!n.end_date || n.end_date > data.today) && (
                                       <>
+                                        <Btn
+                                          secondary
+                                          disabled={busy}
+                                          onPress={() => act(() => rentFor(n.id))}
+                                        >
+                                          Record cash received
+                                        </Btn>
                                         <Btn
                                           secondary
                                           onPress={() =>
@@ -652,6 +766,7 @@ export default function App() {
                     )}
                     {tab === 'Settings' && (
                       <>
+                        <Hardware />
                         <Card>
                           <Txt big>{t('Settings')}</Txt>
                           <Choices
@@ -678,8 +793,16 @@ export default function App() {
                               saveForm(
                                 'Account details',
                                 '/api/profile',
-                                [input('name', 'Your full name'), input('phone', 'Telephone')],
-                                { name: user.name, phone: user.phone },
+                                [
+                                  input('name', 'Your full name'),
+                                  input('estate_name', 'Estate name (receipt header)'),
+                                  input('phone', 'Telephone'),
+                                ],
+                                {
+                                  name: user.name,
+                                  estate_name: user.estate_name || user.name,
+                                  phone: user.phone,
+                                },
                                 'PUT',
                               )
                             }
@@ -758,11 +881,35 @@ export default function App() {
                     <Form
                       key={sheet.path + sheet.title}
                       fields={sheet.fields}
+                      label={
+                        sheet.path === '/api/tenants' && sheet.method === 'POST'
+                          ? 'Save tenant and record cash rent'
+                          : 'Save'
+                      }
                       initial={sheet.initial}
                       change={sheet.change}
                       submit={async (body) => {
                         const result = await client.request(sheet.path, body, sheet.method);
                         setSheet(null);
+                        if (
+                          (sheet.path === '/api/tenants' && result.tenancy_id) ||
+                          sheet.path === '/api/tenancies'
+                        ) {
+                          setNotice('Tenant and room saved. Record the cash already received.');
+                          await refresh().catch(() =>
+                            setNotice(
+                              'Tenant saved. Refresh the properties when the connection returns.',
+                            ),
+                          );
+                          try {
+                            await rentFor(result.tenancy_id || result.id);
+                          } catch {
+                            setNotice(
+                              'Tenant and room saved. Open their tenant card to record rent when the connection returns.',
+                            );
+                          }
+                          return;
+                        }
                         if (sheet.path === '/api/password') {
                           await client.forgetToken();
                           setUser(null);
@@ -778,6 +925,7 @@ export default function App() {
                   )}
                   {sheet.kind === 'rent' && (
                     <Rent
+                      initialRental={sheet.initialRental}
                       owner={user.id}
                       day={data?.today || ''}
                       charges={data?.charges || []}

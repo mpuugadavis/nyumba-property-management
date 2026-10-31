@@ -58,9 +58,18 @@ export function EntityEditor({
           <Input
             label="Single room monthly rent (UGX)"
             name="single_rent"
-            value={item.single_rent}
+            value={item.single_rent || ''}
+            required={false}
             type="number"
             min="1"
+          />
+          <Input
+            label="Full family house monthly rent (UGX)"
+            name="house_rent"
+            value={item.house_rent || ''}
+            type="number"
+            min="1"
+            required={false}
           />
           <Input
             label="Double room monthly rent (UGX)"
@@ -75,6 +84,7 @@ export function EntityEditor({
             {tr('Property type')}
             <select name="type" defaultValue={item.type}>
               <option value="Residential">{tr('Residential')}</option>
+              <option value="Family house">Full family house</option>
               <option value="Commercial">{tr('Commercial')}</option>
               <option value="Mixed use">{tr('Mixed use')}</option>
             </select>
@@ -99,7 +109,13 @@ export function EntityEditor({
               onChange={(e) => {
                 const property = properties.find((p: Row) => p.id === item.property_id);
                 const rate =
-                  property?.[e.target.value === 'double' ? 'double_rent' : 'single_rent'];
+                  property?.[
+                    e.target.value === 'house'
+                      ? 'house_rent'
+                      : e.target.value === 'double'
+                        ? 'double_rent'
+                        : 'single_rent'
+                  ];
                 const input = e.currentTarget.form?.elements.namedItem(
                   'rent',
                 ) as HTMLInputElement | null;
@@ -108,6 +124,7 @@ export function EntityEditor({
             >
               <option value="single">{tr('Single room')}</option>
               <option value="double">{tr('Double room')}</option>
+              <option value="house">Full family house</option>
             </select>
           </label>
           <Input
@@ -580,6 +597,30 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
   return (
     <div className="settings-grid">
       <section className="panel report-panel">
+        <h2>Printer and receipt setup</h2>
+        <p className="small muted">
+          Choose A4 or 58/80 mm receipt PDFs. Print using your computer or phone’s compatible
+          printer service. USB, Wi-Fi and Bluetooth support depends on the installed driver and
+          printer model.
+        </p>
+        <div className="heading-actions" style={{ flexWrap: 'wrap' }}>
+          {['A4', '58mm', '80mm'].map((paper) => (
+            <a
+              key={paper}
+              className="secondary"
+              href={'/api/printing/test?paper=' + paper}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Test {paper} PDF
+            </a>
+          ))}
+        </div>
+        <p className="small muted">
+          Test pages are marked NOT A RENT RECEIPT and create no financial records.
+        </p>
+      </section>
+      <section className="panel report-panel">
         <h2>{tr('Account details')}</h2>
         <p className="small muted">Email: {user.email}</p>
         <form
@@ -589,6 +630,11 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
           })}
         >
           <Input label="Your full name" name="name" value={user.name} />
+          <Input
+            label="Estate name (receipt header)"
+            name="estate_name"
+            value={user.estate_name || user.name}
+          />
           <Input label="Telephone" name="phone" value={user.phone} type="tel" />
           <button className="primary" disabled={busy}>
             {tr('Save profile')}

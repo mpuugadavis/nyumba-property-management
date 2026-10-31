@@ -113,6 +113,7 @@ export class Ledger {
     for (const [table, column, definition] of [
       ['properties', 'single_rent', 'INTEGER'],
       ['properties', 'double_rent', 'INTEGER'],
+      ['properties', 'house_rent', 'INTEGER'],
       ['units', 'unit_type', "TEXT NOT NULL DEFAULT 'single'"],
     ]) {
       if (!this.all(`PRAGMA table_info(${table})`).some((c) => c.name === column))
@@ -177,6 +178,7 @@ export class Ledger {
   }
   create(owner, kind, body) {
     const id = randomUUID();
+    let createdTenancyId;
     return this.transaction(() => {
       if (kind === 'properties') {
         this.run(
@@ -195,7 +197,17 @@ export class Ledger {
             body.double_rent ? money(Number(body.double_rent)) : null,
             id,
           );
+        if (body.house_rent)
+          this.run(
+            'UPDATE properties SET house_rent=? WHERE id=?',
+            money(Number(body.house_rent)),
+            id,
+          );
         if (body.unit_count !== undefined) {
+          if (body.type === 'Family house' && !body.house_rent)
+            throw new Error('Enter the full family house monthly rent.');
+          if (body.type !== 'Family house' && !body.single_rent)
+            throw new Error('Enter the single room monthly rent for the initial numbered units.');
           const count = Number(body.unit_count),
             start = Number(body.unit_start ?? 1),
             padding = Number(body.unit_padding ?? 3),
@@ -216,8 +228,8 @@ export class Ledger {
             this.create(owner, 'units', {
               property_id: id,
               number: prefix + String(start + i).padStart(padding, '0'),
-              rent: Number(body.single_rent),
-              unit_type: 'single',
+              rent: Number(body.type === 'Family house' ? body.house_rent : body.single_rent),
+              unit_type: body.type === 'Family house' ? 'house' : 'single',
             });
         }
       } else if (kind === 'units') {
@@ -232,8 +244,8 @@ export class Ledger {
           money(body.rent),
         );
         const roomType = body.unit_type || 'single';
-        if (!['single', 'double'].includes(roomType))
-          throw new Error('Select single or double room');
+        if (!['single', 'double', 'house'].includes(roomType))
+          throw new Error('Select a single room, double room or family house');
         this.run('UPDATE units SET unit_type=? WHERE id=?', roomType, id);
       } else if (kind === 'tenants') {
         this.run(
@@ -246,6 +258,17 @@ export class Ledger {
           String(body.emergency_phone || '').slice(0, 30),
           String(body.notes || '').slice(0, 1000),
         );
+        if (body.unit_id) {
+          const room = this.owned('units', body.unit_id, owner);
+          createdTenancyId = this.create(owner, 'tenancies', {
+            tenant_id: id,
+            unit_id: room.id,
+            start_date: body.start_date || today(),
+            billing_start: body.start_date || today(),
+            rent: body.rent === undefined || body.rent === '' ? room.rent : body.rent,
+            frequency: 1,
+          }).id;
+        }
       } else if (kind === 'tenancies') {
         const unit = this.owned('units', body.unit_id, owner);
         const property = this.owned('properties', unit.property_id, owner);
@@ -272,7 +295,7 @@ export class Ledger {
         this.generate(owner, today());
       } else throw new Error('Unsupported record type');
       this.audit(owner, `create.${kind}`, id);
-      return { id };
+      return { id, ...(createdTenancyId ? { tenancy_id: createdTenancyId } : {}) };
     });
   }
   openCharges(owner, tenancy) {
@@ -771,6 +794,9 @@ export class Ledger {
       const snapshot = {
         financial_version: 2,
         ...details,
+        estate_name:
+          this.one('SELECT estate_name FROM estate_profiles WHERE owner_id=?', owner)
+            ?.estate_name || details.landlord,
         number,
         issued,
         payment_id: id,
@@ -915,6 +941,13 @@ export class Ledger {
             id,
             owner,
           );
+        if (body.house_rent)
+          this.run(
+            'UPDATE properties SET house_rent=? WHERE id=? AND owner_id=?',
+            money(Number(body.house_rent)),
+            id,
+            owner,
+          );
       } else if (kind === 'units') {
         const unavailable =
           body.unavailable === undefined ? old.unavailable : Number(Boolean(body.unavailable));
@@ -937,7 +970,7 @@ export class Ledger {
           owner,
         );
         const roomType = body.unit_type ?? old.unit_type;
-        if (!['single', 'double'].includes(roomType))
+        if (!['single', 'double', 'house'].includes(roomType))
           throw new Error('Select single or double room');
         this.run('UPDATE units SET unit_type=? WHERE id=? AND owner_id=?', roomType, id, owner);
       } else if (kind === 'tenants') {
@@ -963,14 +996,9 @@ export class Ledger {
       if (end <= t.start_date) throw new Error('Move-out date must be after move-in');
       if (t.end_date && end > t.end_date)
         throw new Error('The end date cannot extend a closed room assignment');
-      const latest = this.suggestRentPeriod(owner, id).previous_period_end;
-      if (latest && latest > end)
-        throw new Error(
-          'Recorded rent extends beyond this move-out date. Correct the affected record before ending the room assignment.',
-        );
       for (const c of this.openCharges(owner, id).filter((c) => c.period_start >= end)) {
-        if (c.balance !== c.amount)
-          throw new Error('Future rent is already allocated. Review those records first.');
+        // Paid allocations and their original coverage remain part of the cash history.
+        if (c.balance !== c.amount) continue;
         this.run(
           'INSERT INTO charge_voids VALUES (?,?,?,?)',
           c.id,
@@ -980,7 +1008,10 @@ export class Ledger {
         );
       }
       this.run('UPDATE tenancies SET end_date=? WHERE id=? AND owner_id=?', end, id, owner);
-      this.audit(owner, 'tenancy.end', id, { end_date: end });
+      this.audit(owner, 'tenancy.end', id, {
+        end_date: end,
+        recorded_coverage_end: this.suggestRentPeriod(owner, id).previous_period_end,
+      });
       return { id, end_date: end };
     });
   }
@@ -1147,11 +1178,21 @@ export class Ledger {
       .reduce((s, p) => s + this.credit(p.id), 0);
     for (const total of [cash, billed, balance, credit]) {
       if (!Number.isSafeInteger(total))
-        throw new Error('Portfolio aggregate exceeds safe integer range');
+        throw new Error('Properties aggregate exceeds safe integer range');
     }
     const current = tenancies.filter(
       (t) => t.start_date <= today() && (!t.end_date || t.end_date > today()),
     );
+    const tenancyTenants = new Map(tenancies.map((t) => [t.id, t.tenant_id]));
+    const balances = new Map();
+    const overdueTenants = new Set();
+    for (const charge of charges) {
+      if (charge.balance <= 0) continue;
+      const tenantId = tenancyTenants.get(charge.tenancy_id);
+      if (!tenantId) continue;
+      balances.set(tenantId, (balances.get(tenantId) || 0) + charge.balance);
+      if (charge.due_date < today()) overdueTenants.add(tenantId);
+    }
     const occupied = new Set(current.map((t) => t.unit_id)).size;
     const unavailable = units.filter((u) => u.unavailable).length;
     const monthlyExpected = current.reduce(
@@ -1161,7 +1202,7 @@ export class Ledger {
     return {
       properties,
       units,
-      tenants,
+      tenants: tenants.map((t) => ({ ...t, outstanding_balance: balances.get(t.id) || 0 })),
       tenancies,
       charges,
       payments,
@@ -1176,6 +1217,8 @@ export class Ledger {
         unavailable,
         occupancy: units.length ? Math.round((occupied / units.length) * 100) : 0,
         expected_monthly: Math.round(monthlyExpected),
+        outstanding_tenants: balances.size,
+        overdue_tenants: overdueTenants.size,
       },
       today: today(),
       refreshed_at: this.one('SELECT refreshed_at FROM billing_state WHERE owner_id=?', owner)

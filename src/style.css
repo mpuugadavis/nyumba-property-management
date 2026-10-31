@@ -1183,12 +1183,12 @@ td strong {
 }
 .paper-58mm {
   width: 58mm;
-  padding: 4mm;
+  padding: 5mm;
   font-size: 10px;
 }
 .paper-80mm {
   width: 80mm;
-  padding: 5mm;
+  padding: 4mm;
 }
 .paper-58mm dl,
 .paper-80mm dl {
@@ -1599,10 +1599,10 @@ td strong {
     flex-wrap: wrap;
   }
   .paper-58mm {
-    padding: 4mm;
+    padding: 5mm;
   }
   .paper-80mm {
-    padding: 5mm;
+    padding: 4mm;
   }
   .auth-shell {
     display: block;
@@ -1921,7 +1921,7 @@ td strong {
   }
   .paper-58mm {
     width: 58mm;
-    padding: 3mm;
+    padding: 5mm;
   }
   .paper-80mm {
     width: 80mm;
@@ -2037,4 +2037,45 @@ td strong {
 }
 :root[data-theme='dark'] .receipt .notice {
   color: #172b3b;
+}
+
+/* Clear estate-branded receipts on A4 and thermal paper. */
+.receipt-brand strong {
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.receipt dl {
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 16px 24px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 24px;
+}
+.receipt dt {
+  font-size: 10px;
+  font-weight: 600;
+}
+.receipt dd {
+  min-width: 0;
+  font-size: 12px;
+}
+.paper-58mm .receipt-brand,
+.paper-80mm .receipt-brand {
+  font-size: 20px;
+}
+.paper-58mm dl,
+.paper-80mm dl {
+  display: block;
+}
+.paper-58mm dt,
+.paper-80mm dt {
+  margin-top: 12px;
+}
+@media (max-width: 720px) {
+  .receipt:not(.paper-58mm):not(.paper-80mm) dl {
+    grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.2fr);
+    gap: 14px;
+  }
 }

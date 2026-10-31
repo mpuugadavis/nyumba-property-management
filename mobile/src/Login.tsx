@@ -16,6 +16,7 @@ export default function Login({
     [confirm, setConfirm] = useState(''),
     [code, setCode] = useState(''),
     [name, setName] = useState(''),
+    [estateName, setEstateName] = useState(''),
     [phone, setPhone] = useState(''),
     [message, setMessage] = useState(notice),
     [busy, setBusy] = useState(false);
@@ -48,10 +49,11 @@ export default function Login({
         setMessage('Password updated. Sign in with your new password.');
         return;
       }
+      if (register && !estateName.trim()) throw Error('Enter your estate name.');
       const result = await client.request('/api/mobile/' + mode, {
         email,
         password,
-        ...(register ? { name, phone } : {}),
+        ...(register ? { name, phone, estate_name: estateName } : {}),
       });
       if (result.profile.verification_required) {
         change('login');
@@ -142,6 +144,11 @@ export default function Login({
           {register && (
             <>
               <Field label="Your full name" value={name} onChange={setName} />
+              <Field
+                label="Estate name (receipt header)"
+                value={estateName}
+                onChange={setEstateName}
+              />
               <Field label="Telephone" value={phone} onChange={setPhone} />
             </>
           )}

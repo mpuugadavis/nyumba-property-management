@@ -8,7 +8,7 @@ import { Ledger, today } from './ledger.mjs';
 import { Accounts, passwordHash, configuredMailer } from './auth.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
-import { receiptPdf, reportPdf } from './pdf.mjs';
+import { receiptPdf, reportPdf, printerTestPdf } from './pdf.mjs';
 import { backupKey, createBackup, pruneBackups } from './backup.mjs';
 
 export { passwordHash };
@@ -304,7 +304,33 @@ export function createApp(ledger, frontend, options = {}) {
         ledger.audit(owner, 'account.export', owner);
         return attachment(payload, 'application/json; charset=utf-8', 'nyumba-account-export.json');
       }
+      if (req.method === 'GET' && path === '/api/printing/test')
+        return attachment(
+          await printerTestPdf(url.searchParams.get('paper') || 'A4'),
+          'application/pdf',
+          'nyumba-printer-test.pdf',
+        );
       if (req.method === 'GET' && path === '/api/portfolio') return reply(ledger.portfolio(owner));
+      const rentContext = path.match(/^\/api\/tenancies\/([\w-]+)\/rent-context$/);
+      if (req.method === 'GET' && rentContext) {
+        ledger.owned('tenancies', rentContext[1], owner);
+        const rental = ledger.one(
+          'SELECT n.*,t.name tenant_name,t.phone,u.number unit,p.name property FROM tenancies n JOIN tenants t ON t.id=n.tenant_id JOIN units u ON u.id=n.unit_id JOIN properties p ON p.id=u.property_id WHERE n.id=? AND n.owner_id=? AND t.owner_id=? AND u.owner_id=? AND p.owner_id=?',
+          rentContext[1],
+          owner,
+          owner,
+          owner,
+          owner,
+        );
+        if (!rental) throw fail('Rental not found', 404);
+        if (rental.end_date && rental.end_date <= today())
+          throw fail('This room assignment has ended');
+        return reply({
+          ...rental,
+          rent: ledger.rentAt(owner, rental.id, today()),
+          ...ledger.suggestRentPeriod(owner, rental.id),
+        });
+      }
       if (req.method === 'GET' && path === '/api/tenants/search') {
         const query = (url.searchParams.get('q') || '').trim();
         if (query.length < 2) return reply({ tenants: [], next_cursor: null });
