@@ -66,7 +66,10 @@ export class Accounts {
     this.secureCookies = Boolean(options.secureCookies);
     this.requireVerification = Boolean(options.requireEmailVerification);
     this.sendMail = options.sendMail || null;
-    ledger.db.exec(readFileSync(new URL('./security-schema.sql', import.meta.url), 'utf8'));
+    ledger.db.exec(
+      ledger.schemas?.security ||
+        readFileSync(new URL('./security-schema.sql', import.meta.url), 'utf8'),
+    );
     const columns = ledger.all('PRAGMA table_info(landlords)');
     if (!columns.some((column) => column.name === 'email_verified')) {
       ledger.db.exec('ALTER TABLE landlords ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');

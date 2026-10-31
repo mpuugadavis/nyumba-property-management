@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
-const address = 'http://127.0.0.1:4173/';
+const hosted = process.env.NYUMBA_HOSTED_URL || '';
+if (hosted && !/^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(hosted))
+  throw new Error('Use the HTTPS Nyumba hosting address');
+const address = hosted ? hosted.replace(/\/$/, '') + '/' : 'http://127.0.0.1:4173/';
 function openBrowser() {
   if (process.platform === 'win32')
     spawn('powershell.exe', ['-NoProfile', '-Command', `Start-Process '${address}'`], {
@@ -14,6 +17,11 @@ function openBrowser() {
       stdio: 'ignore',
     }).unref();
   else console.log(`Open ${address}`);
+}
+if (hosted) {
+  console.log('Opening the hosted Nyumba system. Your local database is retained as a backup.');
+  openBrowser();
+  process.exit(0);
 }
 try {
   const response = await fetch(address + 'api/health', { signal: AbortSignal.timeout(2000) });

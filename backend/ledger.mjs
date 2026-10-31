@@ -104,8 +104,12 @@ export function inWords(n) {
 
 export class Ledger {
   constructor(path = ':memory:') {
-    this.db = new DatabaseSync(path);
-    this.db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+    const options = typeof path === 'object' ? path : {};
+    this.schemas = options.schemas || {};
+    this.db = options.db || new DatabaseSync(path);
+    this.db.exec(
+      this.schemas.main || readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'),
+    );
     for (const [table, column, definition] of [
       ['properties', 'single_rent', 'INTEGER'],
       ['properties', 'double_rent', 'INTEGER'],
@@ -130,6 +134,16 @@ export class Ledger {
   }
   transaction(fn) {
     if (this.transactionDepth) return fn();
+    if (this.db.transactionSync) {
+      return this.db.transactionSync(() => {
+        this.transactionDepth = 1;
+        try {
+          return fn();
+        } finally {
+          this.transactionDepth = 0;
+        }
+      });
+    }
     this.db.exec('BEGIN IMMEDIATE');
     this.transactionDepth = 1;
     try {

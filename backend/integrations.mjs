@@ -6,7 +6,10 @@ export const integrationError = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 export function integrationSchema(ledger) {
-  ledger.db.exec(readFileSync(new URL('./integration-schema.sql', import.meta.url), 'utf8'));
+  ledger.db.exec(
+    ledger.schemas?.integration ||
+      readFileSync(new URL('./integration-schema.sql', import.meta.url), 'utf8'),
+  );
 }
 export function brevoMailer(env = process.env, fetcher = fetch) {
   if (!env.BREVO_API_KEY || !env.MAIL_FROM || !env.PUBLIC_ORIGIN) return null;

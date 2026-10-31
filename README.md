@@ -27,15 +27,15 @@ Create your own landlord account. Existing evaluation accounts and records are l
 - Find a tenant by name; verify the matched property/room. New tenants must be registered and assigned a room first.
 - Record amount already received and the actual date; calculate whole months upward and show any unpaid balance. First coverage starts on the payment date; returning tenants continue from their previous end. Earlier unpaid periods remain available for top-ups.
 - Preview allocation and selected-period balance, including future covered rent. Nil appears only when that selected-period balance is zero. Surplus becomes advance credit that rolls forward.
-- Retrieve immutable receipts with short new numbers and blank landlord signature/date spaces. Download A4/58mm/80mm PDFs, reprint or send the actual PDF through configured Meta WhatsApp services; confirmed delivery requires a signed status webhook.
+- Retrieve immutable receipts with short new numbers and blank landlord signature/date spaces. Download A4/58mm/80mm PDFs, reprint or manually share the actual PDF through WhatsApp. Paid API messaging is disabled.
 - Correct an erroneous manual record with a mandatory reason. The original receipt remains marked corrected; totals use its replacement. There is no payment reversal feature.
 - Edit property/unit/tenant details, archive inactive properties, mark unoccupied units unavailable, end room assignments and set future effective rent changes.
 - Filter daily/monthly/annual/property/tenant reports; download CSV/PDF statements. Cash uses actual payment dates; charge balances are current unpaid amounts for the filtered due dates.
-- Manage profile/password, export data and use Brevo verification/recovery email. Choose Luganda/English and dark/light settings; receipts stay English. Private tenant documents use configured R2 storage. In-app reminders and billing catch-up are idempotent.
+- Manage profile/password, export data and use Brevo verification/recovery email. Choose Luganda/English and dark/light settings; receipts stay English. Private tenant documents use private SQLite-backed storage on the free hosted service, with a 50 MB total quota; the alternative Node service supports R2. In-app reminders and billing catch-up are idempotent.
 
 ## Android phone app
 
-The signed Android APK is built from [android-app](android-app/README.md). It connects to a hosted HTTPS Nyumba backend through a native Android client, with a server setup screen and native PDF sharing/document pickers. Android 8.0 or newer is required. The APK has been compiled and signature-verified; phone and live-host acceptance remain pending. It does not contain a database or provider credentials and does not provide offline financial writes.
+The standalone React Native Android app lives in [mobile](mobile/README.md). Version 0.2.0 opens directly to its bundled login screen and connects to https://nyumba-rent.mpuugadavis67.workers.dev. Android 7 or newer is required. The signed release APK is built and signature-verified; physical-phone acceptance remains pending. Financial writes require internet.
 
 ## Verify
 
@@ -56,7 +56,7 @@ npm run check:production
 npm start
 ```
 
-Missing production settings deliberately block startup. `.env.example` contains names/examples only; use your host's secret settings and never commit real secrets. [Operations and restore guide](docs/OPERATIONS.md) covers backup, migration, rollback and release checks. No deployment or paid provider activation has occurred.
+Missing production settings deliberately block startup. `.env.example` contains names/examples only; use your host's secret settings and never commit real secrets. [Operations and restore guide](docs/OPERATIONS.md) covers backup, migration, rollback and release checks. The free Cloudflare deployment is live; see [free hosting](docs/FREE-HOSTING.md). The Node/Docker instructions above describe the alternative self-hosted service. No paid plan was activated.
 
 AppDeploy's SDK identity/database contracts differ from this persistent Node/SQLite backend. This backend cannot be submitted unchanged to AppDeploy. A hosted integration must be implemented and tested if AppDeploy is the required host. The Docker candidate is a single-writer persistent service, not a horizontally scaled database architecture.
 
@@ -64,6 +64,6 @@ AppDeploy's SDK identity/database contracts differ from this persistent Node/SQL
 
 Runtime data, backup keys, encrypted backups, credentials, node_modules and build outputs are ignored. Founder-owned source: https://github.com/mpuugadavis/nyumba-property-management (private).
 
-Private ID uploads, WhatsApp PDF delivery and Brevo email are implemented but require provider configuration and live acceptance checks. See [provider setup](docs/INTEGRATIONS.md) and [feature/technology summary](docs/FEATURE-UPDATE.md). Some longer UI prose remains English and needs translation/native Luganda review. Native Android, physically verified Bluetooth printing and reliable offline writes remain outside this release. The manifest supports online installation conveniences only. Off-device recovery, privacy/legal review and actual-host acceptance still require real configuration and evidence.
+Private ID uploads, WhatsApp PDF delivery and Brevo email are implemented but require provider configuration and live acceptance checks. See [provider setup](docs/INTEGRATIONS.md) and [feature/technology summary](docs/FEATURE-UPDATE.md). Some longer UI prose remains English and needs translation/native Luganda review. Native Android is now built; physical phone acceptance, physically verified Bluetooth printing and reliable offline writes remain outstanding. The manifest supports online installation conveniences only. Off-device recovery, privacy/legal review and actual-host acceptance still require real configuration and evidence.
 
 Historical planning and the initial audit remain in docs for traceability; the current release record supersedes their earlier implementation statuses.

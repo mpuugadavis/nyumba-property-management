@@ -1,0 +1,16 @@
+{
+ "name":"nyumba-rent",
+ "account_id":"e6c550d5ed6808820ee301f1bb9d5ee3",
+ "main":"cloud/worker.mjs",
+ "compatibility_date":"2026-10-30",
+ "compatibility_flags":["nodejs_compat"],
+ "workers_dev":true,
+ "define":{"import.meta.url":"\"file:///bundle/nyumba.mjs\""},
+ "assets":{"directory":"./dist","binding":"ASSETS","run_worker_first":true},
+ "durable_objects":{"bindings":[{"name":"LEDGER","class_name":"NyumbaLedger"}]},
+ "migrations":[{"tag":"v1","new_sqlite_classes":["NyumbaLedger"]}],
+ "rules":[{"type":"Text","globs":["**/*.sql"],"fallthrough":true}],
+ "alias":{"node:sqlite":"./cloud/node-sqlite-stub.mjs","pdfkit":"./cloud/pdfkit.mjs","vite":"./cloud/no-vite.mjs"},
+ "vars":{"PUBLIC_ORIGIN":"https://nyumba-rent.mpuugadavis67.workers.dev","DOCUMENTS_ENABLED":"true"},
+ "observability":{"enabled":false}
+}

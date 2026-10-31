@@ -12,7 +12,9 @@ import { receiptPdf, reportPdf } from './pdf.mjs';
 import { backupKey, createBackup, pruneBackups } from './backup.mjs';
 
 export { passwordHash };
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = (import.meta.url || '').startsWith('file:')
+  ? fileURLToPath(new URL('../', import.meta.url))
+  : '/bundle/';
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const csvCell = (value) => {
   let cell = String(value ?? '');
@@ -223,7 +225,19 @@ export function createApp(ledger, frontend, options = {}) {
         .split(',')
         .map((value) => value.trim())
         .at(-1);
-      const ip = trustedProxies.has(remote) && forwarded && isIP(forwarded) ? forwarded : remote;
+      const ip = options.clientIp
+        ? options.clientIp(req)
+        : trustedProxies.has(remote) && forwarded && isIP(forwarded)
+          ? forwarded
+          : remote;
+      if (req.method === 'POST' && ['/api/mobile/login', '/api/mobile/register'].includes(path)) {
+        const action = path.endsWith('/login') ? 'login' : 'register';
+        const result = await accounts[action](body, ip);
+        return reply({
+          profile: result.profile,
+          ...(result.token ? { token: result.token, expires_in: 28800 } : {}),
+        });
+      }
       if (req.method === 'POST' && ['/api/register', '/api/login'].includes(path)) {
         const result = await accounts[path === '/api/register' ? 'register' : 'login'](body, ip);
         if (result.token) res.setHeader('Set-Cookie', accounts.cookie(result.token));
@@ -240,7 +254,14 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(accounts.verifyEmail(body.token));
       if (req.method === 'POST' && path === '/api/verification/request')
         return reply(await accounts.requestVerification(body, ip));
-      const session = accounts.session(req.headers.cookie);
+      const authorization = req.headers.authorization;
+      const bearer =
+        typeof authorization === 'string' ? /^Bearer ([a-f0-9]{64})$/.exec(authorization) : null;
+      const session = authorization
+        ? bearer
+          ? accounts.session(`nyumba_session=${bearer[1]}`)
+          : null
+        : accounts.session(req.headers.cookie);
       if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
       const owner = session.owner_id;
       const tenantDocuments = path.match(/^\/api\/tenants\/([\w-]+)\/documents$/);
@@ -555,7 +576,11 @@ export async function startServer(env = process.env) {
   return { server, ledger, shutdown };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (
+  (import.meta.url || '').startsWith('file:') &&
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === process.argv[1]
+) {
   startServer().catch((error) => {
     console.error(`Nyumba startup failed: ${error.message}`);
     process.exitCode = 1;

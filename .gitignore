@@ -17,3 +17,10 @@ android-app/local.properties
 android-app/**/build/
 *.keystore
 *.jks
+mobile/android/
+mobile/ios/
+.expo/
+mobile/builds/
+cloud/.wrangler/
+.wrangler/
+.dev.vars*

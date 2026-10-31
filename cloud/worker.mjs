@@ -1,0 +1,193 @@
+import { DurableObject } from 'cloudflare:workers';
+import { httpServerHandler } from 'cloudflare:node';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { connect } from 'cloudflare:sockets';
+import { cloudMailer, smtpSession } from './smtp.mjs';
+import { Ledger } from '../backend/ledger.mjs';
+import { createApp } from '../backend/server.mjs';
+import main from '../backend/schema.sql';
+import security from '../backend/security-schema.sql';
+import integration from '../backend/integration-schema.sql';
+import { DurableDatabase, durableDocuments } from './sqlite-adapter.mjs';
+
+const schemas = { main, security, integration };
+const administrative = (request, env) => {
+  if (!env.MIGRATION_TOKEN) return false;
+  const supplied = request.headers.get('authorization') || '';
+  return timingSafeEqual(
+    createHash('sha256').update(supplied).digest(),
+    createHash('sha256')
+      .update('Bearer ' + env.MIGRATION_TOKEN)
+      .digest(),
+  );
+};
+export class NyumbaLedger extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.env = env;
+    this.queue = Promise.resolve();
+    this.database = new DurableDatabase(ctx.storage);
+    this.ledger = new Ledger({ db: this.database, schemas });
+    this.files = durableDocuments(this.database);
+    this.server = createApp(this.ledger, null, {
+      production: true,
+      origin: env.PUBLIC_ORIGIN || '',
+      env,
+      // Storage is enabled after migration confirms any existing documents were transferred.
+      storage: env.DOCUMENTS_ENABLED === 'true' ? this.files : null,
+      sendMail: cloudMailer(connect, env) || false,
+      clientIp: (req) => req.headers['x-nyumba-client-ip'] || 'unknown',
+    });
+    this.handler = httpServerHandler(this.server);
+  }
+  async fetch(request) {
+    let release;
+    const previous = this.queue;
+    this.queue = new Promise((resolve) => (release = resolve));
+    await previous;
+    try {
+      const path = new URL(request.url).pathname;
+      if (path === '/_migration/status' && administrative(request, this.env))
+        return Response.json({
+          landlords: this.ledger.one('SELECT COUNT(*) n FROM landlords').n,
+          payments: this.ledger.one('SELECT COUNT(*) n FROM payments').n,
+          receipts: this.ledger.one('SELECT COUNT(*) n FROM receipts').n,
+          receipt_hash: createHash('sha256')
+            .update(JSON.stringify(this.ledger.all('SELECT id,snapshot FROM receipts ORDER BY id')))
+            .digest('hex'),
+          documents: this.ledger.one(
+            "SELECT COUNT(*) n FROM tenant_documents WHERE status='active'",
+          ).n,
+          files: this.ledger.one('SELECT COUNT(*) n FROM cloud_files').n,
+        });
+      if (
+        path === '/_migration/mail-check' &&
+        request.method === 'POST' &&
+        administrative(request, this.env)
+      ) {
+        try {
+          await smtpSession(connect, this.env);
+          return Response.json({ ok: true, email_sent: false });
+        } catch (error) {
+          return Response.json(
+            {
+              ok: false,
+              email_sent: false,
+              code: error.code || 'unknown',
+              responseCode: error.responseCode || null,
+            },
+            { status: 503 },
+          );
+        }
+      }
+      if (
+        path === '/_migration/import' &&
+        request.method === 'POST' &&
+        administrative(request, this.env)
+      ) {
+        if (
+          this.ledger.one('SELECT COUNT(*) n FROM landlords').n ||
+          this.ledger.one('SELECT COUNT(*) n FROM payments').n
+        )
+          return Response.json(
+            { error: 'The hosted database already contains accounts. Import refused.' },
+            { status: 409 },
+          );
+        const raw = await request.text();
+        if (raw.length > 20 * 1024 * 1024)
+          return new Response('Migration too large', { status: 413 });
+        const payload = JSON.parse(raw);
+        const allowed = new Set(
+          this.ledger
+            .all(
+              "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'cloud_%'",
+            )
+            .map((r) => r.name),
+        );
+        const skip = new Set(['sessions', 'account_tokens', 'auth_limits']);
+        this.ledger.transaction(() => {
+          for (const table of payload.tables) {
+            if (!allowed.has(table.name) || skip.has(table.name)) continue;
+            const columns = this.ledger.all(`PRAGMA table_info(${table.name})`).map((r) => r.name);
+            if (!table.columns.every((c) => columns.includes(c)))
+              throw new Error('Migration columns do not match schema');
+            const insert = `INSERT INTO ${table.name}(${table.columns.join(',')}) VALUES(${table.columns.map(() => '?').join(',')})`;
+            for (const row of table.rows) {
+              if (table.name === 'receipt_sequence')
+                this.ledger.run(
+                  'UPDATE receipt_sequence SET value=? WHERE id=1',
+                  row[table.columns.indexOf('value')],
+                );
+              else if (table.name === 'schema_migrations')
+                this.ledger.run(insert.replace('INSERT INTO', 'INSERT OR IGNORE INTO'), ...row);
+              else this.ledger.run(insert, ...row);
+            }
+          }
+        });
+        await this.ctx.storage.sync();
+        return Response.json({
+          ok: true,
+          payments: this.ledger.one('SELECT COUNT(*) n FROM payments').n,
+          receipts: this.ledger.one('SELECT COUNT(*) n FROM receipts').n,
+        });
+      }
+      if (
+        path === '/_migration/file' &&
+        request.method === 'POST' &&
+        administrative(request, this.env)
+      ) {
+        const raw = await request.text();
+        if (raw.length > 8 * 1024 * 1024) return new Response('File too large', { status: 413 });
+        const payload = JSON.parse(raw);
+        if (
+          !this.ledger.one(
+            "SELECT id FROM tenant_documents WHERE object_key=? AND status='active'",
+            payload.key,
+          )
+        )
+          return new Response('Unknown document', { status: 404 });
+        await this.files.put(payload.key, Buffer.from(payload.base64, 'base64'));
+        await this.ctx.storage.sync();
+        return Response.json({ ok: true });
+      }
+      if (path.startsWith('/_migration/')) return new Response('Not found', { status: 404 });
+      if (!/^https:\/\/[^/]+$/.test(this.env.PUBLIC_ORIGIN || ''))
+        return Response.json({ error: 'Hosted service is not configured yet' }, { status: 503 });
+      const response = await this.handler.fetch(request, this.env, this.ctx);
+      const bytes = await response.arrayBuffer();
+      await this.ctx.storage.sync();
+      return new Response(bytes, { status: response.status, headers: response.headers });
+    } finally {
+      release();
+    }
+  }
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_migration/')) {
+      const headers = new Headers(request.headers);
+      headers.set('x-nyumba-client-ip', request.headers.get('cf-connecting-ip') || 'unknown');
+      return env.LEDGER.get(env.LEDGER.idFromName('nyumba-main')).fetch(
+        new Request(request, { headers }),
+      );
+    }
+    // Assets cannot expose source, .env files, SQLite files or server scripts.
+    if (
+      url.pathname !== '/' &&
+      !url.pathname.startsWith('/assets/') &&
+      !['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)
+    )
+      return new Response('Not found', { status: 404 });
+    const response = await env.ASSETS.fetch(request);
+    const headers = new Headers(response.headers);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Referrer-Policy', 'no-referrer');
+    headers.set('X-Frame-Options', 'DENY');
+    headers.set(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    );
+    return new Response(response.body, { status: response.status, headers });
+  },
+};
