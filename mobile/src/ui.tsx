@@ -77,7 +77,9 @@ export function Btn({
         paddingHorizontal: 16,
         paddingVertical: 12,
         borderRadius: 10,
-        backgroundColor: danger ? p.danger : secondary ? p.soft : p.accent,
+        backgroundColor: danger ? p.danger : secondary ? p.card : p.accent,
+        borderWidth: secondary ? 1 : 0,
+        borderColor: p.line,
         opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
         alignItems: 'center',
         marginVertical: 2,
@@ -93,7 +95,7 @@ export function Btn({
           lineHeight: 20,
           includeFontPadding: false,
           textAlign: 'center',
-          color: danger ? 'white' : secondary ? p.accent : p === light ? 'white' : '#082821',
+          color: danger ? 'white' : secondary ? p.ink : p === light ? 'white' : '#082821',
         }}
       >
         {typeof children === 'string' ? t(children) : children}
