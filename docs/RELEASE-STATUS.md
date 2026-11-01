@@ -1,6 +1,6 @@
 # Hosted readiness — 1 November 2026
 
-The owner confirmed Android 0.7 and password reset work on their phone. Launch sizing is 100 users total. Fixed the Cloudflare readiness probe to validate its deployed asset binding and Durable Object; live verification returned HTTP 200 with both checks true. All 60 tests and the production build pass. Independent backup setup and recovery verification remain open; see DAILY-USE-READINESS.md. Earlier release notes below retain their original test-time limitations.
+The owner confirmed Android 0.7 and password reset work on their phone. Launch sizing is 100 landlords; tenants are managed records and do not sign in. Fixed the Cloudflare readiness probe to validate its deployed asset binding and Durable Object; live verification returned HTTP 200 with both checks true. All 60 tests and the production build pass. Independent backup setup and recovery verification remain open; see DAILY-USE-READINESS.md. Earlier release notes below retain their original test-time limitations.
 
 # Android 0.7.0 — exact shared website interface
 

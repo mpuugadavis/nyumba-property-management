@@ -1,6 +1,6 @@
 # Daily-use readiness — 1 November 2026
 
-Launch target confirmed by the owner: **100 users in total**. This is not a claim of 100 concurrent users, 100 landlords or unlimited free capacity.
+Launch target clarified by the owner: **100 landlords**. Only landlords sign in. Tenants are managed records, not application users. Concurrent sessions and the number of tenant records still need representative sizing; this target is not an unlimited free capacity guarantee.
 
 ## Accepted and verified
 
@@ -12,10 +12,10 @@ Launch target confirmed by the owner: **100 users in total**. This is not a clai
 
 ## Still required before wider daily use
 
-1. Complete the owner's Backblaze B2 account setup. Signup is open; no account creation, billing activation or tenant-data upload has been performed by the agent.
+1. Complete the owner's Backblaze B2 email verification and account setup. The owner completed signup; the confirmation page requests email verification. No billing activation or tenant-data upload has been performed by the agent.
 2. Connect a private backup destination and implement scheduled, encrypted, independent cloud backups. Include accounts, ledger, immutable receipt snapshots, audit history and private document chunks. The migration snapshot script is not a complete document backup.
 3. Store the recovery key separately, alert on failed/missing backups, and prove recovery into an isolated environment, including a private document and receipt. Do not restore over the live database for a drill.
-4. Review the current global document allowance (50 MB total, 5 MB per file) against the 100-user target. Do not raise limits without checking memory, provider quotas and free allowances.
+4. Review the current global document allowance (50 MB total, 5 MB per file) against the 100-landlord target and their tenant records. Do not raise limits without checking memory, provider quotas and free allowances.
 5. Complete representative capacity checks and establish operational monitoring. Local tests alone cannot establish hosted concurrency or uptime guarantees.
 6. Physically verify the intended printers and receipt sharing on the owner's devices.
 
