@@ -11,6 +11,6 @@
  "migrations":[{"tag":"v1","new_sqlite_classes":["NyumbaLedger"]}],
  "rules":[{"type":"Text","globs":["**/*.sql"],"fallthrough":true}],
  "alias":{"node:sqlite":"./cloud/node-sqlite-stub.mjs","pdfkit":"./cloud/pdfkit.mjs","vite":"./cloud/no-vite.mjs"},
- "vars":{"PUBLIC_ORIGIN":"https://nyumba-rent.mpuugadavis67.workers.dev","DOCUMENTS_ENABLED":"true"},
+ "vars":{"PUBLIC_ORIGIN":"https://nyumba-rent.mpuugadavis67.workers.dev","DOCUMENTS_ENABLED":"true","ADMIN_EMAILS":"mpuugadavis67@gmail.com"},
  "observability":{"enabled":false}
 }

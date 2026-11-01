@@ -26,6 +26,7 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import './style.css';
+import { AdminDashboard } from './admin';
 import { t as tr, usePreferences, Preferences, TenantDocuments, ReceiptDelivery } from './i18n';
 import { EntityEditor, TenancyAction, Reports, AccountSettings, Recovery } from './workflows';
 
@@ -104,6 +105,14 @@ function App() {
   usePreferences();
   const [autoPeriod, setAutoPeriod] = useState(true);
   const [user, setUser] = useState<Row | null>(null);
+  const [adminEligible, setAdminEligible] = useState(false);
+  useEffect(() => {
+    setAdminEligible(false);
+    if (user?.id)
+      api('admin/status')
+        .then((s) => setAdminEligible(s.eligible))
+        .catch(() => {});
+  }, [user?.id]);
   const [loaded, setLoaded] = useState(false);
   const [register, setRegister] = useState(false);
   const [error, setError] = useState('');
@@ -600,6 +609,7 @@ function App() {
     { name: 'Rent records', icon: Wallet },
     { name: 'Receipts', icon: ReceiptText },
     { name: 'Reports', icon: FileText },
+    ...(adminEligible ? [{ name: 'Administration', icon: ShieldCheck }] : []),
   ];
   const overdue = d.charges.filter((c) => c.balance > 0 && c.due_date < d.today);
   const nextDue = d.tenancies
@@ -620,6 +630,7 @@ function App() {
     Reports: 'Clarity behind the numbers.',
     Notifications: 'Stay one step ahead.',
     Settings: 'Your Nyumba account.',
+    Administration: 'Your system, at a glance.',
   };
   const paymentRows = (rows: Row[]) => (
     <div className="table-wrap">
@@ -867,13 +878,17 @@ function App() {
               <span className="eyebrow">
                 {page === 'Overview'
                   ? `WELCOME BACK, ${user.name.split(' ')[0].toUpperCase()}`
-                  : 'YOUR LANDLORD WORKSPACE'}
+                  : page === 'Administration'
+                    ? 'SYSTEM ADMINISTRATION'
+                    : 'YOUR LANDLORD WORKSPACE'}
               </span>
               <h1>{tr(heading[page])}</h1>
               <p className="muted">
                 {page === 'Overview'
                   ? 'A little clarity for everything you’re building.'
-                  : `Manage your ${page.toLowerCase()} with confidence.`}
+                  : page === 'Administration'
+                    ? 'Monitor landlord accounts, service health and performance.'
+                    : `Manage your ${page.toLowerCase()} with confidence.`}
               </p>
             </div>
             <div className="heading-actions">
@@ -883,27 +898,29 @@ function App() {
                   {d.today}
                 </span>
               )}
-              <button
-                className="primary"
-                onClick={() =>
-                  open(
+              {page !== 'Administration' && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    open(
+                      page === 'Properties'
+                        ? 'Add property'
+                        : page === 'Tenants'
+                          ? 'Add tenant'
+                          : 'Record rent received',
+                    )
+                  }
+                >
+                  <Plus size={17} />
+                  {tr(
                     page === 'Properties'
                       ? 'Add property'
                       : page === 'Tenants'
                         ? 'Add tenant'
                         : 'Record rent received',
-                  )
-                }
-              >
-                <Plus size={17} />
-                {tr(
-                  page === 'Properties'
-                    ? 'Add property'
-                    : page === 'Tenants'
-                      ? 'Add tenant'
-                      : 'Record rent received',
-                )}
-              </button>
+                  )}
+                </button>
+              )}
             </div>
           </div>
           {error && !modal && (
@@ -911,6 +928,7 @@ function App() {
               {tr(error)}
             </div>
           )}
+          {page === 'Administration' && adminEligible && <AdminDashboard />}
           {notice && (
             <div className="notice" role="status">
               <Check size={16} />

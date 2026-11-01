@@ -6,6 +6,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { isIP } from 'node:net';
 import { Ledger, today } from './ledger.mjs';
 import { Accounts, passwordHash, configuredMailer } from './auth.mjs';
+import { Administration } from './admin.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
 import { receiptPdf, reportPdf, printerTestPdf } from './pdf.mjs';
@@ -106,6 +107,7 @@ export function createApp(ledger, frontend, options = {}) {
     requireEmailVerification: options.requireEmailVerification ?? production,
     sendMail: options.sendMail ?? configuredMailer(env),
   });
+  const administration = new Administration(ledger, accounts, env);
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -113,6 +115,19 @@ export function createApp(ledger, frontend, options = {}) {
       .filter(Boolean),
   );
   const server = http.createServer(async (req, res) => {
+    const started = Date.now();
+    res.once('finish', () => {
+      if (!req.url?.startsWith('/api/')) return;
+      try {
+        administration.record(
+          res.statusCode,
+          Date.now() - started,
+          /^\/api\/(?:mobile\/)?login(?:\?|$)/.test(req.url) && res.statusCode >= 400,
+        );
+      } catch {
+        console.error(JSON.stringify({ event: 'monitoring.write_failed' }));
+      }
+    });
     const requestId = randomUUID();
     for (const [name, value] of Object.entries({
       'Cache-Control': 'no-store',
@@ -264,6 +279,15 @@ export function createApp(ledger, frontend, options = {}) {
         : accounts.session(req.headers.cookie);
       if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
       const owner = session.owner_id;
+      if (path === '/api/admin/status' && req.method === 'GET')
+        return reply(administration.status(session));
+      if (path === '/api/admin/challenge' && req.method === 'POST')
+        return reply(await administration.challenge(session, ip));
+      if (path === '/api/admin/verify' && req.method === 'POST')
+        return reply(administration.verify(session, body.code, ip));
+      if (path === '/api/admin/overview' && req.method === 'GET')
+        return reply(administration.overview(session));
+      if (path.startsWith('/api/admin/')) return reply({ error: 'Route not found' }, 404);
       const tenantDocuments = path.match(/^\/api\/tenants\/([\w-]+)\/documents$/);
       if (tenantDocuments && req.method === 'GET')
         return reply(documents.list(owner, tenantDocuments[1]));
@@ -291,7 +315,11 @@ export function createApp(ledger, frontend, options = {}) {
         res.setHeader('Set-Cookie', accounts.cookie('', true));
         return reply({ ok: true });
       }
-      if (req.method === 'GET' && path === '/api/me') return reply(accounts.publicProfile(owner));
+      if (req.method === 'GET' && path === '/api/me')
+        return reply({
+          ...accounts.publicProfile(owner),
+          is_admin: administration.eligible(owner),
+        });
       if (req.method === 'PUT' && path === '/api/profile')
         return reply(accounts.updateProfile(owner, body));
       if (req.method === 'POST' && ['/api/password', '/api/change-password'].includes(path)) {

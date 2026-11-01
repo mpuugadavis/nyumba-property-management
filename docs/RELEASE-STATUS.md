@@ -1,3 +1,7 @@
+# Administrator dashboard — 1 November 2026
+
+Deployed a read-only Administration tab using the existing website design and Android's shared interface. The verified owner account is the only configured administrator; access additionally requires a session-bound, one-time email code. It shows aggregate landlord/usage counts, readiness, application API performance and administrator audit activity. Backup setup remains explicitly pending. All 62 tests pass, production build passes, and a synthetic browser walkthrough verified the code flow and appearance. See ADMINISTRATION.md. Worker version: `a353d7c7-95eb-454b-83b6-6e6259cd194f`.
+
 # Hosted readiness — 1 November 2026
 
 The owner confirmed Android 0.7 and password reset work on their phone. Launch sizing is 100 landlords; tenants are managed records and do not sign in. Fixed the Cloudflare readiness probe to validate its deployed asset binding and Durable Object; live verification returned HTTP 200 with both checks true. All 60 tests and the production build pass. Independent backup setup and recovery verification remain open; see DAILY-USE-READINESS.md. Earlier release notes below retain their original test-time limitations.
