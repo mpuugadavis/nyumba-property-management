@@ -1,3 +1,4 @@
+import { cloudReadiness } from './readiness.mjs';
 import { mobileUpdateResponse } from './mobile-updates.mjs';
 import mobileReleases from './mobile-releases.json';
 import { DurableObject } from 'cloudflare:workers';
@@ -167,6 +168,7 @@ export class NyumbaLedger extends DurableObject {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/ready') return cloudReadiness(request, env);
     if (url.pathname === '/mobile-updates/manifest')
       return mobileUpdateResponse(request, mobileReleases);
     if (/^\/mobile-updates\/assets\/[a-f0-9]{64}\.[a-z0-9]+$/.test(url.pathname)) {

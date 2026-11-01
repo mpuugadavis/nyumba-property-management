@@ -1,5 +1,11 @@
 # Nyumba operating guide
 
+## Current hosted service — 1 November 2026
+
+The live service is https://nyumba-rent.mpuugadavis67.workers.dev on Cloudflare Workers with SQLite-backed Durable Object storage. Android 0.7 uses this same hosted website; the owner has confirmed phone operation and password recovery. `/api/ready` validates durable storage and deployed frontend assets. See [current daily-use readiness](DAILY-USE-READINESS.md) for remaining recovery and capacity gates.
+
+The Node deployment, local backup commands and earlier activation statements below describe the alternative local/Node service and historical acceptance status. They must not be interpreted as Cloudflare backup configuration. Independent automated cloud backups are not yet connected. No physical printer acceptance or unrestricted capacity guarantee is claimed.
+
 Nyumba records rent already received outside the system. It does not move money. Corrections preserve the original record and receipt and require a reason; payment reversal remains unavailable.
 
 ## Desktop/local use

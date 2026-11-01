@@ -1,3 +1,7 @@
+# Hosted readiness — 1 November 2026
+
+The owner confirmed Android 0.7 and password reset work on their phone. Launch sizing is 100 users total. Fixed the Cloudflare readiness probe to validate its deployed asset binding and Durable Object; live verification returned HTTP 200 with both checks true. All 60 tests and the production build pass. Independent backup setup and recovery verification remain open; see DAILY-USE-READINESS.md. Earlier release notes below retain their original test-time limitations.
+
 # Android 0.7.0 — exact shared website interface
 
 The Android renderer now uses the actual hosted website, not a second native UI implementation. The wrapper has no extra header, bottom navigation, design tokens, screen layouts or address-entry screen. The production origin is fixed. The website code and styling are unchanged. The signed upgrade retains package ug.nyumba.mobile and the existing signing identity, with version code 8 and minimum Android 7. It supports authenticated file downloads, system document picking, native receipt PDF sharing and PDF printing through Android services. Website changes arrive at fresh launch; native integration changes require APK upgrades. Current checks: 56 regression tests, 46 Android URL-policy checks, Java/native APK build/alignment/signatures, old/new certificate continuity, and phone-width browser review. No physical Android or printer was available for acceptance testing. See ../android-app/README.md.
