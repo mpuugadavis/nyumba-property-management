@@ -1,0 +1,11 @@
+# Tenant management rules — 2 November 2026
+
+Deleting a tenant from the active list archives them. Saved rent, balances, receipts and audit history remain. Active and future room assignments must be ended first so vacancy and billing stay consistent. Deleted tenants are available through the “Show deleted tenants” option and may be restored.
+
+An archived tenant's contact details and private ID uploads may be removed only after the landlord enters the eight-digit code sent to their verified account email. Codes expire in ten minutes, allow five attempts, are bound to the tenant and requesting sign-in session, and cannot be reused. Resends and guesses are rate limited. Email failure leaves personal details intact. Document-storage failure leaves the operation incomplete and retryable. Tenant name/contact/emergency details/notes and document filenames are anonymised after successful document deletion. The financial tenant identity is retained to preserve relationships. Original receipts, audit history and retained backups may still hold historical information; the confirmation screen explains this before removal.
+
+The “Record new rent” option on a current tenant's room opens quick entry. The landlord enters the amount. Payment date defaults to today in Uganda; monthly coverage continues from the previous recorded end date and is calculated from the room's rate. The preview shows the calculated dates and balance before saving. The landlord may expand and edit payment date, notes and coverage. Older non-monthly assignments retain explicit coverage selection because automatic month calculation applies to monthly assignments.
+
+Rejected activity dates return contextual suggestions for rent coverage, move-out, rent-rate changes, room assignments and report ranges when the system can establish a valid choice. Suggestions do not change records automatically and do not bypass existing validation or ownership checks. Native date controls also enforce declared bounds, such as no future cash-received date.
+
+Validation: production build passes and all 81 tests pass, including owner/session isolation, reversible archival, one-time-code consumption, active-assignment protection and valid rent/move-out suggestions. Testing did not send email to a real account or change live tenant records.

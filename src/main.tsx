@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import './style.css';
 import { AdminDashboard } from './admin';
+import { TenantDeletion } from './tenant-lifecycle';
 import { t as tr, usePreferences, Preferences, TenantDocuments, ReceiptDelivery } from './i18n';
 import { EntityEditor, TenancyAction, Reports, AccountSettings, Recovery } from './workflows';
 
@@ -104,6 +105,8 @@ function Select({ label, name, children, ...rest }: any) {
 function App() {
   usePreferences();
   const [autoPeriod, setAutoPeriod] = useState(true);
+  const [rentEdit, setRentEdit] = useState(false);
+  const [showDeletedTenants, setShowDeletedTenants] = useState(false);
   const [user, setUser] = useState<Row | null>(null);
   const [adminEligible, setAdminEligible] = useState(false);
   useEffect(() => {
@@ -278,6 +281,7 @@ function App() {
     setSearchError('');
   };
   const open = (name: string) => {
+    setRentEdit(false);
     close();
     setModal(name === 'Record rent received' && pendingDraft ? 'Pending rent record' : name);
   };
@@ -1232,7 +1236,18 @@ function App() {
                 </button>
               </div>
               <div className="tenant-grid">
+                <label className="check-field">
+                  <input
+                    type="checkbox"
+                    checked={showDeletedTenants}
+                    onChange={(e) => setShowDeletedTenants(e.target.checked)}
+                  />
+                  Show deleted tenants
+                </label>
                 {d.tenants
+                  .filter((t) =>
+                    showDeletedTenants ? t.lifecycle !== 'active' : t.lifecycle === 'active',
+                  )
                   .filter(filter)
                   .filter(
                     (t) =>
@@ -1278,7 +1293,7 @@ function App() {
                                 className="link"
                                 onClick={() => void act(() => startCashRecord(n.id))}
                               >
-                                Record cash received
+                                Record new rent
                               </button>
                             )}
                             <br />
@@ -1304,6 +1319,7 @@ function App() {
                           Emergency: {t.emergency_name || 'Not added'} {t.emergency_phone}
                         </p>
                         <div className="entity-actions">
+                          <TenantDeletion tenant={t} request={api} refresh={refresh} />
                           <button className="link" onClick={() => openEditor('tenants', t)}>
                             {tr('Edit tenant')}
                           </button>
@@ -2041,7 +2057,7 @@ function App() {
                       Months and the end date are calculated from the amount and monthly rate.
                     </p>
                   )}
-                  <div className="form-grid">
+                  <div className={rentEdit ? 'form-grid' : ''}>
                     <Field
                       label="Cash already received (UGX)"
                       name="amount"
@@ -2051,54 +2067,61 @@ function App() {
                       max="1000000000000"
                       defaultValue={payment?.amount || ''}
                     />
-                    <Field
-                      label="Date cash was received"
-                      name="payment_date"
-                      type="date"
-                      defaultValue={payment?.payment_date || d.today}
-                      max={d.today}
-                    />
-                  </div>
-                  <Field
-                    label="Notes (optional)"
-                    name="notes"
-                    required={false}
-                    maxLength={1000}
-                    defaultValue={payment?.notes || ''}
-                  />
-                  <label className="check-field">
-                    <input
-                      type="checkbox"
-                      checked={autoPeriod}
-                      disabled={Number(selectedRental?.frequency) !== 1}
-                      onChange={(e) => setAutoPeriod(e.target.checked)}
-                    />
-                    {tr('Calculate months and end date automatically')}
-                  </label>
-                  {Number(selectedRental?.frequency) !== 1 && (
-                    <p className="small muted">
-                      Automatic month calculation requires monthly rent. Choose the dates for this
-                      existing rental.
-                    </p>
-                  )}
-                  {!autoPeriod && (
-                    <div className="form-grid">
+                    <div hidden={!rentEdit}>
                       <Field
-                        label="Period paid for — from"
-                        name="period_start"
+                        label="Date cash was received"
+                        name="payment_date"
                         type="date"
-                        value={periodStart}
-                        onChange={(e: any) => setPeriodStart(e.target.value)}
-                      />
-                      <Field
-                        label="Period ends on"
-                        name="period_end"
-                        type="date"
-                        value={periodEnd}
-                        onChange={(e: any) => setPeriodEnd(e.target.value)}
+                        defaultValue={payment?.payment_date || d.today}
+                        max={d.today}
                       />
                     </div>
-                  )}
+                  </div>
+                  <button type="button" className="link" onClick={() => setRentEdit(!rentEdit)}>
+                    {rentEdit ? 'Use quick entry' : 'Edit payment date, period or notes'}
+                  </button>
+                  <div hidden={!rentEdit}>
+                    <Field
+                      label="Notes (optional)"
+                      name="notes"
+                      required={false}
+                      maxLength={1000}
+                      defaultValue={payment?.notes || ''}
+                    />
+                    <label className="check-field">
+                      <input
+                        type="checkbox"
+                        checked={autoPeriod}
+                        disabled={Number(selectedRental?.frequency) !== 1}
+                        onChange={(e) => setAutoPeriod(e.target.checked)}
+                      />
+                      {tr('Calculate months and end date automatically')}
+                    </label>
+                    {Number(selectedRental?.frequency) !== 1 && (
+                      <p className="small muted">
+                        Automatic month calculation requires monthly rent. Choose the dates for this
+                        existing rental.
+                      </p>
+                    )}
+                    {!autoPeriod && (
+                      <div className="form-grid">
+                        <Field
+                          label="Period paid for — from"
+                          name="period_start"
+                          type="date"
+                          value={periodStart}
+                          onChange={(e: any) => setPeriodStart(e.target.value)}
+                        />
+                        <Field
+                          label="Period ends on"
+                          name="period_end"
+                          type="date"
+                          value={periodEnd}
+                          onChange={(e: any) => setPeriodEnd(e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </div>
                   <div className="info">
                     <FileText size={18} />
                     Enter rent the tenant has already paid outside Nyumba. This only saves a record

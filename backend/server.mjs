@@ -7,6 +7,8 @@ import { isIP } from 'node:net';
 import { Ledger, today } from './ledger.mjs';
 import { Accounts, passwordHash, configuredMailer } from './auth.mjs';
 import { Administration } from './admin.mjs';
+import { TenantLifecycle } from './tenant-lifecycle.mjs';
+import { dateSuggestions } from './date-suggestions.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
 import { receiptPdf, reportPdf, printerTestPdf } from './pdf.mjs';
@@ -108,6 +110,7 @@ export function createApp(ledger, frontend, options = {}) {
     sendMail: options.sendMail ?? configuredMailer(env),
   });
   const administration = new Administration(ledger, accounts, env, options.operations);
+  const tenantLifecycle = new TenantLifecycle(ledger, accounts, documents);
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -158,6 +161,7 @@ export function createApp(ledger, frontend, options = {}) {
       });
       res.end(bytes);
     };
+    let dateContext;
     try {
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname;
@@ -294,6 +298,25 @@ export function createApp(ledger, frontend, options = {}) {
         : accounts.session(req.headers.cookie);
       if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
       const owner = session.owner_id;
+      dateContext = { owner, path, body };
+      if (
+        req.method === 'POST' &&
+        path === '/api/tenancies' &&
+        body.tenant_id &&
+        tenantLifecycle.state(owner, body.tenant_id) !== 'active'
+      )
+        throw fail('Restore this tenant before assigning a room');
+      const tenantLife = path.match(
+        /^\/api\/tenants\/([\w-]+)\/(archive|restore|deletion-request|deletion-confirm)$/,
+      );
+      if (tenantLife && req.method === 'POST') {
+        const [, id, action] = tenantLife;
+        if (action === 'archive') return reply(tenantLifecycle.archive(owner, id));
+        if (action === 'restore') return reply(tenantLifecycle.restore(owner, id));
+        if (action === 'deletion-request')
+          return reply(await tenantLifecycle.request(session, id, ip));
+        return reply(await tenantLifecycle.confirm(session, id, body.code, ip));
+      }
       if (path === '/api/admin/status' && req.method === 'GET')
         return reply(administration.status(session));
       if (path === '/api/admin/challenge' && req.method === 'POST')
@@ -315,6 +338,14 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(administration.demoReview(session));
       if (path.startsWith('/api/admin/')) return reply({ error: 'Route not found' }, 404);
       const tenantDocuments = path.match(/^\/api\/tenants\/([\w-]+)\/documents$/);
+      if (
+        tenantDocuments &&
+        req.method === 'POST' &&
+        tenantLifecycle.state(owner, tenantDocuments[1]) !== 'active'
+      )
+        throw fail(
+          'Restore the tenant before uploading documents. Removed personal details cannot be restored.',
+        );
       if (tenantDocuments && req.method === 'GET')
         return reply(documents.list(owner, tenantDocuments[1]));
       if (tenantDocuments && req.method === 'POST')
@@ -364,7 +395,18 @@ export function createApp(ledger, frontend, options = {}) {
           'application/pdf',
           'nyumba-printer-test.pdf',
         );
-      if (req.method === 'GET' && path === '/api/portfolio') return reply(ledger.portfolio(owner));
+      if (req.method === 'GET' && path === '/api/portfolio') {
+        const data = ledger.portfolio(owner),
+          states = ledger.all(
+            'SELECT tenant_id,state FROM tenant_lifecycle WHERE owner_id=?',
+            owner,
+          );
+        data.tenants = data.tenants.map((t) => ({
+          ...t,
+          lifecycle: states.find((s) => s.tenant_id === t.id)?.state || 'active',
+        }));
+        return reply(data);
+      }
       const rentContext = path.match(/^\/api\/tenancies\/([\w-]+)\/rent-context$/);
       if (req.method === 'GET' && rentContext) {
         ledger.owned('tenancies', rentContext[1], owner);
@@ -394,7 +436,7 @@ export function createApp(ledger, frontend, options = {}) {
           throw fail('Invalid search cursor');
         const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
         const matches = ledger.all(
-          "SELECT id,name,phone FROM tenants WHERE owner_id=? AND name LIKE ? ESCAPE '\\' ORDER BY name,id LIMIT 21 OFFSET ?",
+          "SELECT id,name,phone FROM tenants WHERE owner_id=? AND NOT EXISTS(SELECT 1 FROM tenant_lifecycle l WHERE l.tenant_id=tenants.id) AND name LIKE ? ESCAPE '\\' ORDER BY name,id LIMIT 21 OFFSET ?",
           owner,
           pattern,
           cursor,
@@ -432,7 +474,13 @@ export function createApp(ledger, frontend, options = {}) {
       if (req.method === 'POST' && numberedUnits)
         return reply(ledger.addNumberedUnits(owner, numberedUnits[1], body), 201);
       const edit = path.match(/^\/api\/(properties|units|tenants)\/([\w-]+)$/);
-      if (req.method === 'PUT' && edit) return reply(ledger.edit(owner, edit[1], edit[2], body));
+      if (req.method === 'PUT' && edit) {
+        if (edit[1] === 'tenants' && tenantLifecycle.state(owner, edit[2]) !== 'active')
+          throw fail(
+            'Restore the tenant before editing. Removed personal details cannot be restored.',
+          );
+        return reply(ledger.edit(owner, edit[1], edit[2], body));
+      }
       const end = path.match(/^\/api\/tenancies\/([\w-]+)\/end$/);
       if (req.method === 'POST' && end)
         return reply(ledger.endTenancy(owner, end[1], body.end_date));
@@ -501,6 +549,17 @@ export function createApp(ledger, frontend, options = {}) {
       }
       return reply({ error: 'Route not found' }, 404);
     } catch (error) {
+      let suggestions = [];
+      if (dateContext && /date|period|move-in|billing|overlapping/i.test(error.message || '')) {
+        try {
+          suggestions = dateSuggestions(
+            ledger,
+            dateContext.owner,
+            dateContext.path,
+            dateContext.body,
+          );
+        } catch {}
+      }
       const constraint = /constraint|UNIQUE|CHECK|overlapping/i.test(error.message || '');
       const internal =
         (Boolean(error.code && /SQLITE/.test(error.code)) || error instanceof TypeError) &&
@@ -521,7 +580,18 @@ export function createApp(ledger, frontend, options = {}) {
             ? 'Unable to complete this request. Please try again or contact support.'
             : /UNIQUE constraint/.test(error.message)
               ? 'This record already exists'
-              : error.message || 'Unable to complete request',
+              : (error.message || 'Unable to complete request') +
+                (suggestions.length
+                  ? ' Suggested valid dates: ' +
+                    suggestions
+                      .map((s) =>
+                        Object.entries(s)
+                          .map(([k, v]) => k.replaceAll('_', ' ') + ': ' + v)
+                          .join('; '),
+                      )
+                      .join(' or ')
+                  : ''),
+          date_suggestions: suggestions,
           request_id: requestId,
           ...(error.code === 'admin_verification_required' ? { code: error.code } : {}),
         },
