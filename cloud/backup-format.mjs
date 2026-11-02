@@ -52,6 +52,7 @@ const exclude = new Set([
   'system_metrics',
   'tenant_delete_codes',
   'admin_email_changes',
+  'tenant_imports',
 ]);
 export function snapshot(db) {
   const tables = db

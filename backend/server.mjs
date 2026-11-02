@@ -9,6 +9,8 @@ import { Accounts, passwordHash, configuredMailer } from './auth.mjs';
 import { Administration } from './admin.mjs';
 import { TenantLifecycle } from './tenant-lifecycle.mjs';
 import { dateSuggestions } from './date-suggestions.mjs';
+import { BusinessRecords } from './business.mjs';
+import { Subscriptions } from './subscriptions.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
 import { receiptPdf, reportPdf, printerTestPdf } from './pdf.mjs';
@@ -111,6 +113,8 @@ export function createApp(ledger, frontend, options = {}) {
   });
   const administration = new Administration(ledger, accounts, env, options.operations);
   const tenantLifecycle = new TenantLifecycle(ledger, accounts, documents);
+  const business = new BusinessRecords(ledger);
+  const subscriptions = new Subscriptions(ledger, administration);
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -334,6 +338,11 @@ export function createApp(ledger, frontend, options = {}) {
       }
       if (path === '/api/admin/status' && req.method === 'GET')
         return reply(administration.status(session));
+      if (path === '/api/admin/subscriptions' && req.method === 'GET')
+        return reply(subscriptions.list(session, Object.fromEntries(url.searchParams)));
+      const subscription = path.match(/^\/api\/admin\/subscriptions\/([\w-]+)$/);
+      if (subscription && req.method === 'POST')
+        return reply(await subscriptions.update(session, subscription[1], body, ip));
       if (req.method === 'POST' && path === '/api/admin/recovery/codes')
         return reply(await administration.recoveryCodes(session, body, ip));
       if (req.method === 'POST' && path === '/api/admin/recovery/use')
@@ -360,6 +369,17 @@ export function createApp(ledger, frontend, options = {}) {
       if (path === '/api/admin/demo-review' && req.method === 'GET')
         return reply(administration.demoReview(session));
       if (path.startsWith('/api/admin/')) return reply({ error: 'Route not found' }, 404);
+      if (path === '/api/deposits' && req.method === 'GET') return reply(business.deposits(owner));
+      if (path === '/api/deposits' && req.method === 'POST')
+        return reply(business.recordDeposit(owner, body), 201);
+      if (path === '/api/imports/tenants/preview' && req.method === 'POST')
+        return reply(business.previewImport(owner, body));
+      if (path === '/api/imports/tenants/commit' && req.method === 'POST')
+        return reply(business.commitImport(owner, body));
+      if (path === '/api/opening-balances' && req.method === 'GET')
+        return reply(business.openingBalances(owner));
+      if (path === '/api/opening-balances/settle' && req.method === 'POST')
+        return reply(business.settleOpening(owner, body), 201);
       const tenantDocuments = path.match(/^\/api\/tenants\/([\w-]+)\/documents$/);
       if (
         tenantDocuments &&

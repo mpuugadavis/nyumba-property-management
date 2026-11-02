@@ -135,3 +135,13 @@ CREATE TRIGGER IF NOT EXISTS immutable_audit_update BEFORE UPDATE ON audit_log B
 CREATE TRIGGER IF NOT EXISTS immutable_audit_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT,'Audit is immutable'); END;
 
 CREATE TABLE IF NOT EXISTS estate_profiles (owner_id TEXT PRIMARY KEY REFERENCES landlords(id), estate_name TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS deposit_events(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),tenancy_id TEXT NOT NULL REFERENCES tenancies(id),kind TEXT NOT NULL CHECK(kind IN ('received','opening','deduction','refund')),amount INTEGER NOT NULL CHECK(amount>0),event_date TEXT NOT NULL,notes TEXT NOT NULL,request_key TEXT NOT NULL,payload_hash TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(owner_id,request_key));
+CREATE TRIGGER IF NOT EXISTS immutable_deposit_update BEFORE UPDATE ON deposit_events BEGIN SELECT RAISE(ABORT,'Deposit entries are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_deposit_delete BEFORE DELETE ON deposit_events BEGIN SELECT RAISE(ABORT,'Deposit entries are immutable'); END;
+CREATE TABLE IF NOT EXISTS opening_balances(tenancy_id TEXT PRIMARY KEY REFERENCES tenancies(id),owner_id TEXT NOT NULL REFERENCES landlords(id),track_from TEXT NOT NULL,arrears INTEGER NOT NULL CHECK(arrears>=0),charge_id TEXT REFERENCES charges(id),created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tenant_imports(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),payload TEXT NOT NULL,payload_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,result TEXT);
+CREATE TABLE IF NOT EXISTS landlord_subscriptions(owner_id TEXT PRIMARY KEY REFERENCES landlords(id),plan TEXT NOT NULL,unit_limit INTEGER NOT NULL,start_date TEXT NOT NULL,end_date TEXT NOT NULL,grace_days INTEGER NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS subscription_events(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),actor_id TEXT NOT NULL REFERENCES landlords(id),amount INTEGER NOT NULL CHECK(amount>=0),paid_on TEXT,details TEXT NOT NULL,request_key TEXT NOT NULL,payload_hash TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(owner_id,request_key));
+CREATE TRIGGER IF NOT EXISTS immutable_subscription_event_update BEFORE UPDATE ON subscription_events BEGIN SELECT RAISE(ABORT,'Subscription history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_subscription_event_delete BEFORE DELETE ON subscription_events BEGIN SELECT RAISE(ABORT,'Subscription history is immutable'); END;

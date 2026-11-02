@@ -2457,3 +2457,84 @@ td strong {
     margin-inline: -4px;
   }
 }
+.business-page {
+  display: grid;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+.business-form {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+  margin-top: 20px;
+}
+.business-form label,
+.business-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--navy);
+  font-weight: 600;
+}
+.business-form input,
+.business-form select,
+.business-form textarea,
+.business-csv,
+.business-upload input,
+.admin-toolbar > input {
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.business-form textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+.business-csv {
+  display: block;
+  min-height: 180px;
+  width: 100%;
+  font-family: monospace;
+  margin: 20px 0;
+  resize: vertical;
+}
+.business-upload {
+  margin-top: 20px;
+}
+.business-form .check-field {
+  flex-direction: row;
+  align-items: flex-start;
+  font-weight: 400;
+}
+.business-page details {
+  margin: 20px 0;
+  line-height: 1.7;
+}
+.business-page > .panel {
+  margin: 0;
+}
+.admin-toolbar > input {
+  flex: 1;
+  max-width: 520px;
+}
+.admin-only-shell .admin-section > label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0;
+  font-weight: 600;
+  max-width: 560px;
+}
+.admin-only-shell .admin-section > label input {
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: inherit;
+}

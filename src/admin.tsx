@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AdminOfflineRecovery, AdminRecoverySettings } from './admin-recovery';
+import { SubscriptionTracking } from './subscriptions';
 import {
   ShieldCheck,
   RefreshCw,
@@ -536,7 +537,6 @@ export function AdminDashboard() {
         </section>
       ) : (
         <>
-          <AdminRecoverySettings />
           <div className="admin-toolbar">
             <span className="muted">
               Updated{' '}
@@ -765,6 +765,11 @@ export function AdminDashboard() {
               </p>
             </section>
           </div>
+          <SubscriptionTracking />
+          <details className="panel admin-section" style={{ marginBottom: 24 }}>
+            <summary>Administrator account recovery and email settings</summary>
+            <AdminRecoverySettings />
+          </details>
           <LandlordDirectory
             onExpired={() => {
               setData(null);

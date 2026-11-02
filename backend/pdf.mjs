@@ -72,7 +72,12 @@ export async function receiptPdf(receipt, paper = 'A4') {
     align: 'center',
   });
   document.moveDown(0.5);
-  line('CASH RENT RECEIPT', thermal ? 10 : 13, true, { align: 'center' });
+  line(
+    receipt.opening_balance_settlement ? 'OPENING ARREARS RECEIPT' : 'CASH RENT RECEIPT',
+    thermal ? 10 : 13,
+    true,
+    { align: 'center' },
+  );
   document.moveDown(0.6);
   line('Receipt No. ' + receipt.number, thermal ? 8 : 10, false, { align: 'center' });
   document.moveDown(0.6);
@@ -91,15 +96,25 @@ export async function receiptPdf(receipt, paper = 'A4') {
   field('Payment date', receipt.payment_date);
   const start = receipt.period_start || receipt.allocations?.[0]?.period_start,
     end = receipt.period_end || receipt.allocations?.at(-1)?.period_end;
-  field('Rental period', start && end ? start + ' to ' + end : 'Advance rent credit');
-  field('Coverage end date', end || 'Not allocated to a rental period');
+  field(
+    receipt.opening_balance_settlement ? 'Historical opening period' : 'Rental period',
+    start && end ? start + ' to ' + end : 'Advance rent credit',
+  );
+  field(
+    receipt.opening_balance_settlement
+      ? 'Tracking starts (no coverage extension)'
+      : 'Coverage end date',
+    end || 'Not allocated to a rental period',
+  );
   if (receipt.months_covered)
     field(
       'Rent covered',
       receipt.months_covered + ' month(s) at ' + money(receipt.monthly_rate) + ' per month',
     );
   field(
-    'Balance for this rental period',
+    receipt.opening_balance_settlement
+      ? 'Remaining rent balance'
+      : 'Balance for this rental period',
     receipt.remaining === 0 ? 'Nil' : money(receipt.remaining),
     true,
   );

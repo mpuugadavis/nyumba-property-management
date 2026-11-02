@@ -29,6 +29,7 @@ import './style.css';
 import { AdminDashboard } from './admin';
 import { TenantDeletion } from './tenant-lifecycle';
 import { AdminWorkspace } from './admin-recovery';
+import { Deposits, OpeningImport } from './business';
 import { t as tr, usePreferences, Preferences, TenantDocuments, ReceiptDelivery } from './i18n';
 import { EntityEditor, TenancyAction, Reports, AccountSettings, Recovery } from './workflows';
 
@@ -626,6 +627,8 @@ function App() {
     { name: 'Rent records', icon: Wallet },
     { name: 'Receipts', icon: ReceiptText },
     { name: 'Reports', icon: FileText },
+    { name: 'Deposits', icon: Wallet },
+    { name: 'Opening balances / import', icon: FileText },
     ...(adminEligible ? [{ name: 'Administration', icon: ShieldCheck }] : []),
   ];
   const overdue = d.charges.filter((c) => c.balance > 0 && c.due_date < d.today);
@@ -648,6 +651,8 @@ function App() {
     Notifications: 'Stay one step ahead.',
     Settings: 'Your Nyumba account.',
     Administration: 'Your system, at a glance.',
+    Deposits: 'Deposits, clearly accounted for.',
+    'Opening balances / import': 'Bring your existing records with you.',
   };
   const paymentRows = (rows: Row[]) => (
     <div className="table-wrap">
@@ -915,7 +920,7 @@ function App() {
                   {d.today}
                 </span>
               )}
-              {page !== 'Administration' && (
+              {!['Administration', 'Deposits', 'Opening balances / import'].includes(page) && (
                 <button
                   className="primary"
                   onClick={() =>
@@ -946,6 +951,10 @@ function App() {
             </div>
           )}
           {page === 'Administration' && adminEligible && <AdminDashboard />}
+          {page === 'Deposits' && <Deposits request={api} refresh={refresh} />}
+          {page === 'Opening balances / import' && (
+            <OpeningImport request={api} refresh={refresh} />
+          )}
           {notice && (
             <div className="notice" role="status">
               <Check size={16} />
@@ -2048,13 +2057,21 @@ function App() {
                             type="button"
                             className="period-choice"
                             onClick={() => {
+                              if (c.opening_balance) {
+                                close();
+                                setPage('Opening balances / import');
+                                return;
+                              }
+                              setRentEdit(true);
                               setAutoPeriod(false);
                               setPeriodStart(c.period_start);
                               setPeriodEnd(c.period_end);
                             }}
                           >
                             <span>
-                              {c.period_start} → {c.period_end}
+                              {c.opening_balance
+                                ? 'Opening arrears brought into Nyumba'
+                                : `${c.period_start} → ${c.period_end}`}
                             </span>
                             <strong>{money(c.balance)} remaining</strong>
                           </button>
@@ -2260,7 +2277,11 @@ function App() {
                   <div className="receipt-brand">
                     <strong>{receipt.estate_name || receipt.landlord}</strong>
                   </div>
-                  <h2>CASH RENT RECEIPT</h2>
+                  <h2>
+                    {receipt.opening_balance_settlement
+                      ? 'OPENING ARREARS RECEIPT'
+                      : 'CASH RENT RECEIPT'}
+                  </h2>
                   {receipt.correction && (
                     <p className="notice">
                       CORRECTED ORIGINAL: {receipt.correction.reason}
@@ -2296,12 +2317,20 @@ function App() {
                     <dd>{receipt.amount_words}</dd>
                     <dt>Payment date</dt>
                     <dd>{receipt.payment_date}</dd>
-                    <dt>Rental period</dt>
+                    <dt>
+                      {receipt.opening_balance_settlement
+                        ? 'Historical opening period'
+                        : 'Rental period'}
+                    </dt>
                     <dd>
                       {receipt.period_start || receipt.allocations?.[0]?.period_start} to{' '}
                       {receipt.period_end || receipt.allocations?.at(-1)?.period_end}
                     </dd>
-                    <dt>Coverage end date</dt>
+                    <dt>
+                      {receipt.opening_balance_settlement
+                        ? 'Tracking starts (no coverage extension)'
+                        : 'Coverage end date'}
+                    </dt>
                     <dd>{receipt.period_end || receipt.allocations?.at(-1)?.period_end}</dd>
                     {receipt.months_covered != null && (
                       <>

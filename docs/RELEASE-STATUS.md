@@ -1,3 +1,7 @@
+# Deposits, opening balances/import and subscription tracking — 2 November 2026
+
+Added a separate deposit ledger, preview-and-confirm monthly tenant CSV import with opening arrears/deposits, opening arrears settlement receipts, and administrator subscription/fee tracking. No payment collection is introduced. Expired subscriptions retain access and records; allowances are tracked rather than enforced. All 89 tests and the production build pass. Synthetic browser checks verified import confirmation, deposit totals and manual subscription recording. See DEPOSITS-IMPORT-SUBSCRIPTIONS.md for usage and limits.
+
 # Daily-use release — 2 November 2026
 
 Expanded administrator account controls, increased private-document capacity, encrypted independent B2 backups and verified test-business-data cleanup are deployed. First hosted backup verification and cleanup completed successfully. See DAILY-USE-RELEASE.md for evidence, recovery-key handling, schedule and remaining physical/operational checks.

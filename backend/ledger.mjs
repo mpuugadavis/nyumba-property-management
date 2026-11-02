@@ -327,7 +327,7 @@ export class Ledger {
   openCharges(owner, tenancy) {
     this.owned('tenancies', tenancy, owner);
     return this.all(
-      `SELECT c.*, c.amount - COALESCE((SELECT SUM(a.amount)
+      `SELECT c.*, EXISTS(SELECT 1 FROM opening_balances o WHERE o.charge_id=c.id) opening_balance, c.amount - COALESCE((SELECT SUM(a.amount)
       FROM allocations a JOIN payments p ON p.id=a.payment_id
       WHERE a.charge_id=c.id AND NOT EXISTS(SELECT 1 FROM reversals r WHERE r.payment_id=p.id)
       AND NOT EXISTS(SELECT 1 FROM payment_corrections x WHERE x.original_payment_id=p.id)),0) AS balance
@@ -557,7 +557,16 @@ export class Ledger {
       owner,
       tenancyId,
     );
-    const start = previous?.period_end || tenancy.billing_start;
+    const baseline = this.one(
+      'SELECT track_from FROM opening_balances WHERE tenancy_id=? AND owner_id=?',
+      tenancyId,
+      owner,
+    )?.track_from;
+    const recordedEnd =
+      previous?.period_end && (!baseline || previous.period_end > baseline)
+        ? previous.period_end
+        : baseline || previous?.period_end;
+    const start = recordedEnd || tenancy.billing_start;
     const [anchorYear, anchorMonth] = tenancy.billing_start.split('-').map(Number);
     const [startYear, startMonth] = start.split('-').map(Number);
     const offset = (startYear - anchorYear) * 12 + startMonth - anchorMonth;
@@ -567,7 +576,7 @@ export class Ledger {
         ? addMonths(tenancy.billing_start, offset + tenancy.frequency)
         : addMonths(start, tenancy.frequency);
     return {
-      previous_period_end: previous?.period_end || null,
+      previous_period_end: recordedEnd || null,
       suggested_period_start: start,
       suggested_period_end: end,
     };
@@ -687,6 +696,10 @@ export class Ledger {
     return {
       ...(body.auto_period
         ? { months_covered: body.months_covered, monthly_rate: body.monthly_rate }
+        : {}),
+      ...(allocations.length &&
+      allocations.every((a) => charges.find((c) => c.id === a.charge_id)?.opening_balance)
+        ? { opening_balance_settlement: true }
         : {}),
       allocations,
       credit: left,
