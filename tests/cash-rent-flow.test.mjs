@@ -74,6 +74,40 @@ test('cash record covers months and retains only the unpaid portion in the tenan
     l.db.close();
   }
 });
+
+test('early rent extends the last recorded end date and issues a separate receipt without changing previous coverage', () => {
+  const { l, room } = fixture();
+  try {
+    const tenant = l.create('a', 'tenants', {
+      name: 'Advance Tenant',
+      phone: '+256700000001',
+      unit_id: room('001'),
+      start_date: today(),
+    });
+    const record = (amount) => ({
+      tenancy_id: tenant.tenancy_id,
+      amount,
+      payment_date: today(),
+      auto_period: true,
+      request_key: randomUUID(),
+    });
+    const first = l.pay('a', record(120000));
+    const original = l.one('SELECT snapshot FROM receipts WHERE id=?', first.id).snapshot;
+    assert.ok(first.period_end > today());
+    const preview = l.preview('a', record(180000));
+    assert.equal(preview.period_start, first.period_end);
+    const next = l.pay('a', record(180000));
+    assert.equal(next.payment_date, today());
+    assert.equal(next.period_start, first.period_end);
+    assert.equal(next.period_end, addMonths(first.period_end, 3));
+    assert.notEqual(next.number, first.number);
+    assert.equal(l.one('SELECT snapshot FROM receipts WHERE id=?', first.id).snapshot, original);
+    assert.equal(l.suggestRentPeriod('a', tenant.tenancy_id).previous_period_end, next.period_end);
+    assert.equal(l.one('SELECT COUNT(*) n FROM receipts WHERE owner_id=?', 'a').n, 2);
+  } finally {
+    l.db.close();
+  }
+});
 test('tenant counts deduplicate multiple rooms and failed room registration rolls back the tenant', () => {
   const { l, room } = fixture();
   try {

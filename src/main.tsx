@@ -2067,7 +2067,10 @@ function App() {
                       {selectedRental.previous_period_end
                         ? `Previous recorded period ends on ${selectedRental.previous_period_end}. The new period starts from that date.`
                         : 'This is the first rent record for this room. The period starts on the payment date.'}{' '}
-                      Months and the end date are calculated from the amount and monthly rate.
+                      Months and the end date are calculated from the amount and monthly rate. You
+                      can record rent before the current period ends. The new receipt covers the
+                      extension from the previous end date; the cash-received date remains the
+                      actual date paid.
                     </p>
                   )}
                   <div className={rentEdit ? 'form-grid' : ''}>
