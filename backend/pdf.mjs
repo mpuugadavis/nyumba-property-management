@@ -111,13 +111,6 @@ export async function receiptPdf(receipt, paper = 'A4') {
       : 'Coverage end date',
     end || 'Not allocated to a rental period',
   );
-  if (receipt.months_covered)
-    field(
-      'Rent covered',
-      receipt.rate_schedule
-        ? receipt.months_covered + ' month(s); rates listed below'
-        : receipt.months_covered + ' month(s) at ' + money(receipt.monthly_rate) + ' per month',
-    );
   if (receipt.rate_schedule)
     field(
       'Applicable monthly rent',

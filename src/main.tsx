@@ -2446,20 +2446,6 @@ function App() {
                         : 'Coverage end date'}
                     </dt>
                     <dd>{receipt.period_end || receipt.allocations?.at(-1)?.period_end}</dd>
-                    {receipt.months_covered != null && (
-                      <>
-                        <dt>Months covered</dt>
-                        <dd>
-                          {receipt.rate_schedule ? (
-                            receipt.months_covered + ' month(s); rates shown below'
-                          ) : (
-                            <>
-                              {receipt.months_covered} at {money(receipt.monthly_rate)} per month
-                            </>
-                          )}
-                        </dd>
-                      </>
-                    )}
                     <dt>Balance for this period</dt>
                     <dd>{receipt.remaining === 0 ? 'Nil' : money(receipt.remaining)}</dd>
                     {receipt.credit > 0 && (
@@ -2474,8 +2460,7 @@ function App() {
                       <strong>Applicable monthly rent</strong>
                       {receipt.rate_schedule.map((r: Row) => (
                         <p key={r.period_start}>
-                          {r.period_start} to {r.period_end}: {money(r.monthly_rate)} per month (
-                          {r.months} month(s))
+                          {r.period_start} to {r.period_end}: {money(r.monthly_rate)} per month
                         </p>
                       ))}
                     </div>
