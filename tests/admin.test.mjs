@@ -36,7 +36,7 @@ test('administrator access requires configured verified identity and a session-b
   assert.throws(() => admin.verify(adminSession, code, 'admin'), /new administrator code/);
   admin.record(500, 123, true);
   const report = admin.overview(adminSession);
-  assert.equal(report.landlords, 2);
+  assert.equal(report.landlords, 1);
   assert.equal(report.metrics.errors, 1);
   assert.equal(report.metrics.failures, 1);
   assert.equal(report.backups.status, 'not_active');
@@ -44,7 +44,7 @@ test('administrator access requires configured verified identity and a session-b
   assert.equal(JSON.stringify(report).includes('admin@example'), false);
   db.run('UPDATE admin_verifications SET verified_until=0');
   assert.throws(() => admin.overview(adminSession), /Verify/);
-  assert.equal(new Administration(db, accounts, {}).status(adminSession).eligible, false);
+  assert.equal(new Administration(db, accounts, {}).status(adminSession).eligible, true);
   db.db.close();
 });
 test('admin HTTP routes deny guests and ordinary landlords and enforce session-bound verification', async () => {
@@ -87,7 +87,7 @@ test('admin HTTP routes deny guests and ordinary landlords and enforce session-b
     assert.equal((await call('admin/verify', admin, { code })).status, 200);
     const response = await call('admin/overview', admin);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).landlords, 2);
+    assert.equal((await response.json()).landlords, 1);
     await call('logout', admin, {});
     assert.equal((await call('admin/overview', admin)).status, 401);
   } finally {

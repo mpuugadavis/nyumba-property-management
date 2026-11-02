@@ -268,14 +268,20 @@ export function createApp(ledger, frontend, options = {}) {
         const action = path.endsWith('/login') ? 'login' : 'register';
         const result = await accounts[action](body, ip);
         return reply({
-          profile: result.profile,
+          profile: result.profile?.id
+            ? { ...result.profile, is_admin: administration.eligible(result.profile.id) }
+            : result.profile,
           ...(result.token ? { token: result.token, expires_in: 28800 } : {}),
         });
       }
       if (req.method === 'POST' && ['/api/register', '/api/login'].includes(path)) {
         const result = await accounts[path === '/api/register' ? 'register' : 'login'](body, ip);
         if (result.token) res.setHeader('Set-Cookie', accounts.cookie(result.token));
-        return reply(result.profile);
+        return reply(
+          result.profile?.id
+            ? { ...result.profile, is_admin: administration.eligible(result.profile.id) }
+            : result.profile,
+        );
       }
       if (req.method === 'POST' && ['/api/recovery/request', '/api/forgot-password'].includes(path))
         return reply(await accounts.requestRecovery(body, ip));
@@ -298,6 +304,15 @@ export function createApp(ledger, frontend, options = {}) {
         : accounts.session(req.headers.cookie);
       if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
       const owner = session.owner_id;
+      if (
+        administration.isAdmin(owner) &&
+        !path.startsWith('/api/admin/') &&
+        !['/api/me', '/api/logout', '/api/password', '/api/change-password'].includes(path)
+      )
+        return reply(
+          { error: 'This account is for system administration only', code: 'admin_only_account' },
+          403,
+        );
       dateContext = { owner, path, body };
       if (
         req.method === 'POST' &&
@@ -319,6 +334,14 @@ export function createApp(ledger, frontend, options = {}) {
       }
       if (path === '/api/admin/status' && req.method === 'GET')
         return reply(administration.status(session));
+      if (req.method === 'POST' && path === '/api/admin/recovery/codes')
+        return reply(await administration.recoveryCodes(session, body, ip));
+      if (req.method === 'POST' && path === '/api/admin/recovery/use')
+        return reply(await administration.useRecovery(session, body, ip));
+      if (req.method === 'POST' && path === '/api/admin/email/request')
+        return reply(await administration.requestEmailChange(session, body, ip));
+      if (req.method === 'POST' && path === '/api/admin/email/confirm')
+        return reply(await administration.confirmEmailChange(session, body, ip));
       if (path === '/api/admin/challenge' && req.method === 'POST')
         return reply(await administration.challenge(session, ip));
       if (path === '/api/admin/verify' && req.method === 'POST')

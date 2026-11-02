@@ -124,9 +124,10 @@ test('landlord directory is paginated, literal-searchable and excludes private r
     assert.equal(admin.landlords(actor.session, { q: '%' }).total, 0);
     const first = admin.landlords(actor.session, { limit: '1' }),
       second = admin.landlords(actor.session, { limit: '1', page: '2' });
-    assert.equal(first.total, 3);
-    assert.equal(first.pages, 3);
-    assert.notEqual(first.items[0].id, second.items[0].id);
+    assert.equal(first.total, 1);
+    assert.equal(first.pages, 1);
+    assert.equal(first.items[0].id, target.id);
+    assert.equal(second.items.length, 0);
     assert.throws(() => admin.landlords(actor.session, { limit: 100 }), /Invalid/);
     assert.throws(() => admin.landlords(actor.session, { page: -1 }), /Invalid/);
     assert.throws(() => admin.landlords(actor.session, { q: 'a'.repeat(101) }), /shorter/);

@@ -28,6 +28,7 @@ import {
 import './style.css';
 import { AdminDashboard } from './admin';
 import { TenantDeletion } from './tenant-lifecycle';
+import { AdminWorkspace } from './admin-recovery';
 import { t as tr, usePreferences, Preferences, TenantDocuments, ReceiptDelivery } from './i18n';
 import { EntityEditor, TenancyAction, Reports, AccountSettings, Recovery } from './workflows';
 
@@ -158,7 +159,7 @@ function App() {
     try {
       const u = await api('me');
       setUser(u);
-      await refresh();
+      if (!u.is_admin) await refresh();
     } catch (e: any) {
       if (e.status !== 401)
         setStartupError(
@@ -493,7 +494,7 @@ function App() {
                       return;
                     }
                     setUser(u);
-                    await refresh();
+                    if (!u.is_admin) await refresh();
                   });
                 }}
               >
@@ -577,6 +578,18 @@ function App() {
           )}
         </section>
       </div>
+    );
+  if (user.is_admin)
+    return (
+      <AdminWorkspace
+        onLogout={() =>
+          void act(async () => {
+            await api('logout', {});
+            setUser(null);
+            setData(null);
+          })
+        }
+      />
     );
   if (!data)
     return (

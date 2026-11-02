@@ -1,4 +1,4 @@
-import { randomInt, timingSafeEqual } from 'node:crypto';
+import { randomInt, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash } from './ledger.mjs';
 import { verifyPassword } from './auth.mjs';
 
@@ -21,14 +21,124 @@ export class Administration {
       CREATE TABLE IF NOT EXISTS system_metrics (
       hour TEXT PRIMARY KEY, requests INTEGER NOT NULL, errors INTEGER NOT NULL,
       failures INTEGER NOT NULL, total_ms INTEGER NOT NULL, max_ms INTEGER NOT NULL);`);
+    ledger.db.exec(
+      `CREATE TABLE IF NOT EXISTS system_administrators(owner_id TEXT PRIMARY KEY REFERENCES landlords(id));CREATE TABLE IF NOT EXISTS admin_recovery_codes(code_hash TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),created_at TEXT NOT NULL);CREATE TABLE IF NOT EXISTS admin_email_changes(owner_id TEXT PRIMARY KEY,new_email TEXT NOT NULL,token_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);`,
+    );
+  }
+  isAdmin(owner) {
+    if (!this.db.one('SELECT owner_id FROM system_administrators LIMIT 1')) {
+      for (const email of this.allowed) {
+        const p = this.db.one(
+          'SELECT id FROM landlords WHERE lower(email)=? AND email_verified=1',
+          email,
+        );
+        if (p) this.db.run('INSERT OR IGNORE INTO system_administrators VALUES(?)', p.id);
+      }
+    }
+    return Boolean(
+      this.db.one('SELECT owner_id FROM system_administrators WHERE owner_id=?', owner),
+    );
   }
   eligible(owner) {
     const p = this.accounts.publicProfile(owner);
-    return Boolean(
-      p?.email_verified &&
-      this.allowed.has(p.email.toLowerCase()) &&
-      !this.accounts.isSuspended(owner),
+    return Boolean(p?.email_verified && this.isAdmin(owner) && !this.accounts.isSuspended(owner));
+  }
+  async recoveryCodes(session, body, ip) {
+    await this.requirePassword(session, body.password, ip);
+    const codes = Array.from({ length: 8 }, () =>
+      randomBytes(16)
+        .toString('hex')
+        .match(/.{1,8}/g)
+        .join('-'),
     );
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM admin_recovery_codes WHERE owner_id=?', session.owner_id);
+      for (const code of codes)
+        this.db.run(
+          'INSERT INTO admin_recovery_codes VALUES(?,?,?)',
+          hash(code),
+          session.owner_id,
+          new Date().toISOString(),
+        );
+      this.db.audit(session.owner_id, 'admin.recovery_codes_replaced', session.owner_id);
+    });
+    return { codes };
+  }
+  async useRecovery(session, body, ip) {
+    if (!this.eligible(session.owner_id)) throw deny('Administrator access is required');
+    this.accounts.limit('admin-offline-recovery', ip, session.owner_id);
+    const profile = this.db.one('SELECT password_hash FROM landlords WHERE id=?', session.owner_id);
+    if (!(await verifyPassword(body.password, profile.password_hash)))
+      throw deny('Password or recovery code is incorrect', 401);
+    const code = typeof body.code === 'string' ? body.code.trim().toLowerCase() : '';
+    this.db.transaction(() => {
+      const row = this.db.one(
+        'SELECT code_hash FROM admin_recovery_codes WHERE code_hash=? AND owner_id=?',
+        hash(code),
+        session.owner_id,
+      );
+      if (!row) throw deny('Password or recovery code is incorrect', 401);
+      this.db.run('DELETE FROM admin_recovery_codes WHERE code_hash=?', row.code_hash);
+      this.db.run(
+        'INSERT INTO admin_verifications VALUES(?,NULL,?,0,?,0) ON CONFLICT(session_hash) DO UPDATE SET code_hash=NULL,verified_until=excluded.verified_until',
+        session.tokenHash,
+        Date.now(),
+        Math.min(Date.now() + 30 * 60000, session.expires_at),
+      );
+      this.db.audit(session.owner_id, 'admin.offline_recovery_used', session.owner_id);
+    });
+    return { ok: true };
+  }
+  async requestEmailChange(session, body, ip) {
+    await this.requirePassword(session, body.password, ip);
+    if (!this.accounts.sendMail) throw deny('Email service is unavailable', 503);
+    this.accounts.limit('admin-email-change', ip, session.owner_id);
+    const email = this.accounts.email(body.email);
+    if (this.db.one('SELECT id FROM landlords WHERE email=? AND id<>?', email, session.owner_id))
+      throw deny('Email is already in use', 409);
+    const code = String(randomInt(10000000, 100000000));
+    await this.accounts.sendMail({
+      to: email,
+      subject: 'Verify your new Nyumba administrator email',
+      text: `Your email-change code is ${code}. It expires in 10 minutes. If you did not request this change, ignore it.`,
+    });
+    this.db.run(
+      'INSERT INTO admin_email_changes VALUES(?,?,?,?,0) ON CONFLICT(owner_id) DO UPDATE SET new_email=excluded.new_email,token_hash=excluded.token_hash,expires_at=excluded.expires_at,attempts=0',
+      session.owner_id,
+      email,
+      hash(code),
+      Date.now() + 600000,
+    );
+    return { ok: true };
+  }
+  async confirmEmailChange(session, body, ip) {
+    await this.requirePassword(session, body.password, ip);
+    this.accounts.limit('admin-email-confirm', ip, session.owner_id);
+    const row = this.db.one('SELECT * FROM admin_email_changes WHERE owner_id=?', session.owner_id);
+    if (!row || row.expires_at <= Date.now() || row.attempts >= 5)
+      throw deny('Request a new email-change code', 401);
+    this.db.run(
+      'UPDATE admin_email_changes SET attempts=attempts+1 WHERE owner_id=?',
+      session.owner_id,
+    );
+    if (typeof body.code !== 'string' || hash(body.code) !== row.token_hash)
+      throw deny('Email-change code is incorrect', 401);
+    this.db.transaction(() => {
+      this.db.run(
+        'UPDATE landlords SET email=?,email_verified=1 WHERE id=?',
+        row.new_email,
+        session.owner_id,
+      );
+      this.db.run('DELETE FROM admin_email_changes WHERE owner_id=?', session.owner_id);
+      this.db.run(
+        'DELETE FROM admin_verifications WHERE session_hash IN (SELECT token_hash FROM sessions WHERE owner_id=?)',
+        session.owner_id,
+      );
+      this.db.run('DELETE FROM sessions WHERE owner_id=?', session.owner_id);
+      this.db.run('DELETE FROM account_tokens WHERE owner_id=?', session.owner_id);
+      this.db.audit(session.owner_id, 'admin.email_changed', session.owner_id);
+    });
+    return { ok: true, sign_in_required: true };
   }
   status(session) {
     const eligible = this.eligible(session.owner_id);
@@ -182,7 +292,7 @@ export class Administration {
     )
       throw deny('Invalid account list filters', 400);
     const condition = `(?='' OR instr(lower(l.name),?)>0 OR instr(lower(l.email),?)>0 OR instr(lower(COALESCE(e.estate_name,'')),?)>0)
-      AND (?='all' OR COALESCE(a.status,'active')=?)`;
+      AND (?='all' OR COALESCE(a.status,'active')=?) AND NOT EXISTS(SELECT 1 FROM system_administrators s WHERE s.owner_id=l.id)`;
     const parameters = [q, q, q, q, status, status];
     const from =
       'FROM landlords l LEFT JOIN estate_profiles e ON e.owner_id=l.id LEFT JOIN account_access a ON a.owner_id=l.id';
@@ -204,9 +314,9 @@ export class Administration {
       )
       .map((row) => ({
         ...row,
-        is_admin: this.allowed.has(row.email.toLowerCase()),
+        is_admin: this.isAdmin(row.id),
         is_self: row.id === session.owner_id,
-        protected: row.id === session.owner_id || this.allowed.has(row.email.toLowerCase()),
+        protected: row.id === session.owner_id || this.isAdmin(row.id),
       }));
     this.db.audit(session.owner_id, 'admin.landlords_viewed', session.owner_id, {
       page,
@@ -226,7 +336,7 @@ export class Administration {
     const target = () => {
       const row = this.db.one('SELECT id,email FROM landlords WHERE id=?', targetId);
       if (!row) throw deny('Landlord account was not found', 404);
-      if (row.id === session.owner_id || this.allowed.has(row.email.toLowerCase()))
+      if (row.id === session.owner_id || this.isAdmin(row.id))
         throw deny('Administrator accounts are protected from this action', 403);
       return row;
     };
@@ -304,9 +414,11 @@ export class Administration {
       : null;
     const result = {
       generated_at: new Date().toISOString(),
-      landlords: count('landlords'),
+      landlords: this.db.one(
+        'SELECT COUNT(*) n FROM landlords WHERE id NOT IN (SELECT owner_id FROM system_administrators)',
+      ).n,
       active_landlords: this.db.one(
-        'SELECT COUNT(DISTINCT owner_id) n FROM sessions WHERE expires_at>?',
+        'SELECT COUNT(DISTINCT owner_id) n FROM sessions WHERE expires_at>? AND owner_id NOT IN (SELECT owner_id FROM system_administrators)',
         Date.now(),
       ).n,
       properties: count('properties'),

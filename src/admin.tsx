@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AdminOfflineRecovery, AdminRecoverySettings } from './admin-recovery';
 import {
   ShieldCheck,
   RefreshCw,
@@ -478,8 +479,8 @@ export function AdminDashboard() {
           <ShieldCheck size={28} />
           <h2>Administrator verification</h2>
           <p className="muted">
-            Your landlord sign-in stays separate from system monitoring. Verify the code sent to
-            your account email to open this dashboard for 30 minutes.
+            This account is for system administration. Verify the code sent to your account email to
+            open this dashboard for 30 minutes.
           </p>
           {status?.eligible === false ? (
             <p>Administrator access is required for this account.</p>
@@ -503,6 +504,7 @@ export function AdminDashboard() {
               >
                 Send verification code
               </button>
+              <AdminOfflineRecovery onVerified={refresh} />
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -534,6 +536,7 @@ export function AdminDashboard() {
         </section>
       ) : (
         <>
+          <AdminRecoverySettings />
           <div className="admin-toolbar">
             <span className="muted">
               Updated{' '}
