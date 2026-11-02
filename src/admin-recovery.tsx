@@ -1,3 +1,4 @@
+import { PasswordInput } from './password-input';
 import React, { useState } from 'react';
 import { AdminDashboard } from './admin';
 async function post(path: string, body: Record<string, string>) {
@@ -67,7 +68,7 @@ export function AdminOfflineRecovery({ onVerified }: { onVerified: () => Promise
         )}
         <label>
           Account password
-          <input
+          <PasswordInput
             type="password"
             autoComplete="current-password"
             value={password}
@@ -158,7 +159,7 @@ export function AdminRecoverySettings() {
       {notice && <p role="status">{notice}</p>}
       <label>
         Current administrator password
-        <input
+        <PasswordInput
           type="password"
           autoComplete="current-password"
           value={password}

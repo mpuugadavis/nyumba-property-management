@@ -1,3 +1,4 @@
+import { PasswordInput } from './password-input';
 import React, { useEffect, useRef, useState } from 'react';
 import { AdminOfflineRecovery, AdminRecoverySettings } from './admin-recovery';
 import { SubscriptionTracking } from './subscriptions';
@@ -313,7 +314,7 @@ function LandlordDirectory({
             </label>
             <label>
               Your administrator password
-              <input
+              <PasswordInput
                 type="password"
                 autoComplete="current-password"
                 value={password}
@@ -735,7 +736,7 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
                 >
                   <label>
                     Your administrator password
-                    <input
+                    <PasswordInput
                       type="password"
                       autoComplete="current-password"
                       maxLength={128}

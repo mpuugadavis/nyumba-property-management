@@ -1,3 +1,7 @@
+# Commercial houses and password visibility — 3 November 2026
+
+Added a separate commercial-house monthly rate to property creation/editing, including mixed-use properties. Commercial houses can be selected for individual units and numbered batches, which inherit the property's commercial rate. Commercial-only property creation uses that rate for its initial units. Existing units and tenancy agreements retain their rates. Password inputs now offer an accessible show/hide icon across landlord, tenant, recovery and administrator forms. All 99 tests and the production build pass; synthetic browser checks verified password visibility and the mixed-use rate field. No live business records were changed during testing.
+
 # Website-only landing and APK download — 2 November 2026
 
 Added a responsive public landing page in Nyumba's existing visual theme, created with MagicPath and a generated Ugandan community image. It summarizes the product and serves the verified signed Android 0.7 APK directly. Native Android, account-entry links and recovery links bypass the landing page. The production build and 98 tests pass. See WEBSITE-LANDING.md for routing, public binary verification, design provenance and asset details.

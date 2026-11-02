@@ -1,3 +1,4 @@
+import { PasswordInput } from './password-input';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -98,7 +99,11 @@ function Field({ label, name, type = 'text', required = true, defaultValue, ...r
   return (
     <label className="field">
       {tr(label)}
-      <input name={name} type={type} required={required} defaultValue={defaultValue} {...rest} />
+      {type === 'password' ? (
+        <PasswordInput name={name} required={required} defaultValue={defaultValue} {...rest} />
+      ) : (
+        <input name={name} type={type} required={required} defaultValue={defaultValue} {...rest} />
+      )}
     </label>
   );
 }
@@ -1247,11 +1252,13 @@ function App() {
                                     <strong>Unit {u.number}</strong>
                                     <small>
                                       {tr(
-                                        u.unit_type === 'house'
-                                          ? 'Full family house'
-                                          : u.unit_type === 'double'
-                                            ? 'Double room'
-                                            : 'Single room',
+                                        u.unit_type === 'commercial'
+                                          ? 'Commercial house'
+                                          : u.unit_type === 'house'
+                                            ? 'Full family house'
+                                            : u.unit_type === 'double'
+                                              ? 'Double room'
+                                              : 'Single room',
                                       )}
                                     </small>
                                     <small>{t ? tenantName(t.tenant_id) : 'Vacant'}</small>
@@ -1721,6 +1728,7 @@ function App() {
                   <option value="single">Single room</option>
                   <option value="double">Double room</option>
                   <option value="house">Full family house</option>
+                  <option value="commercial">Commercial house</option>
                 </Select>
                 <Field
                   label="Monthly rent per unit (UGX)"
@@ -1776,6 +1784,14 @@ function App() {
                     For 10 units, enter S001 to S010. The prefix and leading zeros are preserved.
                   </p>
                   <Field
+                    label="Commercial house monthly rent (UGX)"
+                    name="commercial_rent"
+                    required={false}
+                    type="number"
+                    min="1"
+                    step="1"
+                  />
+                  <Field
                     label="Single room monthly rent (UGX)"
                     name="single_rent"
                     required={false}
@@ -1821,11 +1837,13 @@ function App() {
                   const kind = (form.elements.namedItem('unit_type') as HTMLSelectElement).value;
                   const rate =
                     property?.[
-                      kind === 'house'
-                        ? 'house_rent'
-                        : kind === 'double'
-                          ? 'double_rent'
-                          : 'single_rent'
+                      kind === 'commercial'
+                        ? 'commercial_rent'
+                        : kind === 'house'
+                          ? 'house_rent'
+                          : kind === 'double'
+                            ? 'double_rent'
+                            : 'single_rent'
                     ];
                   (form.elements.namedItem('rent') as HTMLInputElement).value = rate
                     ? String(rate)
@@ -1847,6 +1865,7 @@ function App() {
                   <option value="single">{tr('Single room')}</option>
                   <option value="double">{tr('Double room')}</option>
                   <option value="house">Full family house</option>
+                  <option value="commercial">Commercial house</option>
                 </Select>
                 <Field
                   label="Reference rental rate (UGX)"

@@ -155,6 +155,7 @@ export class Ledger {
       ['properties', 'single_rent', 'INTEGER'],
       ['properties', 'double_rent', 'INTEGER'],
       ['properties', 'house_rent', 'INTEGER'],
+      ['properties', 'commercial_rent', 'INTEGER'],
       ['properties', 'deleted_at', 'TEXT'],
       ['units', 'unit_type', "TEXT NOT NULL DEFAULT 'single'"],
     ]) {
@@ -239,6 +240,13 @@ export class Ledger {
             body.double_rent ? money(Number(body.double_rent)) : null,
             id,
           );
+        if (body.commercial_rent)
+          this.run(
+            'UPDATE properties SET commercial_rent=? WHERE id=? AND owner_id=?',
+            money(Number(body.commercial_rent)),
+            id,
+            owner,
+          );
         if (body.house_rent)
           this.run(
             'UPDATE properties SET house_rent=? WHERE id=?',
@@ -246,16 +254,29 @@ export class Ledger {
             id,
           );
         if (body.unit_count !== undefined || body.unit_from || body.unit_to) {
+          if (body.type === 'Commercial' && !body.commercial_rent)
+            throw new Error('Enter the commercial house monthly rent.');
           if (body.type === 'Family house' && !body.house_rent)
             throw new Error('Enter the full family house monthly rent.');
-          if (body.type !== 'Family house' && !body.single_rent)
+          if (!['Family house', 'Commercial'].includes(body.type) && !body.single_rent)
             throw new Error('Enter the single room monthly rent for the initial numbered units.');
           for (const number of unitNumbers(body))
             this.create(owner, 'units', {
               property_id: id,
               number,
-              rent: Number(body.type === 'Family house' ? body.house_rent : body.single_rent),
-              unit_type: body.type === 'Family house' ? 'house' : 'single',
+              rent: Number(
+                body.type === 'Commercial'
+                  ? body.commercial_rent
+                  : body.type === 'Family house'
+                    ? body.house_rent
+                    : body.single_rent,
+              ),
+              unit_type:
+                body.type === 'Commercial'
+                  ? 'commercial'
+                  : body.type === 'Family house'
+                    ? 'house'
+                    : 'single',
             });
         }
       } else if (kind === 'units') {
@@ -270,8 +291,8 @@ export class Ledger {
           money(body.rent),
         );
         const roomType = body.unit_type || 'single';
-        if (!['single', 'double', 'house'].includes(roomType))
-          throw new Error('Select a single room, double room or family house');
+        if (!['single', 'double', 'house', 'commercial'].includes(roomType))
+          throw new Error('Select a single room, double room, family house or commercial house');
         this.run('UPDATE units SET unit_type=? WHERE id=?', roomType, id);
       } else if (kind === 'tenants') {
         this.run(
@@ -1013,11 +1034,13 @@ export class Ledger {
       const type = body.unit_type || 'single';
       const rent =
         (body.rent !== undefined && body.rent !== '' ? body.rent : null) ??
-        (type === 'house'
-          ? property.house_rent
-          : type === 'double'
-            ? property.double_rent
-            : property.single_rent);
+        (type === 'commercial'
+          ? property.commercial_rent
+          : type === 'house'
+            ? property.house_rent
+            : type === 'double'
+              ? property.double_rent
+              : property.single_rent);
       const units = numbers.map((number) =>
         this.create(owner, 'units', {
           property_id: id,
@@ -1073,6 +1096,13 @@ export class Ledger {
             id,
             owner,
           );
+        if (body.commercial_rent)
+          this.run(
+            'UPDATE properties SET commercial_rent=? WHERE id=? AND owner_id=?',
+            money(Number(body.commercial_rent)),
+            id,
+            owner,
+          );
         if (body.house_rent)
           this.run(
             'UPDATE properties SET house_rent=? WHERE id=? AND owner_id=?',
@@ -1102,8 +1132,8 @@ export class Ledger {
           owner,
         );
         const roomType = body.unit_type ?? old.unit_type;
-        if (!['single', 'double', 'house'].includes(roomType))
-          throw new Error('Select single or double room');
+        if (!['single', 'double', 'house', 'commercial'].includes(roomType))
+          throw new Error('Select a single room, double room, family house or commercial house');
         this.run('UPDATE units SET unit_type=? WHERE id=? AND owner_id=?', roomType, id, owner);
       } else if (kind === 'tenants') {
         this.run(

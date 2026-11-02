@@ -1,3 +1,4 @@
+import { PasswordInput } from './password-input';
 import React, { useEffect, useState } from 'react';
 import { Building2, Download, LogOut, ReceiptText, ShieldCheck } from 'lucide-react';
 type Row = Record<string, any>;
@@ -62,7 +63,7 @@ export function TenantAccess({
             </p>
             <label>
               New password
-              <input
+              <PasswordInput
                 name="password"
                 type="password"
                 autoComplete="new-password"
@@ -73,7 +74,7 @@ export function TenantAccess({
             </label>
             <label>
               Confirm password
-              <input
+              <PasswordInput
                 name="confirm_password"
                 type="password"
                 autoComplete="new-password"
@@ -109,7 +110,7 @@ export function TenantAccess({
             </label>
             <label>
               Password
-              <input
+              <PasswordInput
                 name="password"
                 type="password"
                 autoComplete="current-password"
@@ -449,7 +450,7 @@ export function LandlordTenantAccess({ tenant, request }: { tenant: Row; request
                   </p>
                   <label>
                     Your landlord password
-                    <input
+                    <PasswordInput
                       type="password"
                       name="password"
                       required

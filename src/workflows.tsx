@@ -1,3 +1,4 @@
+import { PasswordInput } from './password-input';
 import { t as tr } from './i18n';
 import React, { useEffect, useState } from 'react';
 import { Download, FileText, Save, ShieldCheck } from 'lucide-react';
@@ -56,6 +57,14 @@ export function EntityEditor({
           <Input label="Property name" name="name" value={item.name} />
           <Input label="District" name="district" value={item.district} />
           <Input
+            label="Commercial house monthly rent (UGX)"
+            name="commercial_rent"
+            value={item.commercial_rent || ''}
+            required={false}
+            type="number"
+            min="1"
+          />
+          <Input
             label="Single room monthly rent (UGX)"
             name="single_rent"
             value={item.single_rent || ''}
@@ -110,11 +119,13 @@ export function EntityEditor({
                 const property = properties.find((p: Row) => p.id === item.property_id);
                 const rate =
                   property?.[
-                    e.target.value === 'house'
-                      ? 'house_rent'
-                      : e.target.value === 'double'
-                        ? 'double_rent'
-                        : 'single_rent'
+                    e.target.value === 'commercial'
+                      ? 'commercial_rent'
+                      : e.target.value === 'house'
+                        ? 'house_rent'
+                        : e.target.value === 'double'
+                          ? 'double_rent'
+                          : 'single_rent'
                   ];
                 const input = e.currentTarget.form?.elements.namedItem(
                   'rent',
@@ -125,6 +136,7 @@ export function EntityEditor({
               <option value="single">{tr('Single room')}</option>
               <option value="double">{tr('Double room')}</option>
               <option value="house">Full family house</option>
+              <option value="commercial">Commercial house</option>
             </select>
           </label>
           <Input
@@ -250,7 +262,11 @@ function Input({ label, name, value, type = 'text', required = true, ...rest }: 
   return (
     <label className="field">
       {tr(label)}
-      <input name={name} type={type} defaultValue={value || ''} required={required} {...rest} />
+      {type === 'password' ? (
+        <PasswordInput name={name} defaultValue={value || ''} required={required} {...rest} />
+      ) : (
+        <input name={name} type={type} defaultValue={value || ''} required={required} {...rest} />
+      )}
     </label>
   );
 }

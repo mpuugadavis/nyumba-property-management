@@ -1,3 +1,4 @@
+import { PasswordInput } from './password-input';
 import React, { useEffect, useState } from 'react';
 type Row = Record<string, any>;
 const ugx = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n || 0);
@@ -247,7 +248,12 @@ export function SubscriptionTracking() {
             </label>
             <label>
               Current administrator password
-              <input name="password" type="password" autoComplete="current-password" required />
+              <PasswordInput
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
             </label>
             <label className="check-field">
               <input type="checkbox" required />I confirm the plan details and that any fee entered

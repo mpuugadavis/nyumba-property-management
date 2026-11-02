@@ -41,6 +41,56 @@ const pay = (s, amount, extra = {}) =>
     ...extra,
   });
 
+test('commercial rates persist separately and supply commercial numbered units in mixed properties', () => {
+  const s = setup();
+  const p = s.l.create(s.owner, 'properties', {
+    name: 'Mixed business court',
+    address: 'Lane',
+    district: 'Wakiso',
+    type: 'Mixed use',
+    single_rent: 60000,
+    commercial_rent: 200000,
+  }).id;
+  s.l.addNumberedUnits(s.owner, p, {
+    unit_count: 2,
+    unit_from: 'C001',
+    unit_to: 'C002',
+    unit_type: 'commercial',
+  });
+  let units = s.l.all('SELECT * FROM units WHERE property_id=?', p);
+  assert.equal(units.length, 2);
+  assert.ok(units.every((u) => u.rent === 200000 && u.unit_type === 'commercial'));
+  s.l.edit(s.owner, 'properties', p, { commercial_rent: 250000 });
+  assert.equal(s.l.owned('properties', p, s.owner).single_rent, 60000);
+  s.l.addNumberedUnits(s.owner, p, {
+    unit_count: 1,
+    unit_from: 'C003',
+    unit_to: 'C003',
+    unit_type: 'commercial',
+  });
+  assert.equal(
+    s.l.one('SELECT rent FROM units WHERE property_id=? AND number=?', p, 'C003').rent,
+    250000,
+  );
+  assert.equal(s.l.owned('units', units[0].id, s.owner).rent, 200000);
+  assert.throws(() => s.l.edit('owner-b', 'properties', p, { commercial_rent: 1 }));
+  const commercial = s.l.create(s.owner, 'properties', {
+    name: 'Shops',
+    address: 'Lane',
+    district: 'Wakiso',
+    type: 'Commercial',
+    commercial_rent: 350000,
+    unit_count: 1,
+    unit_from: '01',
+    unit_to: '01',
+  }).id;
+  assert.equal(
+    s.l.one('SELECT unit_type FROM units WHERE property_id=?', commercial).unit_type,
+    'commercial',
+  );
+  s.l.db.close();
+});
+
 test('bulk numbered units and mixed room rates are atomic and owner scoped', () => {
   const s = setup();
   const property = s.l.create(s.owner, 'properties', {
