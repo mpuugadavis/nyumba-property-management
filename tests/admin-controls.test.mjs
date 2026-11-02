@@ -1,11 +1,86 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Ledger } from '../backend/ledger.mjs';
+import { Ledger, today } from '../backend/ledger.mjs';
 import { Accounts } from '../backend/auth.mjs';
 import { Administration } from '../backend/admin.mjs';
 import { createApp } from '../backend/server.mjs';
 
 const password = 'Administrator controls test password';
+
+test('suspension preserves saved records exactly and reactivation continues rent from the previous coverage end', async () => {
+  const { ledger: l, accounts, admin, actor, target } = await fixture();
+  try {
+    const property = l.create(target.id, 'properties', {
+      name: 'Continuity Court',
+      address: 'Kampala',
+      district: 'Kampala',
+    }).id;
+    const unit = l.create(target.id, 'units', {
+      property_id: property,
+      number: '001',
+      rent: 60000,
+    }).id;
+    const tenant = l.create(target.id, 'tenants', {
+      name: 'Continuity Tenant',
+      phone: '+256700000002',
+      unit_id: unit,
+      start_date: today(),
+    });
+    const receipt = l.pay(target.id, {
+      tenancy_id: tenant.tenancy_id,
+      amount: 60000,
+      payment_date: today(),
+      auto_period: true,
+      request_key: 'before-suspension',
+    });
+    const tables = [
+      'properties',
+      'units',
+      'tenants',
+      'tenancies',
+      'payments',
+      'charges',
+      'receipts',
+      'allocations',
+    ];
+    const snapshot = () =>
+      Object.fromEntries(tables.map((t) => [t, l.all(`SELECT * FROM ${t} ORDER BY id`)]));
+    const before = snapshot();
+    const change = (action) =>
+      admin.accountAction(
+        actor.session,
+        target.id,
+        { action, reason: 'Continuity verification', password },
+        'admin',
+      );
+    await change('suspend');
+    assert.deepEqual(snapshot(), before);
+    assert.equal(accounts.session(accounts.cookie(target.token)), null);
+    await assert.rejects(
+      accounts.login({ email: 'landlord@example.test', password }, 'landlord'),
+      /suspended/,
+    );
+    await change('reactivate');
+    assert.deepEqual(snapshot(), before);
+    const login = await accounts.login({ email: 'landlord@example.test', password }, 'landlord');
+    assert.ok(accounts.session(accounts.cookie(login.token)));
+    assert.equal(
+      l.suggestRentPeriod(target.id, tenant.tenancy_id).previous_period_end,
+      receipt.period_end,
+    );
+    const next = l.pay(target.id, {
+      tenancy_id: tenant.tenancy_id,
+      amount: 60000,
+      payment_date: today(),
+      auto_period: true,
+      request_key: 'after-reactivation',
+    });
+    assert.equal(next.period_start, receipt.period_end);
+    assert.equal(l.one('SELECT COUNT(*) n FROM receipts WHERE owner_id=?', target.id).n, 2);
+  } finally {
+    l.db.close();
+  }
+});
 async function fixture(operations = {}) {
   const ledger = new Ledger(),
     mail = [];

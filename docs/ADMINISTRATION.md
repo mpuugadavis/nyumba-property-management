@@ -1,5 +1,7 @@
 # System administration
 
+Suspension blocks sign-in and revokes sessions without deleting or changing the landlord's saved properties, units, tenants, rent records, balances, allocations or receipts. Reactivation restores access after a fresh sign-in. Saved rent coverage continues from the previous recorded end date. Unsaved form input is not guaranteed to survive sign-out. A dedicated continuity test verifies unchanged records across suspension/reactivation and successfully records the next rent period afterward.
+
 The Administration tab uses the same Nyumba website components, colours, fonts and responsive shell, including in Android 0.7's shared website interface. Refresh the website or reopen Android to receive this update.
 
 Sign in with the existing owner account, `mpuugadavis67@gmail.com`, open Administration, request a code, and enter the eight-digit code delivered to that account's email. Email ownership must be verified. No additional account password has been created or shared.
