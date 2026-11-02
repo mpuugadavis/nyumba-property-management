@@ -294,18 +294,15 @@ function App() {
     try {
       await fn();
     } catch (e: any) {
-      setError(
-        e.status === 401 && user
-          ? 'Your session expired. Sign in again to continue. Your pending rent record can be resumed.'
-          : e.message,
-      );
+      const expiredMessage = pendingDraft
+        ? 'Your session expired. Sign in again to continue. Your pending rent record can be resumed.'
+        : 'Your session expired. Sign in again to continue.';
+      setError(e.status === 401 && user ? expiredMessage : e.message);
       if (e.status === 401 && user) {
         close();
         setUser(null);
         setData(null);
-        setError(
-          'Your session expired. Sign in again to continue. Your pending rent record can be resumed.',
-        );
+        setError(expiredMessage);
       }
     } finally {
       setBusy(false);
@@ -803,7 +800,7 @@ function App() {
         {
           label: 'Your properties',
           value: String(d.properties.filter((p) => !p.deleted_at).length),
-          note: `${d.units.filter((u) => !d.properties.find((p) => p.id === u.property_id)?.deleted_at).length} rental units in your properties`,
+          note: `Rental units: ${d.units.filter((u) => !d.properties.find((p) => p.id === u.property_id)?.deleted_at).length}`,
           icon: Building2,
           tone: 'green',
         },
@@ -1087,7 +1084,8 @@ function App() {
                             <div className="property-row-info">
                               <strong>{p.name}</strong>
                               <small>
-                                {p.district} · {units.length} units
+                                {p.district} · {units.length}{' '}
+                                {units.length === 1 ? 'unit' : 'units'}
                               </small>
                             </div>
                             <div className="occupancy-mini">
@@ -1382,7 +1380,7 @@ function App() {
                               </button>
                             )}
                             <br />
-                            {money(n.rent)} /{' '}
+                            {money(n.current_rent ?? n.rent)} /{' '}
                             {
                               ({ 1: 'month', 3: 'quarter', 6: 'half-year', 12: 'year' } as Row)[
                                 n.frequency
@@ -2246,8 +2244,23 @@ function App() {
                 {preview.months_covered != null && (
                   <p>
                     {tr('Months covered')}: <strong>{preview.months_covered}</strong> ·{' '}
-                    {tr('Monthly rent')}: {money(preview.monthly_rate)}
+                    {preview.rate_schedule ? (
+                      'Scheduled rent rates apply'
+                    ) : (
+                      <>
+                        {tr('Monthly rent')}: {money(preview.monthly_rate)}
+                      </>
+                    )}
                   </p>
+                )}
+                {preview.rate_schedule && (
+                  <ul>
+                    {preview.rate_schedule.map((r: Row) => (
+                      <li key={r.period_start}>
+                        {r.period_start} to {r.period_end}: {money(r.monthly_rate)} per month
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 <p className="small">
                   Period paid for: {preview.period_start} to {preview.period_end}. The period ends
@@ -2407,7 +2420,13 @@ function App() {
                       <>
                         <dt>Months covered</dt>
                         <dd>
-                          {receipt.months_covered} at {money(receipt.monthly_rate)} per month
+                          {receipt.rate_schedule ? (
+                            receipt.months_covered + ' month(s); rates shown below'
+                          ) : (
+                            <>
+                              {receipt.months_covered} at {money(receipt.monthly_rate)} per month
+                            </>
+                          )}
                         </dd>
                       </>
                     )}
@@ -2420,6 +2439,17 @@ function App() {
                       </>
                     )}
                   </dl>
+                  {receipt.rate_schedule && (
+                    <div className="receipt-rate-schedule">
+                      <strong>Applicable monthly rent</strong>
+                      {receipt.rate_schedule.map((r: Row) => (
+                        <p key={r.period_start}>
+                          {r.period_start} to {r.period_end}: {money(r.monthly_rate)} per month (
+                          {r.months} month(s))
+                        </p>
+                      ))}
+                    </div>
+                  )}
                   {receipt.notes && <p>Notes: {receipt.notes}</p>}
                   {receipt.tenant_access && (
                     <div className="receipt-tenant-access">

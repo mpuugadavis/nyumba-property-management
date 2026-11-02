@@ -66,7 +66,12 @@ export default function Receipt({ receipt }: { receipt: Row }) {
         <Txt>{periodEnd || 'Not allocated to a rental period'}</Txt>
         {receipt.months_covered != null && (
           <Txt>
-            {receipt.months_covered} month(s) at {money(receipt.monthly_rate)} per month
+            {receipt.rate_schedule
+              ? receipt.months_covered + ' month(s); scheduled rent rates apply'
+              : receipt.months_covered +
+                ' month(s) at ' +
+                money(receipt.monthly_rate) +
+                ' per month'}
           </Txt>
         )}
         <Txt style={{ fontWeight: '700' }}>

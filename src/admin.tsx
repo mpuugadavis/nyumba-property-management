@@ -217,12 +217,12 @@ function LandlordDirectory({
                   )}
                 </td>
                 <td>
-                  {number(account.property_count)} properties
+                  Properties: {number(account.property_count)}
                   <small className="admin-cell-detail">
-                    {number(account.tenant_count)} tenant records
+                    Tenant records: {number(account.tenant_count)}
                   </small>
                   <small className="admin-cell-detail">
-                    {number(account.receipt_count)} receipts
+                    Receipts: {number(account.receipt_count)}
                   </small>
                 </td>
                 <td>{number(account.active_sessions)}</td>
@@ -356,7 +356,7 @@ function LandlordDirectory({
     </section>
   );
 }
-export function AdminDashboard() {
+export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => void } = {}) {
   const [status, setStatus] = useState<Row | null>(null),
     [data, setData] = useState<Row | null>(null);
   const [error, setError] = useState(''),
@@ -383,8 +383,13 @@ export function AdminDashboard() {
       await action();
     } catch (e: any) {
       setError(e.message);
+      if (e.code === 'session_required') {
+        onSessionExpired?.();
+        return;
+      }
       if (e.status === 401 || e.code === 'admin_verification_required') {
         setData(null);
+        setStatus((current) => (current ? { ...current, verified: false } : null));
         setBackupPassword('');
         setBackupConfirm(false);
       }
@@ -578,7 +583,7 @@ export function AdminDashboard() {
                 'Properties',
                 n(data.properties),
                 Building2,
-                `${n(data.tenant_records)} tenant records · ${n(data.receipts)} receipts`,
+                `Tenant records: ${n(data.tenant_records)} · Receipts: ${n(data.receipts)}`,
               ],
               [
                 'Private document storage',
@@ -630,8 +635,7 @@ export function AdminDashboard() {
               </dl>
               <p className="muted">
                 Last 24 hours, grouped by UTC hour. Measures Nyumba API handling only; excludes
-                network time and failures before the application. Monitoring starts with this
-                release.
+                network time and failures before the application.
               </p>
               <details className="admin-hourly">
                 <summary>View hourly performance</summary>

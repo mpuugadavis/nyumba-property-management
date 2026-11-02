@@ -1,5 +1,7 @@
 # Production review — 2 November 2026
 
+The later [final functional review](FINAL-FUNCTIONAL-REVIEW.md) records the most recent corrections and 96-test validation. Earlier release identifiers below are retained as history.
+
 The active release uses the shared website interface in Android 0.7. Saved accounts, properties, tenant details, rent records, receipts and audit history were preserved during this review. All browser and write-flow checks used isolated synthetic data; no synthetic records were added to production.
 
 ## Completed

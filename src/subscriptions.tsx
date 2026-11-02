@@ -135,7 +135,7 @@ export function SubscriptionTracking() {
       {data && (
         <div className="admin-pagination">
           <span>
-            {data.total} landlords · Page {data.page} of {data.pages}
+            Landlords: {data.total} · Page {data.page} of {data.pages}
           </span>
           <button
             className="secondary"
@@ -168,7 +168,11 @@ export function SubscriptionTracking() {
                   'Subscription saved. Any fee was recorded manually; no money was charged or transferred.',
                 );
                 setSelected(null);
-                await load(data?.page || 1);
+                await load(data?.page || 1).catch(() =>
+                  setNotice(
+                    'Subscription saved. Refresh this page to see the updated subscription list.',
+                  ),
+                );
               });
             }}
           >

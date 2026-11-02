@@ -64,7 +64,7 @@ export async function receiptPdf(receipt, paper = 'A4') {
       .text(printable(value), { width: contentWidth, lineGap: 3, ...options });
   };
   const field = (label, value, bold = false) => {
-    document.moveDown(compact ? 0.4 : 0.65);
+    document.moveDown(compact ? (receipt.rate_schedule ? 0.25 : 0.4) : 0.65);
     document
       .fillColor('#687b7c')
       .font('Helvetica-Bold')
@@ -114,7 +114,24 @@ export async function receiptPdf(receipt, paper = 'A4') {
   if (receipt.months_covered)
     field(
       'Rent covered',
-      receipt.months_covered + ' month(s) at ' + money(receipt.monthly_rate) + ' per month',
+      receipt.rate_schedule
+        ? receipt.months_covered + ' month(s); rates listed below'
+        : receipt.months_covered + ' month(s) at ' + money(receipt.monthly_rate) + ' per month',
+    );
+  if (receipt.rate_schedule)
+    field(
+      'Applicable monthly rent',
+      receipt.rate_schedule
+        .map(
+          (rate) =>
+            rate.period_start +
+            ' to ' +
+            rate.period_end +
+            ': ' +
+            money(rate.monthly_rate) +
+            ' per month',
+        )
+        .join('\n'),
     );
   field(
     receipt.opening_balance_settlement

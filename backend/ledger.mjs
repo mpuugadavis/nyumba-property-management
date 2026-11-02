@@ -590,13 +590,34 @@ export class Ledger {
     const previous = this.suggestRentPeriod(owner, t.id).previous_period_end;
     const start = previous || date(body.payment_date);
     const monthly = this.rentAt(owner, t.id, start);
-    const months = Math.ceil(money(body.amount) / monthly);
-    if (months > 120) throw new Error('Record no more than 120 months at once');
+    const amount = money(body.amount);
     const anchor = previous ? t.billing_start : start;
     const offset =
       (Number(start.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 +
       Number(start.slice(5, 7)) -
       Number(anchor.slice(5, 7));
+    let total = 0,
+      months = 0;
+    const rates = [];
+    while (total < amount && months < 120) {
+      const periodStart = addMonths(anchor, offset + months),
+        periodEnd = addMonths(anchor, offset + months + 1);
+      const rate = this.rentAt(owner, t.id, periodStart);
+      total += rate;
+      months++;
+      const previousRate = rates.at(-1);
+      if (previousRate?.monthly_rate === rate) {
+        previousRate.period_end = periodEnd;
+        previousRate.months++;
+      } else
+        rates.push({
+          period_start: periodStart,
+          period_end: periodEnd,
+          monthly_rate: rate,
+          months: 1,
+        });
+    }
+    if (total < amount) throw new Error('Record no more than 120 months at once');
     const end = addMonths(anchor, offset + months);
     return {
       ...body,
@@ -604,6 +625,7 @@ export class Ledger {
       period_end: end,
       months_covered: months,
       monthly_rate: monthly,
+      rate_schedule: rates.length > 1 ? rates : undefined,
       auto_anchor: anchor,
     };
   }
@@ -695,7 +717,11 @@ export class Ledger {
     const outstandingBefore = selectedCharges.reduce((sum, c) => sum + c.balance, 0);
     return {
       ...(body.auto_period
-        ? { months_covered: body.months_covered, monthly_rate: body.monthly_rate }
+        ? {
+            months_covered: body.months_covered,
+            monthly_rate: body.monthly_rate,
+            ...(body.rate_schedule ? { rate_schedule: body.rate_schedule } : {}),
+          }
         : {}),
       ...(allocations.length &&
       allocations.every((a) => charges.find((c) => c.id === a.charge_id)?.opening_balance)
@@ -1314,7 +1340,7 @@ export class Ledger {
       properties,
       units,
       tenants: tenants.map((t) => ({ ...t, outstanding_balance: balances.get(t.id) || 0 })),
-      tenancies,
+      tenancies: tenancies.map((t) => ({ ...t, current_rent: this.rentAt(owner, t.id, today()) })),
       charges,
       payments,
       summary: {

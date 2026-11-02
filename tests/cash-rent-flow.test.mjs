@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Ledger, today, addMonths } from '../backend/ledger.mjs';
 import { createApp } from '../backend/server.mjs';
+import { dateSuggestions } from '../backend/date-suggestions.mjs';
+import { receiptPdf } from '../backend/pdf.mjs';
 function fixture() {
   const l = new Ledger();
   for (const owner of ['a', 'b'])
@@ -24,6 +26,112 @@ function fixture() {
     l.create('a', 'units', { property_id: property, number, rent }).id;
   return { l, room };
 }
+
+test('automatic rent uses scheduled monthly increases and reductions, with accurate partial balances', async () => {
+  for (const [nextRate, amount, months, balance] of [
+    [120000, 180000, 2, 0],
+    [120000, 150000, 2, 30000],
+    [30000, 120000, 3, 0],
+  ]) {
+    const { l, room } = fixture();
+    try {
+      const saved = l.create('a', 'tenants', {
+        name: 'Scheduled rate tenant',
+        phone: '+256700000001',
+        unit_id: room('001'),
+        start_date: today(),
+      });
+      l.changeRent('a', saved.tenancy_id, {
+        rent: nextRate,
+        effective_date: addMonths(today(), 1),
+      });
+      const body = {
+        tenancy_id: saved.tenancy_id,
+        amount,
+        payment_date: today(),
+        auto_period: true,
+        request_key: randomUUID(),
+      };
+      const preview = l.preview('a', body);
+      assert.equal(preview.months_covered, months);
+      assert.equal(preview.remaining, balance);
+      const receipt = l.pay('a', body);
+      assert.equal(receipt.period_end, addMonths(today(), months));
+      assert.equal(receipt.remaining, balance);
+      assert.equal(receipt.credit, 0);
+      if (amount === 180000)
+        for (const paper of ['A4', '58mm', '80mm']) {
+          const pdf = await receiptPdf(
+            {
+              ...receipt,
+              tenant_access: {
+                account_ref: 'T-1234567890123456',
+                code: 'NY-1234-5678-9012-3456-7890-1234',
+                expires_at: '2026-11-09T00:00:00Z',
+                url: 'https://nyumba-rent.mpuugadavis67.workers.dev',
+              },
+            },
+            paper,
+          );
+          assert.equal(
+            (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length,
+            1,
+            'Variable-rate receipt with first-login instructions fits ' + paper,
+          );
+        }
+      assert.deepEqual(
+        receipt.rate_schedule.map((r) => r.monthly_rate),
+        [60000, nextRate],
+      );
+      const snapshot = JSON.stringify(receipt);
+      assert.equal(l.pay('a', body).id, receipt.id);
+      assert.equal(JSON.stringify(l.receipt('a', receipt.id)), snapshot);
+    } finally {
+      l.db.close();
+    }
+  }
+});
+
+test('automatic rent preserves month-end anchors through leap February and ignores supplied rate metadata', () => {
+  const { l, room } = fixture();
+  try {
+    const saved = l.create('a', 'tenants', {
+      name: 'Month-end tenant',
+      phone: '+256700000001',
+      unit_id: room('001'),
+      start_date: '2024-01-31',
+    });
+    const make = (day) =>
+      l.pay('a', {
+        tenancy_id: saved.tenancy_id,
+        amount: 60000,
+        payment_date: day,
+        auto_period: true,
+        request_key: randomUUID(),
+        rate_schedule: [{ monthly_rate: 1 }],
+      });
+    const first = make('2024-01-31');
+    assert.equal(first.period_end, '2024-02-29');
+    assert.deepEqual(
+      dateSuggestions(l, 'a', '/api/payments/preview', { tenancy_id: saved.tenancy_id })[0],
+      { payment_date: today(), period_start: '2024-02-29', period_end: '2024-03-31' },
+    );
+    const second = make('2024-02-10');
+    assert.equal(
+      dateSuggestions(l, 'a', '/api/payments/preview', { tenancy_id: saved.tenancy_id })[0]
+        .period_start,
+      '2024-03-31',
+    );
+    assert.equal(second.period_start, first.period_end);
+    assert.equal(second.period_end, '2024-03-31');
+    const third = make('2024-03-10');
+    assert.equal(third.period_end, '2024-04-30');
+    assert.ok(!first.rate_schedule);
+    assert.equal(l.one('SELECT COUNT(*) n FROM payments').n, 3);
+  } finally {
+    l.db.close();
+  }
+});
 test('cash record covers months and retains only the unpaid portion in the tenant count', () => {
   const { l, room } = fixture();
   try {

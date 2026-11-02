@@ -20,11 +20,15 @@ export function dateSuggestions(ledger, owner, path, body = {}) {
       for (let i = 0; i < 1200 && (candidate < now || (last && candidate < last)); i++)
         candidate = addMonths(t.billing_start, (i + 1) * t.frequency);
       if (!t.end_date || candidate < t.end_date) result.push({ effective_date: candidate });
+    } else if (path === '/api/deposits' && t.start_date <= now) {
+      result.push({ event_date: now });
+    } else if (path === '/api/opening-balances/settle' && t.start_date <= now) {
+      result.push({ payment_date: now });
     } else if (path.includes('/payments')) {
       if (t.start_date <= now) {
         const hint = ledger.suggestRentPeriod(owner, id);
         let start = hint.previous_period_end || t.billing_start,
-          end = addMonths(start, t.frequency);
+          end = hint.suggested_period_end;
         try {
           ledger.selectedPeriods(owner, t, start, end);
           result.push({ payment_date: now, period_start: start, period_end: end });

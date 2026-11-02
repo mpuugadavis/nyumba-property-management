@@ -130,7 +130,7 @@ export function EntityEditor({
           <Input
             label="Reference rental rate (UGX)"
             name="rent"
-            value={item.rent}
+            value={item.current_rent ?? item.rent}
             type="number"
             min="1"
             step="1"
@@ -225,7 +225,7 @@ export function TenancyAction({
             type="number"
             min="1"
             step="1"
-            value={item.rent}
+            value={item.current_rent ?? item.rent}
           />
           <Input
             label="Effective billing date"
@@ -791,7 +791,7 @@ export function Recovery({
       <h2>{stage === 'request' ? 'Forgot your password?' : 'Enter your reset code'}</h2>
       <p className="small muted">
         {stage === 'request'
-          ? 'We...ll send an eight-digit code to your registered email address.'
+          ? 'We’ll send an eight-digit code to your registered email address.'
           : 'Check your inbox and spam folder. Codes expire after 30 minutes.'}
       </p>
       <form

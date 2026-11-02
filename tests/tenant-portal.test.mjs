@@ -118,6 +118,24 @@ test('tenant setup, private history, PDF ownership, persistent cookies and repla
     assert.equal((await call('tenant/setup/check', { code })).status, 401);
     assert.equal((await json('me', undefined, tc)).role, 'tenant');
     const history = await json('tenant/history', undefined, tc);
+    db.db.exec('CREATE TABLE future_auth_secrets(owner_id TEXT, password_hash TEXT)');
+    db.run('INSERT INTO future_auth_secrets VALUES(?,?)', owner, 'must-not-export');
+    const exported = await json('account/export', undefined, cookie);
+    assert.ok(exported.records.receipts.some((r) => r.id === a.receipt.id));
+    assert.ok(exported.records.tenant_accounts.some((r) => r.account_ref === setup.account_ref));
+    for (const name of [
+      'tenant_delete_codes',
+      'tenant_imports',
+      'account_tokens',
+      'sessions',
+      'future_auth_secrets',
+      'admin_recovery_codes',
+      'admin_email_changes',
+    ])
+      assert.ok(!(name in exported.records), name + ' excluded from export');
+    assert.ok(!JSON.stringify(exported).includes('password_hash'));
+    assert.ok(!JSON.stringify(exported).includes('must-not-export'));
+    assert.ok(!JSON.stringify(exported).includes('token_hash'));
     assert.equal(history.total, 1);
     assert.equal(history.profile.name, 'Synthetic Tenant 001');
     assert.equal(history.profile.phone, '+256700000002');

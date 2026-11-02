@@ -83,9 +83,33 @@ function ownerExport(ledger, owner) {
     profile: ledger.one('SELECT id,email,name,phone FROM landlords WHERE id=?', owner),
     records: {},
   };
-  const excluded = new Set(['landlords', 'sessions', 'account_tokens', 'auth_limits']);
+  // New authentication tables must never silently become part of a business export.
+  const allowed = new Set([
+    'properties',
+    'units',
+    'tenants',
+    'tenancies',
+    'charges',
+    'payments',
+    'allocations',
+    'reversals',
+    'receipts',
+    'audit_log',
+    'rent_rates',
+    'charge_voids',
+    'billing_state',
+    'notifications',
+    'record_notes',
+    'payment_corrections',
+    'financial_reconciliations',
+    'reconciliation_issues',
+    'estate_profiles',
+    'deposit_events',
+    'opening_balances',
+    'tenant_lifecycle',
+  ]);
   for (const { name } of ledger.all("SELECT name FROM sqlite_master WHERE type='table'")) {
-    if (!/^[a-z_]+$/.test(name) || excluded.has(name)) continue;
+    if (!allowed.has(name)) continue;
     if (ledger.all(`PRAGMA table_info(${name})`).some((column) => column.name === 'owner_id')) {
       output.records[name] = ledger.all(`SELECT * FROM ${name} WHERE owner_id=?`, owner);
     } else if (name === 'allocations') {
@@ -95,6 +119,14 @@ function ownerExport(ledger, owner) {
       );
     }
   }
+  output.records.tenant_accounts = ledger.all(
+    'SELECT tenant_id,account_ref,activated_at FROM tenant_accounts WHERE owner_id=?',
+    owner,
+  );
+  output.records.tenant_documents = ledger.all(
+    'SELECT id,tenant_id,name,content_type,size,kind,status,created_at,deleted_at FROM tenant_documents WHERE owner_id=?',
+    owner,
+  );
   return output;
 }
 

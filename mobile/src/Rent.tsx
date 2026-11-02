@@ -313,7 +313,10 @@ export default function Rent({
           <Txt>Cash received: {money(draft.body.amount)}</Txt>
           {preview.months_covered != null && (
             <Txt>
-              Months: {preview.months_covered} at {money(preview.monthly_rate)} per month
+              Months: {preview.months_covered} ·{' '}
+              {preview.rate_schedule
+                ? 'Scheduled rent rates apply'
+                : money(preview.monthly_rate) + ' per month'}
             </Txt>
           )}
           <Txt>

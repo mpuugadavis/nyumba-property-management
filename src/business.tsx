@@ -51,8 +51,12 @@ export function Deposits({ request }: Props) {
                 });
                 setKey(crypto.randomUUID());
                 form.reset();
-                await load();
                 setNotice('Deposit entry saved. No money was transferred.');
+                await load().catch(() =>
+                  setNotice(
+                    'Deposit entry saved. Balances could not refresh; refresh this page before recording another entry.',
+                  ),
+                );
               } catch (e: any) {
                 setError(e.message);
               } finally {
@@ -342,8 +346,11 @@ export function OpeningImport({ request, refresh }: Props) {
                 );
                 setPreview(null);
                 setCsv(template);
-                await load();
-                await refresh();
+                await Promise.all([load(), refresh()]).catch(() =>
+                  setNotice(
+                    `${result.imported} tenants imported. Refresh this page to see the updated records.`,
+                  ),
+                );
               })
             }
           >
@@ -409,10 +416,13 @@ export function OpeningImport({ request, refresh }: Props) {
                 });
                 setSettlement(null);
                 setNotice(
-                  `Opening arrears settled. Receipt ${receipt.number} is available in Receipts.`,
+                  `Opening arrears cash recorded. Receipt ${receipt.number} is available in Receipts.`,
                 );
-                await load();
-                await refresh();
+                await Promise.all([load(), refresh()]).catch(() =>
+                  setNotice(
+                    `Opening arrears cash saved. Receipt ${receipt.number} is available in Receipts. Refresh this page to see the updated balance.`,
+                  ),
+                );
               });
             }}
           >

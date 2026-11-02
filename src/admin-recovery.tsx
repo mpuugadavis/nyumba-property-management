@@ -27,7 +27,7 @@ export function AdminWorkspace({ onLogout }: { onLogout: () => void }) {
             <p className="muted">Manage accounts, service health and recovery.</p>
           </div>
         </div>
-        <AdminDashboard />
+        <AdminDashboard onSessionExpired={onLogout} />
       </main>
     </div>
   );
