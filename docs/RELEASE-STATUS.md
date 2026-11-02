@@ -39,6 +39,10 @@ Printer setup supports A4, 58 mm and 80 mm through standard print services and P
 Validation: 47 automated tests passed, web production build passed, Android release build and APK signatures verified. Synthetic browser checks covered registration, cash calculations, house vacancy, receipt layout and balance filters. Physical Android installation, printer output and WhatsApp sending remain device acceptance checks. No real tenant financial records were changed during testing.
 
 Hosting stays on the existing free Cloudflare service. No paid messaging API is used. Internet access is required for shared records.
+# Production wording and consistency review — 2 November 2026
+
+Removed obsolete development and disabled-build notices from the interface, retired the test-data reset mechanism and demo-review endpoint, corrected sign-in and deleted-tenant filtering behaviour, added verification-email recovery and registration password confirmation, improved backup-overdue reporting, corrected multipage receipt typography and refreshed current operating documentation. The final build and 94 tests pass; the production dependency audit has no known vulnerabilities. Review used isolated synthetic records and preserved live data. See PRODUCTION-REVIEW.md for evidence, the read-only hosted check and the remaining recovery-key/hardware operating requirements.
+
 # Tenant continuity and profile refinement — 2 November 2026
 
 Tenant sessions now follow continuing tenancies instead of a fixed 30-day server timer. Existing unexpired sessions are upgraded once. Cookies renew on authenticated requests; ending the last tenancy revokes access while preserving records, and scheduled move-out is enforced at Uganda midnight. A second continuing room assignment preserves access. New assignments cannot revive an already expired session. The dashboard now includes the tenant's full name, phone, estate, landlord and account reference in a read-only profile. Rent coverage expiry does not revoke access.

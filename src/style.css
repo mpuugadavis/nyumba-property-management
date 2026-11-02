@@ -4,6 +4,12 @@
   gap: 8px;
   margin: 18px 0 26px;
 }
+.verification-request {
+  margin: 14px 0;
+}
+.verification-request form {
+  margin-top: 14px;
+}
 .tenant-role-switch button {
   flex: 1;
 }

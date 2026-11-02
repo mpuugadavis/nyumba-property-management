@@ -314,7 +314,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
       <div className="panel-heading">
         <div>
           <h2>{tenant ? 'Tenant statement' : 'Rent reports'}</h2>
-          <p>Actual recorded rent and billed periods · Africa/Kampala</p>
+          <p>Recorded rent and rental periods · Uganda time</p>
         </div>
       </div>
       <div className="report-filters">
@@ -612,12 +612,13 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
               target="_blank"
               rel="noreferrer"
             >
-              Test {paper} PDF
+              {paper} alignment page
             </a>
           ))}
         </div>
         <p className="small muted">
-          Test pages are marked NOT A RENT RECEIPT and create no financial records.
+          Alignment pages help check paper size and print quality. They are not rent receipts and do
+          not create financial records.
         </p>
       </section>
       <section className="panel report-panel">
@@ -691,15 +692,80 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
         <h2>{tr('Privacy and security')}</h2>
         <p>
           Tenant details are used for tenancy and rent record keeping. Collect only information you
-          need and have a lawful reason to hold. Private identity document uploads require the
-          operator to configure storage and the tenant to give permission. Documents never appear on
-          rent receipts.
+          need and have a lawful reason to hold. Private identity documents are stored with the
+          tenant’s permission. Documents never appear on rent receipts.
         </p>
         <p className="small muted">
-          Contact the system operator for data access, retention and deletion requests. Rent records
-          and receipts are retained as auditable records. Currency: UGX. Time zone: Africa/Kampala.
+          Contact your administrator for account support. Use tenant controls to manage personal
+          details. Rent records and receipts are retained as auditable records. Amounts are in
+          Ugandan shillings (UGX); dates use Uganda time.
         </p>
       </section>
+    </div>
+  );
+}
+
+export function VerificationRequest({ request, email }: { request: Request; email: string }) {
+  const [open, setOpen] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [message, setMessage] = useState('');
+  return (
+    <div className="verification-request">
+      <button
+        className="link"
+        onClick={() => {
+          setOpen(!open);
+          setError('');
+          setMessage('');
+        }}
+      >
+        Resend verification email
+      </button>
+      {open && (
+        <form
+          className="business-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const body = Object.fromEntries(new FormData(e.currentTarget));
+            setBusy(true);
+            setError('');
+            setMessage('');
+            try {
+              const r = await request('verification/request', body);
+              setMessage(r.message);
+            } catch (e: any) {
+              setError(e.message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <p className="small muted">
+            If you have not verified your account, request a new verification link.
+          </p>
+          <Input
+            label="Email address"
+            name="email"
+            type="email"
+            value={email}
+            autoComplete="email"
+          />
+          <button className="secondary" disabled={busy}>
+            {busy ? 'Sending…' : 'Send verification link'}
+          </button>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {message && (
+            <p className="notice" role="status">
+              {message}
+            </p>
+          )}
+        </form>
+      )}
     </div>
   );
 }

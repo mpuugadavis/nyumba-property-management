@@ -37,7 +37,9 @@ export async function receiptPdf(receipt, paper = 'A4') {
     contentWidth = document.page.width - 2 * margin;
   const watermark = () => {
     const x = document.x,
-      y = document.y;
+      y = document.y,
+      font = document._font?.name || 'Helvetica',
+      fontSize = document._fontSize || 12;
     const centerX = document.page.width / 2;
     const centerY = thermal ? 260 : document.page.height / 2;
     const size = thermal ? 34 : 100;
@@ -47,6 +49,8 @@ export async function receiptPdf(receipt, paper = 'A4') {
     const textWidth = document.widthOfString('Nyumba');
     document.text('Nyumba', centerX - textWidth / 2, centerY - size / 2, { lineBreak: false });
     document.restore();
+    // PDF save/restore does not restore PDFKit's text state during a page break.
+    document.font(font).fontSize(fontSize);
     document.x = x;
     document.y = y;
   };
@@ -237,7 +241,7 @@ export async function printerTestPdf(paper = 'A4') {
   doc
     .font('Helvetica-Bold')
     .fontSize(thermal ? 12 : 20)
-    .text('NYUMBA PRINTER TEST')
+    .text('Nyumba printer alignment')
     .moveDown();
   doc
     .fontSize(thermal ? 9 : 13)

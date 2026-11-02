@@ -365,6 +365,7 @@ export function LandlordTenantAccess({ tenant, request }: { tenant: Row; request
   const [status, setStatus] = useState<Row | null>(null),
     [code, setCode] = useState<Row | null>(null),
     [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [open, setOpen] = useState(false);
   async function show() {
@@ -392,6 +393,11 @@ export function LandlordTenantAccess({ tenant, request }: { tenant: Row; request
           {error && (
             <p className="error" role="alert">
               {error}
+            </p>
+          )}
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
             </p>
           )}
           {status && (
@@ -479,7 +485,7 @@ export function LandlordTenantAccess({ tenant, request }: { tenant: Row; request
                       await navigator.share({ title: 'Nyumba tenant access', text });
                     else {
                       await navigator.clipboard.writeText(text);
-                      setError('Access details copied. Send them privately to the tenant.');
+                      setNotice('Access details copied. Send them privately to the tenant.');
                     }
                   } catch {
                     setError(

@@ -8,6 +8,7 @@
     "start": "node scripts/start-production.mjs",
     "start:local": "node scripts/start-local.mjs",
     "check:production": "node scripts/check-production.mjs",
+    "check:hosted": "node scripts/check-hosted.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
     "format": "prettier --write src backend scripts tests package.json tsconfig.json index.html public",

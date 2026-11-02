@@ -39,23 +39,29 @@ export class CloudBackups {
   }
   status() {
     const s = this.get('status') || {};
+    const stale =
+      s.status === 'healthy' &&
+      (!Number.isFinite(Date.parse(s.last_verified)) ||
+        Date.now() - Date.parse(s.last_verified) > 36 * 3600000);
     return {
-      status: this.configured() ? s.status || 'ready' : 'unconfigured',
+      status: this.configured() ? (stale ? 'stale' : s.status || 'ready') : 'unconfigured',
       can_run: this.configured() && s.status !== 'running',
       scheduled: this.env.BACKUPS_ENABLED === 'true',
       last_success: s.last_success || null,
       last_verified: s.last_verified || null,
       last_error: s.last_error || null,
       diagnostic: s.diagnostic || null,
-      message:
-        s.status === 'running'
-          ? 'Encrypted backup and recovery verification are running.'
-          : s.last_success
-            ? 'Encrypted backup saved and restored into isolated verification tables.'
-            : this.configured()
-              ? 'Ready for the first encrypted backup.'
-              : 'Backup encryption or storage credentials are missing.',
-      cleanup: this.get('cleanup'),
+      message: stale
+        ? 'No backup has been verified in the last 36 hours. Run a backup and review the result.'
+        : s.status === 'failed'
+          ? 'The latest backup could not be completed. Review the error and retry.'
+          : s.status === 'running'
+            ? 'Encrypted backup and recovery verification are running.'
+            : s.last_success
+              ? 'Encrypted backup saved and restored into isolated verification tables.'
+              : this.configured()
+                ? 'Ready for the first encrypted backup.'
+                : 'Backup encryption or storage credentials are missing.',
     };
   }
   async start(force = false) {
@@ -65,8 +71,7 @@ export class CloudBackups {
     if (
       !force &&
       status.last_success &&
-      Date.now() - Date.parse(status.last_success) < 23 * 3600000 &&
-      (!this.get('cleanup') || this.get('post_cleanup_backup'))
+      Date.now() - Date.parse(status.last_success) < 23 * 3600000
     )
       return { ok: true, started: false };
     const old = this.get('abandoned');
@@ -175,7 +180,10 @@ export class CloudBackups {
       this.set('status', {
         ...old,
         status: 'failed',
-        diagnostic: job.stage+'_'+String(error.code||error.name||'unknown').replace(/[^a-z0-9_]/gi,''),
+        diagnostic:
+          job.stage +
+          '_' +
+          String(error.code || error.name || 'unknown').replace(/[^a-z0-9_]/gi, ''),
         last_error:
           'Backup did not finish. Check storage credentials, allowance and provider availability.',
       });
@@ -224,16 +232,6 @@ export class CloudBackups {
       last_error: null,
       manifest: key,
     });
-    const alreadyClean = this.get('cleanup');
-    if (
-      this.env.TEST_DATA_RESET === 'approved-2026-11-01' &&
-      !alreadyClean &&
-      !this.get('cleanup_attempted')
-    ) {
-      this.set('cleanup_attempted', true);
-      this.clearTestRecords(manifest);
-    }
-    if (alreadyClean) this.set('post_cleanup_backup', true);
     this.set('job', null);
     dropSnapshot(this.db, manifest);
     this.dropVerification(manifest);
@@ -248,61 +246,5 @@ export class CloudBackups {
   }
   dropVerification(manifest) {
     for (const t of manifest.tables) this.db.exec(`DROP TABLE IF EXISTS nb_verify_${t.name}`);
-  }
-  clearTestRecords(manifest) {
-    const keep = new Set([
-      'landlords',
-      'estate_profiles',
-      'account_access',
-      'schema_migrations',
-      'audit_log',
-      'receipt_sequence',
-    ]);
-    const targets = manifest.tables.filter((t) => !keep.has(t.name));
-    const selected = new Set(targets.map((t) => t.name)),
-      done = new Set(),
-      order = [];
-    const visit = (t) => {
-      if (done.has(t)) return;
-      done.add(t);
-      for (const fk of this.db.prepare(`PRAGMA foreign_key_list("${t}")`).all())
-        if (selected.has(fk.table)) visit(fk.table);
-      order.push(t);
-    };
-    for (const t of targets) visit(t.name);
-    const triggers = this.db
-      .prepare("SELECT name,tbl_name,sql FROM sqlite_master WHERE type='trigger'")
-      .all()
-      .filter((t) => selected.has(t.tbl_name));
-    this.db.transactionSync(() => {
-      // Abort rather than deleting any record changed after the verified snapshot.
-      for (const t of targets) {
-        const cols = t.columns.map((c) => '"' + c + '"').join(',');
-        if (
-          this.db.prepare(`SELECT COUNT(*) n FROM "${t.name}"`).get().n !== t.rows ||
-          this.db
-            .prepare(
-              `SELECT ${cols} FROM "${t.name}" EXCEPT SELECT ${cols} FROM nb_snapshot_${t.name} LIMIT 1`,
-            )
-            .get() ||
-          this.db
-            .prepare(
-              `SELECT ${cols} FROM nb_snapshot_${t.name} EXCEPT SELECT ${cols} FROM "${t.name}" LIMIT 1`,
-            )
-            .get()
-        )
-          throw Error('Records changed after backup; test cleanup stopped');
-      }
-      for (const t of triggers) this.db.exec(`DROP TRIGGER "${t.name}"`);
-      for (const t of order.reverse()) this.db.exec(`DELETE FROM "${t}"`);
-      for (const t of triggers) this.db.exec(t.sql);
-      const result = {
-        completed_at: new Date().toISOString(),
-        tables: targets.map((t) => ({ name: t.name, removed: t.rows })),
-        preserved: 'Sign-in accounts, estate profiles, security and audit history',
-      };
-      this.set('cleanup', result);
-    });
-    console.info(JSON.stringify({ event: 'test_data.cleared', tables: targets.length }));
   }
 }

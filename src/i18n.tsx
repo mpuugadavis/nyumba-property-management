@@ -110,7 +110,9 @@ Object.assign(words, {
   'Payment date': 'Olunaku lw’okusasula',
   Method: 'Engeri',
   Recorded: 'Biwandiikiddwa',
-  'About this version': 'Ebikwata ku nkyusa eno',
+  'About Nyumba': 'Ebikwata ku Nyumba',
+  'Upcoming rent periods': 'Ebiseera by’obupangisa ebiddako',
+  'Manual sharing': 'Obubaka busindikibwa ggwe',
   'Your records': 'Ebiwandiiko byo',
   'Export my account data': 'Wanula ebikwata ku akawunti yange',
   'Privacy and security': 'Eby’ekyama n’obukuumi',
@@ -118,6 +120,7 @@ Object.assign(words, {
   'Edit property': 'Kyusa ebikwata ku kizimbe',
   'Email address': 'Endagiriro ya email',
   Password: 'Ekigambo ekyekyama',
+  'Confirm password': 'Ddamu ekigambo ekyekyama',
   'Current password': 'Ekigambo ekyekyama ekiriwo',
   'New password': 'Ekigambo ekyekyama ekipya',
   'Billing start date': 'Olunaku okubala obupangisa lwe kutandika',
@@ -275,7 +278,7 @@ export function ReceiptDelivery({ receipt }: any) {
     </section>
   );
 }
-export function TenantDocuments({ tenant, request, available }: any) {
+export function TenantDocuments({ tenant, request, available, canUpload = true }: any) {
   const [open, setOpen] = useState(false);
   const [docs, setDocs] = useState<any[]>([]);
   const [message, setMessage] = useState('');
@@ -308,72 +311,79 @@ export function TenantDocuments({ tenant, request, available }: any) {
           </p>
           {!available ? (
             <p className="info">
-              Private online document storage must be configured before uploading identification.
+              Private document storage is temporarily unavailable. Please contact your
+              administrator.
             </p>
           ) : (
             <>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  const file = (form.elements.namedItem('document') as HTMLInputElement).files?.[0];
-                  if (!file) return;
-                  if (
-                    !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type) ||
-                    file.size > 5 * 1024 * 1024
-                  ) {
-                    setMessage('Choose a JPG, PNG or PDF no larger than 5 MB.');
-                    return;
-                  }
-                  setBusy(true);
-                  setMessage('');
-                  try {
-                    const content = await new Promise<string>((resolve, reject) => {
-                      const reader = new FileReader();
-                      reader.onload = () => resolve(String(reader.result).split(',')[1]);
-                      reader.onerror = () => reject(new Error('Unable to read document.'));
-                      reader.readAsDataURL(file);
-                    });
-                    await request(`tenants/${tenant.id}/documents`, {
-                      name: file.name,
-                      content_type: file.type,
-                      content_base64: content,
-                      kind: (form.elements.namedItem('kind') as HTMLSelectElement).value,
-                      consent: true,
-                    });
-                    form.reset();
-                    await load();
-                    setMessage('Document stored privately.');
-                  } catch (e: any) {
-                    setMessage(e.message);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <label className="field">
-                  Document type
-                  <select name="kind">
-                    <option value="id_front">ID front</option>
-                    <option value="id_back">ID back</option>
-                    <option value="tenant_photo">Tenant photo</option>
-                    <option value="tenancy_document">Tenancy document</option>
-                  </select>
-                </label>
-                <input
-                  name="document"
-                  type="file"
-                  accept="image/jpeg,image/png,application/pdf"
-                  required
-                />
-                <label className="check-field">
-                  <input type="checkbox" required />
-                  The tenant consents to this identification being stored for tenancy verification.
-                </label>
-                <button className="secondary" disabled={busy}>
-                  {t('Upload document')}
-                </button>
-              </form>
+              {canUpload ? (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const file = (form.elements.namedItem('document') as HTMLInputElement)
+                      .files?.[0];
+                    if (!file) return;
+                    if (
+                      !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type) ||
+                      file.size > 5 * 1024 * 1024
+                    ) {
+                      setMessage('Choose a JPG, PNG or PDF no larger than 5 MB.');
+                      return;
+                    }
+                    setBusy(true);
+                    setMessage('');
+                    try {
+                      const content = await new Promise<string>((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+                        reader.onerror = () => reject(new Error('Unable to read document.'));
+                        reader.readAsDataURL(file);
+                      });
+                      await request(`tenants/${tenant.id}/documents`, {
+                        name: file.name,
+                        content_type: file.type,
+                        content_base64: content,
+                        kind: (form.elements.namedItem('kind') as HTMLSelectElement).value,
+                        consent: true,
+                      });
+                      form.reset();
+                      await load();
+                      setMessage('Document stored privately.');
+                    } catch (e: any) {
+                      setMessage(e.message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <label className="field">
+                    Document type
+                    <select name="kind">
+                      <option value="id_front">ID front</option>
+                      <option value="id_back">ID back</option>
+                      <option value="tenant_photo">Tenant photo</option>
+                      <option value="tenancy_document">Tenancy document</option>
+                    </select>
+                  </label>
+                  <input
+                    name="document"
+                    type="file"
+                    accept="image/jpeg,image/png,application/pdf"
+                    required
+                  />
+                  <label className="check-field">
+                    <input type="checkbox" required />
+                    The tenant consents to this identification being stored for tenancy
+                    verification.
+                  </label>
+                  <button className="secondary" disabled={busy}>
+                    {t('Upload document')}
+                  </button>
+                </form>
+              ) : (
+                <p className="small muted">Restore this tenant before uploading new documents.</p>
+              )}
               {docs.map((d) => (
                 <div className="document-row" key={d.id}>
                   <a href={`/api/documents/${d.id}`} target="_blank" rel="noreferrer">

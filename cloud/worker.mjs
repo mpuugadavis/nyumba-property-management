@@ -46,11 +46,6 @@ export class NyumbaLedger extends DurableObject {
         backupStatus: () => this.backups.status(),
         runBackup: () => this.backups.start(true),
         storageStatus: () => ({ limit_bytes: 1024 ** 3 }),
-        demoReview: () =>
-          this.backups.get('cleanup') || {
-            available: false,
-            message: 'No verified cleanup has completed.',
-          },
       },
     });
     this.handler = httpServerHandler(this.server);

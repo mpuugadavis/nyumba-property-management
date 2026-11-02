@@ -205,11 +205,9 @@ test('backup and demo operations enforce session verification and backup passwor
       runs++;
       return { ok: true, started: true };
     },
-    demoReview: () => ({ available: true, candidates: [] }),
   });
   try {
     assert.throws(() => admin.backupStatus(target.session), /Verify/);
-    assert.throws(() => admin.demoReview(target.session), /Verify/);
     await assert.rejects(admin.runBackup(actor.session, { password: 'bad' }, 'admin'), /password/);
     assert.equal(runs, 0);
     assert.equal(admin.backupStatus(actor.session).status, 'ready');

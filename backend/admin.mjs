@@ -373,7 +373,7 @@ export class Administration {
         last_error: null,
         last_verified: null,
         scheduled: false,
-        message: 'Automated backups and recovery verification are pending.',
+        message: 'Backup protection is unavailable. Contact your administrator.',
       }
     );
   }
@@ -382,16 +382,6 @@ export class Administration {
     if (!this.operations.runBackup) throw deny('Backup service is not configured', 503);
     this.db.audit(session.owner_id, 'admin.backup_requested', session.owner_id);
     return this.operations.runBackup();
-  }
-  demoReview(session) {
-    this.requireVerified(session);
-    return (
-      this.operations.demoReview?.() || {
-        available: false,
-        candidates: [],
-        message: 'Demo review is not configured. No records have been removed.',
-      }
-    );
   }
   overview(session) {
     this.requireVerified(session);

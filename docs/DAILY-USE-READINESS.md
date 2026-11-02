@@ -1,3 +1,7 @@
+# Historical readiness audit
+
+This is the earlier setup checklist, retained for traceability. Its setup blockers and storage limits have been superseded. See [the current production review](PRODUCTION-REVIEW.md), [daily-use release](DAILY-USE-RELEASE.md) and [tenant access](TENANT-ACCESS.md).
+
 # Daily-use readiness — 1 November 2026
 
 Launch target clarified by the owner: **100 landlords**. The subsequent tenant-access release also permits restricted tenant sign-in for their own financial history. Tenant account and session counts are additional to the original landlord sizing target. Concurrent sessions and the number of tenant records still need representative sizing; this target is not an unlimited free capacity guarantee.

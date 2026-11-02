@@ -33,13 +33,15 @@ Create your own landlord account. Existing evaluation accounts and records are l
 - Correct an erroneous manual record with a mandatory reason. The original receipt remains marked corrected; totals use its replacement. There is no payment reversal feature.
 - Edit property/unit/tenant details, archive inactive properties, mark unoccupied units unavailable, end room assignments and set future effective rent changes.
 - Filter daily/monthly/annual/property/tenant reports; download CSV/PDF statements. Cash uses actual payment dates; charge balances are current unpaid amounts for the filtered due dates.
-- Manage profile/password, export data and use Brevo verification/recovery email. Choose Luganda/English and dark/light settings; receipts stay English. Private tenant documents use private SQLite-backed storage on the free hosted service, with a 50 MB total quota; the alternative Node service supports R2. In-app reminders and billing catch-up are idempotent.
+- Manage profile/password, export data and use Brevo verification/recovery email. Choose Luganda/English and dark/light settings; receipts stay English. Private tenant documents use private SQLite-backed storage on the free hosted service, with a 1 GB shared allowance, 100 MB per landlord and 5 MB per file; the alternative Node service supports R2. In-app reminders and billing catch-up are idempotent.
 
 ## Android phone app
 
 The current Android app is version 0.7.0 (code 8), built under [android-app](android-app/README.md). It opens the fixed hosted Nyumba website directly, using the exact shared frontend, fonts, colours, spacing, cards and mobile navigation. No website address is entered. Android 7+ and internet are required. The signed APK can update the existing app without uninstalling; sign in again with the same account. Website UI updates appear on the next fresh app launch. Native Android/hardware changes still require an APK. The older 0.6 React Native source is retained under mobile for existing clients.
 
 ## Verify
+
+Run `npm run check:hosted` for read-only checks of the deployed service, private-route protection, email/storage configuration and recent verified backups. The latest review is in [PRODUCTION-REVIEW.md](docs/PRODUCTION-REVIEW.md).
 
 ```text
 npm test

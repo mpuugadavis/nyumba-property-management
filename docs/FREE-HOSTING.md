@@ -1,3 +1,9 @@
+# Current hosting status
+
+The shared website and Android 0.7 use the existing free Cloudflare service. Document limits are now 1 GB shared, 100 MB per landlord and 5 MB per file. Encrypted independent B2 backups and recovery verification are enabled, and the owner has confirmed Android and password reset work. See [PRODUCTION-REVIEW.md](PRODUCTION-REVIEW.md) for current checks.
+
+The following is the original 31 October migration record; its initial quotas and acceptance statements are historical.
+
 # Free hosted Nyumba
 
 31 October 2026. Live: https://nyumba-rent.mpuugadavis67.workers.dev

@@ -122,3 +122,28 @@ test('printer calibration PDFs are generated without any financial records', asy
     l.db.close();
   }
 });
+
+test('long receipt notes keep normal text size after automatic page breaks', async () => {
+  const receipt = {
+    number: 'A001',
+    estate_name: 'Example Estate',
+    landlord: 'Landlord',
+    landlord_phone: '+256700000000',
+    tenant_name: 'Tenant',
+    property: 'House',
+    unit: '001',
+    amount: 60000,
+    amount_words: 'Sixty thousand Ugandan shillings only',
+    payment_date: today(),
+    period_start: today(),
+    period_end: addMonths(today(), 1),
+    remaining: 0,
+    notes: 'A detailed note about the recorded rent and agreed rental period. '.repeat(90),
+  };
+  const pdf = await receiptPdf(receipt);
+  const pages = (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+  assert.ok(
+    pages >= 2 && pages <= 4,
+    `Long notes fit normal-sized text on a few pages, received ${pages}`,
+  );
+});

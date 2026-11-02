@@ -131,7 +131,7 @@ export function createApp(ledger, frontend, options = {}) {
         administration.record(
           res.statusCode,
           Date.now() - started,
-          /^\/api\/(?:mobile\/)?login(?:\?|$)/.test(req.url) && res.statusCode >= 400,
+          /^\/api\/(?:(?:mobile|tenant)\/)?login(?:\?|$)/.test(req.url) && res.statusCode >= 400,
         );
       } catch {
         console.error(JSON.stringify({ event: 'monitoring.write_failed' }));
@@ -200,7 +200,6 @@ export function createApp(ledger, frontend, options = {}) {
                 protection: {
                   status: backup.status,
                   verified_at: backup.last_verified,
-                  maintenance_complete: Boolean(backup.cleanup?.completed_at),
                   diagnostic: backup.diagnostic,
                 },
               }
@@ -423,8 +422,6 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(administration.backupStatus(session));
       if (path === '/api/admin/backups/run' && req.method === 'POST')
         return reply(await administration.runBackup(session, body, ip));
-      if (path === '/api/admin/demo-review' && req.method === 'GET')
-        return reply(administration.demoReview(session));
       if (path.startsWith('/api/admin/')) return reply({ error: 'Route not found' }, 404);
       if (path === '/api/deposits' && req.method === 'GET') return reply(business.deposits(owner));
       if (path === '/api/deposits' && req.method === 'POST')
@@ -498,7 +495,7 @@ export function createApp(ledger, frontend, options = {}) {
         return attachment(
           await printerTestPdf(url.searchParams.get('paper') || 'A4'),
           'application/pdf',
-          'nyumba-printer-test.pdf',
+          'nyumba-printer-alignment.pdf',
         );
       if (req.method === 'GET' && path === '/api/portfolio') {
         const data = ledger.portfolio(owner),

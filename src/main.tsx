@@ -26,13 +26,19 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import './style.css';
-import { AdminDashboard } from './admin';
 import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
 import { TenantDeletion } from './tenant-lifecycle';
 import { AdminWorkspace } from './admin-recovery';
 import { Deposits, OpeningImport } from './business';
 import { t as tr, usePreferences, Preferences, TenantDocuments, ReceiptDelivery } from './i18n';
-import { EntityEditor, TenancyAction, Reports, AccountSettings, Recovery } from './workflows';
+import {
+  EntityEditor,
+  TenancyAction,
+  Reports,
+  AccountSettings,
+  Recovery,
+  VerificationRequest,
+} from './workflows';
 
 type Row = Record<string, any>;
 type Portfolio = {
@@ -112,14 +118,7 @@ function App() {
   const [showDeletedTenants, setShowDeletedTenants] = useState(false);
   const [user, setUser] = useState<Row | null>(null);
   const [loginRole, setLoginRole] = useState('landlord');
-  const [adminEligible, setAdminEligible] = useState(false);
-  useEffect(() => {
-    setAdminEligible(false);
-    if (user?.id)
-      api('admin/status')
-        .then((s) => setAdminEligible(s.eligible))
-        .catch(() => {});
-  }, [user?.id]);
+  const [verificationEmail, setVerificationEmail] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [register, setRegister] = useState(false);
   const [error, setError] = useState('');
@@ -296,11 +295,11 @@ function App() {
       await fn();
     } catch (e: any) {
       setError(
-        e.status === 401
+        e.status === 401 && user
           ? 'Your session expired. Sign in again to continue. Your pending rent record can be resumed.'
           : e.message,
       );
-      if (e.status === 401) {
+      if (e.status === 401 && user) {
         close();
         setUser(null);
         setData(null);
@@ -521,6 +520,11 @@ function App() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const body = formBody(e.currentTarget);
+                  setVerificationEmail(String(body.email || ''));
+                  if (register && body.password !== body.confirm_password) {
+                    setError('The passwords do not match. Enter the same password in both fields.');
+                    return;
+                  }
                   void act(async () => {
                     const u = await api(register ? 'register' : 'login', body);
                     if (u.verification_required) {
@@ -562,9 +566,18 @@ function App() {
                   autoComplete={register ? 'new-password' : 'current-password'}
                 />
                 {register && (
+                  <Field
+                    label="Confirm password"
+                    name="confirm_password"
+                    type="password"
+                    minLength={12}
+                    maxLength={128}
+                    autoComplete="new-password"
+                  />
+                )}
+                {register && (
                   <p className="small muted">
-                    Use at least 12 characters. This local development version does not accept
-                    national ID uploads.
+                    Use 12–128 characters. Choose a password you do not use for another account.
                   </p>
                 )}
                 {error && (
@@ -595,9 +608,12 @@ function App() {
               )}
               {!register && config?.recovery_available === false && (
                 <p className="small muted">
-                  Email recovery is not configured. Contact the system operator if you cannot sign
-                  in.
+                  Password recovery is temporarily unavailable. Contact your administrator if you
+                  need help signing in.
                 </p>
+              )}
+              {config?.email_verification_required !== false && (
+                <VerificationRequest request={api} email={verificationEmail} />
               )}
               <p className="small">
                 {register ? 'Already have an account?' : 'New to Nyumba?'}{' '}
@@ -676,7 +692,6 @@ function App() {
     { name: 'Reports', icon: FileText },
     { name: 'Deposits', icon: Wallet },
     { name: 'Opening balances / import', icon: FileText },
-    ...(adminEligible ? [{ name: 'Administration', icon: ShieldCheck }] : []),
   ];
   const overdue = d.charges.filter((c) => c.balance > 0 && c.due_date < d.today);
   const nextDue = d.tenancies
@@ -810,6 +825,7 @@ function App() {
                 setPage('Tenants');
                 setTenantFilter('outstanding');
                 setTenantSort('balance');
+                setShowDeletedTenants(true);
                 setQuery('');
               }}
             >
@@ -887,7 +903,7 @@ function App() {
               Make more room for life.
             </p>
             <button onClick={() => open('About Nyumba')}>
-              {tr('About this version')}
+              {tr('About Nyumba')}
               <ArrowRight size={14} />
             </button>
           </div>
@@ -997,7 +1013,6 @@ function App() {
               {tr(error)}
             </div>
           )}
-          {page === 'Administration' && adminEligible && <AdminDashboard />}
           {page === 'Deposits' && <Deposits request={api} refresh={refresh} />}
           {page === 'Opening balances / import' && (
             <OpeningImport request={api} refresh={refresh} />
@@ -1124,6 +1139,7 @@ function App() {
                       setPage('Tenants');
                       setTenantFilter('outstanding');
                       setTenantSort('balance');
+                      setShowDeletedTenants(true);
                       setQuery('');
                     }}
                   >
@@ -1311,12 +1327,10 @@ function App() {
                     checked={showDeletedTenants}
                     onChange={(e) => setShowDeletedTenants(e.target.checked)}
                   />
-                  Show deleted tenants
+                  Include deleted tenants
                 </label>
                 {d.tenants
-                  .filter((t) =>
-                    showDeletedTenants ? t.lifecycle !== 'active' : t.lifecycle === 'active',
-                  )
+                  .filter((t) => showDeletedTenants || t.lifecycle === 'active')
                   .filter(filter)
                   .filter(
                     (t) =>
@@ -1345,6 +1359,7 @@ function App() {
                           tenant={t}
                           request={api}
                           available={Boolean(config?.storage_available)}
+                          canUpload={t.lifecycle === 'active'}
                         />
                         <div className="tenant-balance">
                           <small>
@@ -1354,6 +1369,7 @@ function App() {
                         </div>
                         {tenancies.map((n) => (
                           <div className="tenancy-line" key={n.id}>
+                            {propertyName(d.units.find((u) => u.id === n.unit_id)?.property_id)} ·
                             Unit {d.units.find((u) => u.id === n.unit_id)?.number} · {n.start_date}
                             {n.end_date && ` to ${n.end_date}`}
                             <br />
@@ -1392,9 +1408,11 @@ function App() {
                           {t.lifecycle !== 'personal_details_removed' && (
                             <LandlordTenantAccess tenant={t} request={api} />
                           )}
-                          <button className="link" onClick={() => openEditor('tenants', t)}>
-                            {tr('Edit tenant')}
-                          </button>
+                          {t.lifecycle === 'active' && (
+                            <button className="link" onClick={() => openEditor('tenants', t)}>
+                              {tr('Edit tenant')}
+                            </button>
+                          )}
                           <button
                             className="link"
                             onClick={() => {
@@ -1411,6 +1429,7 @@ function App() {
               </div>
               {d.tenants.length > 0 &&
                 !d.tenants
+                  .filter((t) => showDeletedTenants || t.lifecycle === 'active')
                   .filter(filter)
                   .some(
                     (t) =>
@@ -1424,6 +1443,7 @@ function App() {
                     text="Change the balance filter or search to see other tenants."
                     action="Show all tenants"
                     onClick={() => {
+                      setShowDeletedTenants(true);
                       setTenantFilter('all');
                       setQuery('');
                     }}
@@ -1432,7 +1452,7 @@ function App() {
               {!d.tenants.length && (
                 <Empty
                   title="Meet your tenants"
-                  text="Keep contacts, tenancies and rent history together. Identification uploads are optional and are not enabled in this build."
+                  text="Keep tenant contacts, rental assignments, rent history and optional private documents together."
                   action="Add tenant"
                   onClick={() => open('Add tenant')}
                 />
@@ -1453,6 +1473,7 @@ function App() {
                     setPage('Tenants');
                     setTenantFilter('outstanding');
                     setTenantSort('balance');
+                    setShowDeletedTenants(true);
                   }}
                 >
                   View tenants with unpaid rent
@@ -1495,7 +1516,7 @@ function App() {
                   <h2>{tr('Rent reminders')}</h2>
                   <p>{tr('Prepared messages only. You choose whether to send in WhatsApp.')}</p>
                 </div>
-                <span className="badge warning">{tr('Automation disabled')}</span>
+                <span className="badge">{tr('Manual sharing')}</span>
               </div>
               {overdue.map((c) => {
                 const t = d.tenancies.find((t) => t.id === c.tenancy_id)!;
@@ -1526,7 +1547,7 @@ function App() {
               {!overdue.length && (
                 <p className="muted">{tr('No overdue rent reminders to prepare.')}</p>
               )}
-              <h3>{tr('Upcoming billing dates')}</h3>
+              <h3>{tr('Upcoming rent periods')}</h3>
               {nextDue.slice(0, 20).map((t) => (
                 <div className="reminder" key={t.id}>
                   <span>{tenancyLabel(t)}</span>
@@ -1534,8 +1555,8 @@ function App() {
                 </div>
               ))}
               <p className="small muted">
-                Automatic 7/3/1-day and overdue reminders, consent capture and provider delivery
-                tracking are pending. Opening WhatsApp is not proof of delivery.
+                Reminders are prepared for you to send. Choose the tenant’s WhatsApp chat, review
+                the message and send it yourself.
               </p>
             </section>
           )}
@@ -2518,17 +2539,20 @@ function App() {
             {modal === 'About Nyumba' && (
               <div>
                 <p>
-                  Nyumba is being built for Ugandan landlords. This working local version supports
-                  accounts, properties, units, tenants, calendar tenancies, manual rent records and
-                  receipts.
+                  Nyumba helps landlords manage properties, rental units, tenants and rent records
+                  in one place. Record cash already received, track rent periods and balances, and
+                  issue professional receipts.
                 </p>
                 <p>
-                  Manual rent records, period balances, PDF receipts, reports and landlord workflows
-                  are available. Private ID uploads, automated WhatsApp, native Android and
-                  Bluetooth hardware support remain disabled until their setup and verification are
-                  complete.
+                  Tenants can securely view their own rent history and receipts. Landlords can
+                  manage deposits, import existing records and store identification documents
+                  privately with the tenant’s permission.
                 </p>
-                <p>{tr('No services have been deployed or paid integrations activated.')}</p>
+                <p>
+                  Use Nyumba on the web or Android. Download, print or share receipt PDFs through
+                  your device. Nyumba records money received outside the platform; it does not
+                  collect or transfer money.
+                </p>
               </div>
             )}
           </section>
