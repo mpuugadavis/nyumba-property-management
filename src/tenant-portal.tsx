@@ -130,8 +130,8 @@ export function TenantAccess({
         </button>
       </form>
       <p className="muted tenant-security">
-        <ShieldCheck size={18} /> This private device stays signed in for up to 30 days. Sign out on
-        a shared phone.
+        <ShieldCheck size={18} /> Stay signed in on this device while your tenancy with this
+        landlord continues. Sign out on a shared phone.
       </p>
       <button
         className="secondary"
@@ -215,6 +215,49 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
         {!data && busy && <p role="status">Loading your records…</p>}
         {data && (
           <>
+            <section className="panel tenant-section tenant-profile" aria-label="My profile">
+              <div className="tenant-profile-heading">
+                <span className="tenant-avatar" aria-hidden="true">
+                  {data.profile.name
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((n: string) => n[0])
+                    .join('')
+                    .toUpperCase()}
+                </span>
+                <div>
+                  <span className="eyebrow">MY PROFILE</span>
+                  <h2>{data.profile.name}</h2>
+                  <span className="status">Current tenant</span>
+                </div>
+              </div>
+              <dl className="tenant-profile-details">
+                <div>
+                  <dt>Full name</dt>
+                  <dd>{data.profile.name}</dd>
+                </div>
+                <div>
+                  <dt>Phone number</dt>
+                  <dd>{data.profile.phone || 'Not recorded'}</dd>
+                </div>
+                <div>
+                  <dt>Estate</dt>
+                  <dd>{data.profile.estate_name}</dd>
+                </div>
+                <div>
+                  <dt>Landlord</dt>
+                  <dd>{data.profile.landlord_name}</dd>
+                </div>
+                <div>
+                  <dt>Account reference</dt>
+                  <dd>{data.profile.account_ref}</dd>
+                </div>
+              </dl>
+              <p className="muted">
+                These details are held by your landlord. Contact them if anything needs updating.
+              </p>
+            </section>
             <div className="tenant-summary">
               <section className="panel">
                 <ReceiptText size={24} />
@@ -239,7 +282,14 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
                   <br />
                   <span className="muted">
                     From {r.start_date}
-                    {r.end_date ? ' · Moved out ' + r.end_date : ''}
+                    {r.end_date
+                      ? (r.end_date <=
+                        new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(
+                          new Date(),
+                        )
+                          ? ' · Moved out '
+                          : ' · Tenancy ends ') + r.end_date
+                      : ''}
                   </span>
                 </p>
               ))}
@@ -359,7 +409,12 @@ export function LandlordTenantAccess({ tenant, request }: { tenant: Row; request
                   </>
                 )}
               </p>
-              {status.has_rent_receipt && status.available && (
+              {!status.active_tenancy && (
+                <p className="notice">
+                  Portal access is available while this tenant has a continuing tenancy with you.
+                </p>
+              )}
+              {status.active_tenancy && status.has_rent_receipt && status.available && (
                 <form
                   className="business-form"
                   onSubmit={async (e) => {

@@ -39,6 +39,12 @@ Printer setup supports A4, 58 mm and 80 mm through standard print services and P
 Validation: 47 automated tests passed, web production build passed, Android release build and APK signatures verified. Synthetic browser checks covered registration, cash calculations, house vacancy, receipt layout and balance filters. Physical Android installation, printer output and WhatsApp sending remain device acceptance checks. No real tenant financial records were changed during testing.
 
 Hosting stays on the existing free Cloudflare service. No paid messaging API is used. Internet access is required for shared records.
+# Tenant continuity and profile refinement — 2 November 2026
+
+Tenant sessions now follow continuing tenancies instead of a fixed 30-day server timer. Existing unexpired sessions are upgraded once. Cookies renew on authenticated requests; ending the last tenancy revokes access while preserving records, and scheduled move-out is enforced at Uganda midnight. A second continuing room assignment preserves access. New assignments cannot revive an already expired session. The dashboard now includes the tenant's full name, phone, estate, landlord and account reference in a read-only profile. Rent coverage expiry does not revoke access.
+
+All 91 tests and the production build passed, including simulated access beyond 30 days, legacy-session upgrade, multiple assignments, scheduled move-out boundaries, direct HTTP move-out revocation and private profile fields. Synthetic desktop browser inspection confirmed the profile card and a 390 px layout check found no horizontal overflow. The cookie storage limits and recovery exceptions are documented in TENANT-ACCESS.md.
+
 # Tenant access release — 2 November 2026
 
 Published source `99bc460` to the existing free Cloudflare service, Worker version `b521e1ca-5ec7-48d4-a761-c38c929f7460`. Tenants now have separate read-only accounts, one-use setup codes on first receipts, password creation, 30-day protected sessions, and landlord-password-confirmed replacement codes. Original receipt snapshots never contain the raw setup code. Website and Android 0.7 share this hosted interface. The earlier landlord-only policy below is superseded by this requested tenant access feature.

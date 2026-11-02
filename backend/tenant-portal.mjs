@@ -1,12 +1,24 @@
 import { randomBytes } from 'node:crypto';
-import { hash } from './ledger.mjs';
+import { hash, today } from './ledger.mjs';
 import { passwordHash, verifyPassword } from './auth.mjs';
 import { seal, unseal } from '../cloud/backup-format.mjs';
 const fail = (m, s = 400) => Object.assign(new Error(m), { status: s });
-const SESSION_MS = 30 * 86400000;
+// Browsers cap persistent cookies. Renew this cookie on every valid request;
+// the server session itself is bounded by the tenancy, not an elapsed timer.
+const COOKIE_SECONDS = 400 * 86400;
 export class TenantPortal {
   constructor(ledger, accounts, env, secure) {
     Object.assign(this, { db: ledger, accounts, env, secure });
+    this.db.transaction(() => {
+      if (!this.db.one('SELECT version FROM tenant_session_policy WHERE version=1')) {
+        this.db.run('DELETE FROM tenant_sessions WHERE expires_at>0 AND expires_at<=?', Date.now());
+        for (const a of this.db.all(
+          'SELECT DISTINCT a.tenant_id,a.owner_id FROM tenant_accounts a JOIN tenant_sessions s ON s.tenant_id=a.tenant_id',
+        ))
+          this.refreshSessions(a.tenant_id, a.owner_id);
+        this.db.run('INSERT INTO tenant_session_policy VALUES(1)');
+      }
+    });
   }
   available() {
     return Boolean(this.env.CLOUD_BACKUP_PUBLIC_KEY && this.env.CLOUD_BACKUP_PRIVATE_KEY);
@@ -34,12 +46,65 @@ export class TenantPortal {
       owner,
     )?.id;
   }
+  ongoing(id, owner) {
+    return Boolean(
+      this.db.one(
+        "SELECT n.id FROM tenancies n WHERE n.tenant_id=? AND n.owner_id=? AND (n.end_date IS NULL OR n.end_date>?) AND NOT EXISTS(SELECT 1 FROM tenant_lifecycle l WHERE l.tenant_id=n.tenant_id AND l.state<>'active') LIMIT 1",
+        id,
+        owner,
+        today(),
+      ),
+    );
+  }
+  checkAccess(id, owner) {
+    this.checkTenant(id, owner);
+    if (!this.ongoing(id, owner))
+      throw fail(
+        'Tenant access ends when your last tenancy with this landlord ends. Contact your landlord for your records.',
+        403,
+      );
+  }
+  sessionEnd(id, owner) {
+    const rentals = this.db.all(
+      'SELECT end_date FROM tenancies WHERE tenant_id=? AND owner_id=? AND (end_date IS NULL OR end_date>?)',
+      id,
+      owner,
+      today(),
+    );
+    return rentals.some((r) => !r.end_date)
+      ? 0
+      : rentals.length
+        ? Date.parse(
+            rentals
+              .map((r) => r.end_date)
+              .sort()
+              .at(-1) + 'T00:00:00+03:00',
+          )
+        : Date.now();
+  }
+  refreshSessions(id, owner) {
+    this.db.run(
+      'DELETE FROM tenant_sessions WHERE tenant_id=? AND expires_at>0 AND expires_at<=?',
+      id,
+      Date.now(),
+    );
+    if (!this.ongoing(id, owner)) {
+      this.db.run('DELETE FROM tenant_sessions WHERE tenant_id=?', id);
+      this.db.run('DELETE FROM tenant_invitations WHERE tenant_id=?', id);
+    } else
+      this.db.run(
+        'UPDATE tenant_sessions SET expires_at=? WHERE tenant_id=?',
+        this.sessionEnd(id, owner),
+        id,
+      );
+  }
   issue(owner, id) {
     if (!this.available())
       throw fail('Tenant setup is unavailable. Contact the system administrator.', 503);
     this.checkTenant(id, owner);
     const first = this.firstReceipt(owner, id);
     if (!first) throw fail('Record the tenant’s first rent payment before issuing access');
+    this.checkAccess(id, owner);
     const code =
         'NY-' +
         randomBytes(12)
@@ -86,6 +151,7 @@ export class TenantPortal {
       rental = this.db.owned('tenancies', p.tenancy_id, owner);
     if (
       !this.db.one('SELECT tenant_id FROM tenant_accounts WHERE tenant_id=?', rental.tenant_id) &&
+      this.ongoing(rental.tenant_id, owner) &&
       this.firstReceipt(owner, rental.tenant_id) === record.id
     ) {
       this.issue(owner, rental.tenant_id);
@@ -131,6 +197,7 @@ export class TenantPortal {
     );
     return {
       available: this.available(),
+      active_tenancy: this.ongoing(id, owner),
       has_rent_receipt: !!this.firstReceipt(owner, id),
       account_ref: a?.account_ref || null,
       activated: !!a?.activated_at,
@@ -154,7 +221,7 @@ export class TenantPortal {
     );
     if (!row)
       throw fail('This one-use code is invalid or expired. Ask the landlord for a new code.', 401);
-    this.checkTenant(row.tenant_id, row.owner_id);
+    this.checkAccess(row.tenant_id, row.owner_id);
     return row;
   }
   checkSetup(body, ip) {
@@ -176,7 +243,7 @@ export class TenantPortal {
         Date.now(),
       );
       if (!valid) throw fail('This code has already been replaced or used', 401);
-      this.checkTenant(row.tenant_id, row.owner_id);
+      this.checkAccess(row.tenant_id, row.owner_id);
       this.db.run(
         'UPDATE tenant_accounts SET password_hash=?,activated_at=? WHERE tenant_id=?',
         encoded,
@@ -192,24 +259,26 @@ export class TenantPortal {
   }
   profile(id) {
     const p = this.db.one(
-      'SELECT a.tenant_id id,a.account_ref,t.name FROM tenant_accounts a JOIN tenants t ON t.id=a.tenant_id WHERE a.tenant_id=?',
+      'SELECT a.tenant_id id,a.account_ref,t.name,t.phone,l.name landlord_name,COALESCE(e.estate_name,l.name) estate_name FROM tenant_accounts a JOIN tenants t ON t.id=a.tenant_id AND t.owner_id=a.owner_id JOIN landlords l ON l.id=a.owner_id LEFT JOIN estate_profiles e ON e.owner_id=a.owner_id WHERE a.tenant_id=?',
       id,
     );
     return { ...p, role: 'tenant' };
   }
   newSession(id) {
     const token = randomBytes(32).toString('hex');
-    this.db.run('DELETE FROM tenant_sessions WHERE expires_at<?', Date.now());
     this.db.run(
       'INSERT INTO tenant_sessions VALUES(?,?,?)',
       hash(token),
       id,
-      Date.now() + SESSION_MS,
+      this.sessionEnd(
+        id,
+        this.db.one('SELECT owner_id FROM tenant_accounts WHERE tenant_id=?', id).owner_id,
+      ),
     );
     return token;
   }
   cookie(token, clear = false) {
-    return `nyumba_tenant_session=${clear ? '' : token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${clear ? 0 : SESSION_MS / 1000}${this.secure ? '; Secure' : ''}`;
+    return `nyumba_tenant_session=${clear ? '' : token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${clear ? 0 : COOKIE_SECONDS}${this.secure ? '; Secure' : ''}`;
   }
   session(cookie = '') {
     const token = (cookie || '')
@@ -219,11 +288,15 @@ export class TenantPortal {
       ?.slice(22);
     if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
     const row = this.db.one(
-      "SELECT s.token_hash,s.expires_at,a.tenant_id,a.owner_id FROM tenant_sessions s JOIN tenant_accounts a ON a.tenant_id=s.tenant_id WHERE s.token_hash=? AND s.expires_at>? AND a.password_hash IS NOT NULL AND NOT EXISTS(SELECT 1 FROM tenant_lifecycle l WHERE l.tenant_id=a.tenant_id AND l.state='personal_details_removed')",
+      "SELECT s.token_hash,s.expires_at,a.tenant_id,a.owner_id FROM tenant_sessions s JOIN tenant_accounts a ON a.tenant_id=s.tenant_id WHERE s.token_hash=? AND (s.expires_at=0 OR s.expires_at>?) AND a.password_hash IS NOT NULL AND NOT EXISTS(SELECT 1 FROM tenant_lifecycle l WHERE l.tenant_id=a.tenant_id AND l.state='personal_details_removed')",
       hash(token),
       Date.now(),
     );
-    return row || null;
+    if (row && !this.ongoing(row.tenant_id, row.owner_id)) {
+      this.refreshSessions(row.tenant_id, row.owner_id);
+      return null;
+    }
+    return row ? { ...row, token } : null;
   }
   async login(body, ip) {
     const ref = typeof body.account_ref === 'string' ? body.account_ref.trim().toUpperCase() : '';
@@ -237,7 +310,7 @@ export class TenantPortal {
         ?.password_hash !== a.password_hash
     )
       throw fail('Your password has changed. Please sign in again.', 401);
-    this.checkTenant(a.tenant_id, a.owner_id);
+    this.checkAccess(a.tenant_id, a.owner_id);
     return { profile: this.profile(a.tenant_id), token: this.newSession(a.tenant_id) };
   }
   logout(cookie) {

@@ -8,7 +8,11 @@ Recording a tenant's first cash rent receipt creates a private one-use setup cod
 
 The setup code has 96 random bits. Only its hash and encrypted representation are stored, separately from the immutable receipt snapshot. The printed code is sensitive: give the receipt only to the intended tenant. After redemption the invitation is deleted and receipt reprints no longer include a usable code. The account reference remains available for future sign-ins.
 
-Tenants stay signed in on that device for up to 30 days through a protected HttpOnly, Secure, SameSite cookie. They should sign out on shared phones. When a session expires, they sign in with the account reference and password. Passwords and session tokens are not stored in browser local storage. Android 0.7 uses the same hosted interface and persistent cookie support, so this release does not require a new APK. Device-side installation and printing still depend on the phone and printer service.
+Tenants stay signed in on that device while they have a continuing tenancy with that landlord. There is no fixed 30-day server expiry. Sign-in is tied to room assignment continuity, not the rent coverage end date: overdue rent does not sign a tenant out. Ending the last tenancy revokes their sessions and unclaimed setup codes; ending one room leaves access intact if another tenancy continues. Scheduled move-out takes effect at midnight in Uganda on the recorded end date. Financial records remain intact.
+
+The protected HttpOnly, Secure, SameSite cookie is renewed on each authenticated request, using the browser's supported persistent-cookie lifetime (400 days). Browsers or phones may clear saved data, so manual sign-out, clearing app data, reinstalling, exceptionally long inactivity, password replacement or backup recovery can still require a fresh sign-in. Passwords and session tokens are not stored in browser local storage. Existing unexpired 30-day server sessions are upgraded once, without reviving expired sessions. Android 0.7 uses the same hosted interface and persistent cookie support, so this release does not require a new APK. Device-side installation and printing still depend on the phone and printer service.
+
+The tenant dashboard includes a read-only **My profile** section showing full name, phone number, estate, landlord and account reference, with their rental history, rent records and receipts below. No identity photos, emergency contacts, landlord login details or internal tenant notes are included in that profile. The landlord updates incorrect details through the existing tenant editor.
 
 ## Lost codes or forgotten passwords
 
@@ -16,7 +20,7 @@ On the tenant's card the landlord opens **Tenant app access**. After entering th
 
 A replacement immediately invalidates the earlier invitation. Existing tenant passwords and sessions continue working until the replacement is redeemed. Redemption sets the new password and revokes all previous tenant sessions. For tenants with older rent receipts, the landlord can issue their first setup code from the same panel. An active code can also be printed on their original first receipt.
 
-Moved-out or archived tenants retain access to their history. Email-confirmed removal of personal details revokes invitations and sessions and disables future tenant sign-in. Original receipts and financial history remain under the existing retention policy. No records are automatically deleted by landlord subscription expiry or suspension.
+Moved-out or archived tenants cannot sign in after their last tenancy ends; they can request historical records from their landlord. If a tenancy resumes later, the tenant must sign in again or ask for a replacement code. Email-confirmed removal of personal details revokes invitations and sessions and disables future tenant sign-in. Original receipts and financial history remain under the existing retention policy. No records are automatically deleted by landlord subscription expiry or suspension.
 
 ## Operations and verification
 

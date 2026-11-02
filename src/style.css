@@ -119,6 +119,50 @@
   overflow-wrap: anywhere;
   letter-spacing: 1px;
 }
+.tenant-profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.tenant-profile-heading h2 {
+  margin: 5px 0 10px;
+  font-size: 24px;
+}
+.tenant-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  color: var(--teal);
+  background: #e8f2ed;
+  font-family: Manrope, sans-serif;
+  font-size: 23px;
+  font-weight: 700;
+}
+.tenant-profile-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 22px;
+  margin: 0 0 24px;
+}
+.tenant-profile-details dt {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 7px;
+}
+.tenant-profile-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 500;
+}
+:root[data-theme='dark'] .tenant-avatar {
+  background: #1d3a3b;
+  color: #9fd7ce;
+}
 .receipt-tenant-access {
   overflow-wrap: anywhere;
   border-top: 1px dashed #b9c8c3;

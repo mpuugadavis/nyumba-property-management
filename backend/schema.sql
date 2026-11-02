@@ -149,3 +149,4 @@ CREATE TRIGGER IF NOT EXISTS immutable_subscription_event_delete BEFORE DELETE O
 CREATE TABLE IF NOT EXISTS tenant_accounts(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),owner_id TEXT NOT NULL REFERENCES landlords(id),account_ref TEXT NOT NULL UNIQUE,password_hash TEXT,activated_at TEXT,first_receipt_id TEXT NOT NULL REFERENCES receipts(id));
 CREATE TABLE IF NOT EXISTS tenant_invitations(tenant_id TEXT PRIMARY KEY REFERENCES tenant_accounts(tenant_id),code_hash TEXT NOT NULL UNIQUE,encrypted_code BLOB NOT NULL,expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tenant_sessions(token_hash TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenant_accounts(tenant_id),expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS tenant_session_policy(version INTEGER PRIMARY KEY);

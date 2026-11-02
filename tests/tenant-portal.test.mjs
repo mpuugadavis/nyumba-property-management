@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { Ledger, today } from '../backend/ledger.mjs';
+import { Ledger, today, addMonths } from '../backend/ledger.mjs';
 import { createApp } from '../backend/server.mjs';
 import { TenantPortal } from '../backend/tenant-portal.mjs';
 import { receiptPdf } from '../backend/pdf.mjs';
@@ -114,11 +114,18 @@ test('tenant setup, private history, PDF ownership, persistent cookies and repla
       tc = set.split(';')[0];
     assert.match(set, /HttpOnly/);
     assert.match(set, /SameSite=Strict/);
-    assert.match(set, /Max-Age=2592000/);
+    assert.match(set, /Max-Age=34560000/);
     assert.equal((await call('tenant/setup/check', { code })).status, 401);
     assert.equal((await json('me', undefined, tc)).role, 'tenant');
     const history = await json('tenant/history', undefined, tc);
     assert.equal(history.total, 1);
+    assert.equal(history.profile.name, 'Synthetic Tenant 001');
+    assert.equal(history.profile.phone, '+256700000002');
+    assert.equal(history.profile.landlord_name, 'Synthetic Owner');
+    assert.equal(history.profile.estate_name, 'Synthetic Owner');
+    assert.ok(!('password_hash' in history.profile));
+    const renewed = await call('me', undefined, tc);
+    assert.match(renewed.headers.get('set-cookie'), /Max-Age=34560000/);
     assert.equal(history.receipts[0].id, a.receipt.id);
     assert.ok(!JSON.stringify(history).includes(code));
     assert.ok(!('notes_history' in history.receipts[0]));
@@ -172,6 +179,33 @@ test('tenant setup, private history, PDF ownership, persistent cookies and repla
       .split(';')[0];
     assert.equal((await call('logout', {}, newCookie)).status, 200);
     assert.equal((await call('me', undefined, newCookie)).status, 401);
+    const resumed = await call('tenant/login', {
+      account_ref: setup.account_ref,
+      password: 'replacement tenant password',
+    });
+    const resumedCookie = resumed.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('nyumba_tenant_session='))
+      .split(';')[0];
+    db.run(
+      'UPDATE tenancies SET start_date=?,billing_start=? WHERE id=?',
+      addMonths(today(), -1),
+      addMonths(today(), -1),
+      a.rental,
+    );
+    assert.equal(
+      (await call('tenancies/' + a.rental + '/end', { end_date: today() }, cookie)).status,
+      200,
+    );
+    assert.equal(
+      (await call('me', undefined, resumedCookie)).status,
+      401,
+      'landlord move-out immediately revokes tenant access',
+    );
+    assert.equal(
+      (await call('receipts/' + a.receipt.id + '/pdf', undefined, resumedCookie)).status,
+      401,
+    );
     // Removing personal details blocks future code claims and account access, but keeps cash records.
     db.run("INSERT INTO tenant_lifecycle VALUES(?,?,'personal_details_removed')", a.tenant, owner);
     assert.equal(
@@ -190,7 +224,7 @@ test('tenant setup, private history, PDF ownership, persistent cookies and repla
     db.db.close();
   }
 });
-test('first receipt setup is idempotent, expires and replaces safely; another owner cannot issue codes', async () => {
+test('setup codes are idempotent and owner scoped; sessions follow tenancy continuity and Uganda move-out dates', async () => {
   const db = new Ledger(),
     server = createApp(db, null, { env });
   const { profile } = await server.accounts.register(
@@ -270,6 +304,88 @@ test('first receipt setup is idempotent, expires and replaces safely; another ow
       }),
     );
     assert.ok(!second.tenant_access);
+    const fresh = p.issue(owner, tenant);
+    const signed = await p.activate(
+      {
+        code: fresh.code,
+        password: 'Persistent tenant password',
+        confirm_password: 'Persistent tenant password',
+      },
+      'persistent',
+    );
+    const cookie = p.cookie(signed.token);
+    assert.equal(p.session(cookie).expires_at, 0, 'open-ended tenancy has no timed server expiry');
+    const clock = Date.now;
+    try {
+      Date.now = () => clock() + 45 * 86400000;
+      assert.ok(p.session(cookie), 'still signed in after the former 30-day limit');
+    } finally {
+      Date.now = clock;
+    }
+    // Simulate a previously issued 30-day session during the one-time policy upgrade.
+    db.run('DELETE FROM tenant_session_policy');
+    db.run('UPDATE tenant_sessions SET expires_at=?', Date.now() + 86400000);
+    const migrated = new TenantPortal(db, server.accounts, env, true);
+    assert.equal(migrated.session(cookie).expires_at, 0);
+    db.run(
+      'UPDATE tenancies SET start_date=?,billing_start=? WHERE id=?',
+      addMonths(today(), -1),
+      addMonths(today(), -1),
+      rental,
+    );
+    const unit2 = db.create(owner, 'units', {
+      property_id: property,
+      number: '002',
+      rent: 60000,
+    }).id;
+    const rental2 = db.create(owner, 'tenancies', {
+      unit_id: unit2,
+      tenant_id: tenant,
+      start_date: addMonths(today(), -1),
+      rent: 60000,
+      frequency: 1,
+    }).id;
+    db.endTenancy(owner, rental, today());
+    p.refreshSessions(tenant, owner);
+    assert.ok(
+      p.session(cookie),
+      'ending one room does not sign out a tenant with another current tenancy',
+    );
+    const tomorrow = new Date(Date.parse(today() + 'T12:00:00Z') + 86400000)
+      .toISOString()
+      .slice(0, 10);
+    db.endTenancy(owner, rental2, tomorrow);
+    p.refreshSessions(tenant, owner);
+    const cutoff = Date.parse(tomorrow + 'T00:00:00+03:00');
+    assert.equal(
+      p.session(cookie).expires_at,
+      cutoff,
+      'scheduled move-out expires at Uganda midnight',
+    );
+    try {
+      Date.now = () => cutoff + 1;
+      assert.equal(
+        p.session(cookie),
+        null,
+        'scheduled termination blocks the saved session even with no earlier requests',
+      );
+      p.refreshSessions(tenant, owner);
+    } finally {
+      Date.now = clock;
+    }
+    assert.equal(p.session(cookie), null, 'expired sessions cannot revive');
+    db.endTenancy(owner, rental2, today());
+    p.refreshSessions(tenant, owner);
+    await assert.rejects(
+      p.login({ account_ref: fresh.account_ref, password: 'Persistent tenant password' }, 'ended'),
+      /last tenancy/,
+    );
+    assert.throws(() => p.issue(owner, tenant), /last tenancy/);
+    assert.equal(
+      db.one('SELECT COUNT(*) n FROM payments').n,
+      2,
+      'ending access preserves all cash records',
+    );
     assert.match(p.cookie('test'), /Secure/);
   } finally {
     db.db.close();

@@ -332,6 +332,7 @@ export function createApp(ledger, frontend, options = {}) {
       const tenantSession =
         !authorization && !session ? tenantPortal.session(req.headers.cookie) : null;
       if (tenantSession) {
+        res.setHeader('Set-Cookie', tenantPortal.cookie(tenantSession.token));
         if (req.method === 'GET' && path === '/api/me')
           return reply(tenantPortal.profile(tenantSession.tenant_id));
         if (req.method === 'POST' && path === '/api/logout') {
@@ -569,8 +570,14 @@ export function createApp(ledger, frontend, options = {}) {
         }));
         return reply({ tenants, next_cursor: matches.length > 20 ? cursor + 20 : null });
       }
-      if (req.method === 'POST' && /^\/api\/(properties|units|tenants|tenancies)$/.test(path))
-        return reply(ledger.create(owner, path.slice(5), body), 201);
+      if (req.method === 'POST' && /^\/api\/(properties|units|tenants|tenancies)$/.test(path)) {
+        const result = ledger.transaction(() => {
+          const created = ledger.create(owner, path.slice(5), body);
+          if (path === '/api/tenancies') tenantPortal.refreshSessions(body.tenant_id, owner);
+          return created;
+        });
+        return reply(result, 201);
+      }
       const deleteProperty = path.match(/^\/api\/properties\/([\w-]+)$/);
       if (req.method === 'DELETE' && deleteProperty)
         return reply(await accounts.deleteProperty(owner, deleteProperty[1], body, ip));
@@ -586,8 +593,14 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(ledger.edit(owner, edit[1], edit[2], body));
       }
       const end = path.match(/^\/api\/tenancies\/([\w-]+)\/end$/);
-      if (req.method === 'POST' && end)
-        return reply(ledger.endTenancy(owner, end[1], body.end_date));
+      if (req.method === 'POST' && end) {
+        const result = ledger.transaction(() => {
+          const ended = ledger.endTenancy(owner, end[1], body.end_date);
+          tenantPortal.refreshSessions(ledger.owned('tenancies', end[1], owner).tenant_id, owner);
+          return ended;
+        });
+        return reply(result);
+      }
       const rates = path.match(/^\/api\/tenancies\/([\w-]+)\/rates$/);
       if (req.method === 'POST' && rates) return reply(ledger.changeRent(owner, rates[1], body));
       if (req.method === 'POST' && path === '/api/billing') return reply(ledger.billing(owner));
