@@ -86,6 +86,10 @@ test('active assignments prevent tenant archival and activity date suggestions o
     dates[0].period_start,
     dates[0].period_end,
   );
+  const scheduledEnd = addMonths(today(), 1);
+  db.endTenancy(owner, tenancy, scheduledEnd);
+  assert.throws(() => lifecycle.archive(owner, tenant), /End the tenant/);
+  assert.throws(() => db.endTenancy(owner, tenancy, addMonths(today(), 2)), /already set/);
   db.endTenancy(owner, tenancy, today());
   lifecycle.archive(owner, tenant);
   assert.equal(lifecycle.state(owner, tenant), 'archived');

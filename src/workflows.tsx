@@ -1,4 +1,5 @@
 import { PasswordInput } from './password-input';
+import { moveOutDates } from './move-out-dates';
 import { t as tr } from './i18n';
 import React, { useEffect, useState } from 'react';
 import { Download, FileText, Save, ShieldCheck } from 'lucide-react';
@@ -194,6 +195,7 @@ export function TenancyAction({
   setBusy,
   onError,
 }: any) {
+  const moveOut = moveOutDates(item, today);
   return (
     <form
       onSubmit={async (e) => {
@@ -222,9 +224,31 @@ export function TenancyAction({
             label="Move-out / end date"
             name="end_date"
             type="date"
-            value={today}
-            min={item.start_date}
+            value={moveOut.suggested}
+            min={moveOut.min}
+            max={moveOut.max}
           />
+          {item.end_date && (
+            <p className="small muted">
+              Move-out is already set for {item.end_date}. To leave earlier, choose a date on or
+              before that date. Ending the rental does not change the dates on saved receipts.
+            </p>
+          )}
+          <button
+            type="button"
+            className="link"
+            onClick={(e) => {
+              const input = e.currentTarget.form?.elements.namedItem(
+                'end_date',
+              ) as HTMLInputElement;
+              if (input) {
+                input.value = moveOut.suggested;
+                input.focus();
+              }
+            }}
+          >
+            Use suggested date: {moveOut.suggested}
+          </button>
           <p className="small muted">
             The end date is the first day this tenant no longer occupies the room.
           </p>

@@ -1,3 +1,7 @@
+# Move-out date guidance — 3 November 2026
+
+Move-out forms now default to a valid date bounded by the move-in and any already scheduled end date, show the existing end date, offer a suggested-date shortcut and prevent later dates through the date picker. The server keeps its protection against extending a closed assignment and returns clearer wording. Early move-out still permits tenant archival and preserves financial history. All 100 tests and the production build pass, including scheduled move-out followed by early termination and archival.
+
 # Commercial houses and password visibility — 3 November 2026
 
 Added a separate commercial-house monthly rate to property creation/editing, including mixed-use properties. Commercial houses can be selected for individual units and numbered batches, which inherit the property's commercial rate. Commercial-only property creation uses that rate for its initial units. Existing units and tenancy agreements retain their rates. Password inputs now offer an accessible show/hide icon across landlord, tenant, recovery and administrator forms. All 99 tests and the production build pass; synthetic browser checks verified password visibility and the mixed-use rate field. No live business records were changed during testing.

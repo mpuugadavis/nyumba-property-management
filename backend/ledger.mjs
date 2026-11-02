@@ -1157,7 +1157,9 @@ export class Ledger {
         end = date(endDate);
       if (end <= t.start_date) throw new Error('Move-out date must be after move-in');
       if (t.end_date && end > t.end_date)
-        throw new Error('The end date cannot extend a closed room assignment');
+        throw new Error(
+          `Move-out is already set for ${t.end_date}. Choose that date or an earlier date to end this rental`,
+        );
       for (const c of this.openCharges(owner, id).filter((c) => c.period_start >= end)) {
         // Paid allocations and their original coverage remain part of the cash history.
         if (c.balance !== c.amount) continue;
