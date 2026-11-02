@@ -1,0 +1,444 @@
+import React, { useEffect, useState } from 'react';
+import { Building2, Download, LogOut, ReceiptText, ShieldCheck } from 'lucide-react';
+type Row = Record<string, any>;
+type Request = (path: string, body?: Row) => Promise<any>;
+const money = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n || 0);
+export function TenantAccess({
+  request,
+  onLogin,
+}: {
+  request: Request;
+  onLogin: (u: Row) => void;
+}) {
+  const [mode, setMode] = useState('code'),
+    [setup, setSetup] = useState<Row | null>(null),
+    [code, setCode] = useState(''),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  return (
+    <div className="tenant-access">
+      <h2>
+        {setup
+          ? 'Make yourself at home.'
+          : mode === 'code'
+            ? 'Your rent. Your records.'
+            : 'Welcome back.'}
+      </h2>
+      <p className="muted">
+        {setup
+          ? `Hello ${setup.tenant_name}. Create a password to finish setting up your private account.`
+          : mode === 'code'
+            ? 'Enter the private setup code on your first receipt, or ask your landlord for a replacement.'
+            : 'Use the tenant account reference on your receipt and your password.'}
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <form
+        className="business-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError('');
+          const values = Object.fromEntries(new FormData(e.currentTarget));
+          try {
+            if (setup) onLogin(await request('tenant/setup/activate', { ...values, code }));
+            else if (mode === 'code') setSetup(await request('tenant/setup/check', { code }));
+            else onLogin(await request('tenant/login', values));
+          } catch (e: any) {
+            setError(e.message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {setup ? (
+          <>
+            <p className="notice">
+              Your account reference: <strong>{setup.account_ref}</strong>. Keep this for future
+              sign-ins.
+            </p>
+            <label>
+              New password
+              <input
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={128}
+                required
+              />
+            </label>
+            <label>
+              Confirm password
+              <input
+                name="confirm_password"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={128}
+                required
+              />
+            </label>
+          </>
+        ) : mode === 'code' ? (
+          <label>
+            One-use setup code
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="off"
+              placeholder="NY-…"
+              required
+              maxLength={40}
+            />
+          </label>
+        ) : (
+          <>
+            <label>
+              Tenant account reference
+              <input
+                name="account_ref"
+                placeholder="T-…"
+                autoComplete="username"
+                required
+                maxLength={40}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                maxLength={128}
+              />
+            </label>
+          </>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy
+            ? 'Please wait…'
+            : setup
+              ? 'Create password & sign in'
+              : mode === 'code'
+                ? 'Continue'
+                : 'Sign in'}
+        </button>
+      </form>
+      <p className="muted tenant-security">
+        <ShieldCheck size={18} /> This private device stays signed in for up to 30 days. Sign out on
+        a shared phone.
+      </p>
+      <button
+        className="secondary"
+        onClick={() => {
+          setMode(mode === 'code' ? 'password' : 'code');
+          setSetup(null);
+          setError('');
+        }}
+      >
+        {mode === 'code' ? 'Already activated? Sign in' : 'Use a setup or replacement code'}
+      </button>
+      {mode === 'password' && (
+        <p className="muted">Forgot your password? Ask your landlord for a replacement code.</p>
+      )}
+    </div>
+  );
+}
+export function TenantWorkspace({ request, onLogout }: { request: Request; onLogout: () => void }) {
+  const [data, setData] = useState<Row | null>(null),
+    [page, setPage] = useState(1),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  async function load() {
+    setBusy(true);
+    setError('');
+    try {
+      setData(await request('tenant/history?page=' + page));
+    } catch (e: any) {
+      if (e.status === 401) {
+        onLogout();
+        return;
+      }
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [page]);
+  return (
+    <div className="tenant-shell">
+      <header className="tenant-topbar">
+        <a className="tenant-brand" href="/">
+          Nyumba<span>Tenant account</span>
+        </a>
+        <button
+          className="secondary"
+          onClick={async () => {
+            try {
+              await request('logout', {});
+              onLogout();
+            } catch (e: any) {
+              if (e.status === 401) {
+                onLogout();
+                return;
+              }
+              setError(e.message);
+            }
+          }}
+        >
+          <LogOut size={17} /> Sign out
+        </button>
+      </header>
+      <main className="tenant-main">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">YOUR RENT RECORDS</span>
+            <h1>Hello{data ? ', ' + data.profile.name : ''}.</h1>
+            <p className="muted">Your payment history and receipts, together in one place.</p>
+          </div>
+          <button className="secondary" disabled={busy} onClick={() => void load()}>
+            Refresh
+          </button>
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {!data && busy && <p role="status">Loading your records…</p>}
+        {data && (
+          <>
+            <div className="tenant-summary">
+              <section className="panel">
+                <ReceiptText size={24} />
+                <p className="muted">Receipts</p>
+                <h2>{data.total}</h2>
+              </section>
+              <section className="panel">
+                <ShieldCheck size={24} />
+                <p className="muted">Recorded rent balance</p>
+                <h2>{data.recorded_balance ? money(data.recorded_balance) : 'Nil'}</h2>
+              </section>
+            </div>
+            <section className="panel tenant-section">
+              <h2>
+                <Building2 size={21} /> Your rental history
+              </h2>
+              {data.rentals.map((r: Row) => (
+                <p key={r.id}>
+                  <strong>
+                    {r.property} · {r.unit}
+                  </strong>
+                  <br />
+                  <span className="muted">
+                    From {r.start_date}
+                    {r.end_date ? ' · Moved out ' + r.end_date : ''}
+                  </span>
+                </p>
+              ))}
+              <p className="muted">Account reference: {data.profile.account_ref}</p>
+            </section>
+            <section className="panel tenant-section">
+              <h2>Receipt history</h2>
+              <p className="muted">
+                These records show cash received and recorded by your landlord. Contact your
+                landlord if a record needs correcting.
+              </p>
+              {!data.receipts.length && <p>No rent receipts have been recorded yet.</p>}
+              <div className="tenant-receipts">
+                {data.receipts.map((r: Row) => (
+                  <article key={r.id}>
+                    <div>
+                      <span className="eyebrow">RECEIPT {r.number}</span>
+                      <h3>{money(r.amount)}</h3>
+                      <p>
+                        {r.property} · {r.unit}
+                      </p>
+                      <p className="muted">
+                        Paid {r.payment_date}
+                        <br />
+                        {r.opening_balance_settlement
+                          ? 'Opening arrears settlement'
+                          : 'Rent period'}
+                        : {r.period_start || r.allocations?.[0]?.period_start || '—'} to{' '}
+                        {r.period_end || r.allocations?.at(-1)?.period_end || '—'}
+                        <br />
+                        Balance on receipt: {r.remaining ? money(r.remaining) : 'Nil'}
+                      </p>
+                      {r.correction && (
+                        <p className="notice">
+                          Corrected original — see the replacement receipt in your history.
+                        </p>
+                      )}
+                    </div>
+                    <a className="secondary" href={'/api/receipts/' + r.id + '/pdf'}>
+                      <Download size={17} /> Receipt PDF
+                    </a>
+                  </article>
+                ))}
+              </div>
+              <div className="tenant-pagination">
+                <button
+                  className="secondary"
+                  disabled={page === 1 || busy}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {data.page} of {data.pages}
+                </span>
+                <button
+                  className="secondary"
+                  disabled={page >= data.pages || busy}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </section>
+            <p className="muted">{data.message}</p>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+export function LandlordTenantAccess({ tenant, request }: { tenant: Row; request: Request }) {
+  const [status, setStatus] = useState<Row | null>(null),
+    [code, setCode] = useState<Row | null>(null),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false),
+    [open, setOpen] = useState(false);
+  async function show() {
+    setOpen(!open);
+    if (!open) {
+      try {
+        setStatus(await request('tenants/' + tenant.id + '/access'));
+      } catch (e: any) {
+        setError(e.message);
+      }
+    }
+  }
+  return (
+    <div className="tenant-landlord-access">
+      <button className="secondary" onClick={() => void show()}>
+        Tenant app access
+      </button>
+      {open && (
+        <div className="tenant-access-details">
+          <h4>Private tenant access</h4>
+          <p className="muted">
+            The tenant can view only their own rent records and receipts. The first receipt includes
+            a one-use code valid for 7 days.
+          </p>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {status && (
+            <>
+              <p>
+                {status.activated
+                  ? 'Account activated'
+                  : status.has_rent_receipt
+                    ? 'Ready for account setup'
+                    : 'Record the first rent payment to enable access.'}
+                {status.account_ref && (
+                  <>
+                    {' '}
+                    · <strong>{status.account_ref}</strong>
+                  </>
+                )}
+              </p>
+              {status.has_rent_receipt && status.available && (
+                <form
+                  className="business-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    setBusy(true);
+                    setError('');
+                    try {
+                      setCode(
+                        await request(
+                          'tenants/' + tenant.id + '/access',
+                          Object.fromEntries(new FormData(form)),
+                        ),
+                      );
+                      form.reset();
+                    } catch (e: any) {
+                      setError(e.message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <p className="muted">
+                    A replacement invalidates the previous code. When redeemed, it replaces the
+                    tenant password and signs out their other devices.
+                  </p>
+                  <label>
+                    Your landlord password
+                    <input
+                      type="password"
+                      name="password"
+                      required
+                      autoComplete="current-password"
+                      maxLength={128}
+                    />
+                  </label>
+                  <button className="secondary" disabled={busy}>
+                    {busy ? 'Preparing…' : 'Generate replacement code'}
+                  </button>
+                </form>
+              )}
+              {!status.available && (
+                <p className="notice">Tenant setup is temporarily unavailable.</p>
+              )}
+            </>
+          )}
+          {code && (
+            <div className="notice">
+              <p>
+                Account: <strong>{code.account_ref}</strong>
+              </p>
+              <p>
+                Private one-use code: <strong className="tenant-code">{code.code}</strong>
+              </p>
+              <p>Expires {code.expires_at.slice(0, 10)}. Share privately with this tenant.</p>
+              <button
+                className="secondary"
+                onClick={async () => {
+                  const text = `Nyumba tenant access\nOpen ${window.location.origin} and choose Tenant.\nAccount: ${code.account_ref}\nOne-use code: ${code.code}\nExpires ${code.expires_at.slice(0, 10)}. Create your password after entering this code. Keep it private.`;
+                  try {
+                    if (navigator.share)
+                      await navigator.share({ title: 'Nyumba tenant access', text });
+                    else {
+                      await navigator.clipboard.writeText(text);
+                      setError('Access details copied. Send them privately to the tenant.');
+                    }
+                  } catch {
+                    setError(
+                      'Sharing was cancelled or unavailable. Copy the displayed code privately.',
+                    );
+                  }
+                }}
+              >
+                Share access details
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

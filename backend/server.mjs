@@ -10,6 +10,7 @@ import { Administration } from './admin.mjs';
 import { TenantLifecycle } from './tenant-lifecycle.mjs';
 import { dateSuggestions } from './date-suggestions.mjs';
 import { BusinessRecords } from './business.mjs';
+import { TenantPortal } from './tenant-portal.mjs';
 import { Subscriptions } from './subscriptions.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
@@ -115,6 +116,7 @@ export function createApp(ledger, frontend, options = {}) {
   const tenantLifecycle = new TenantLifecycle(ledger, accounts, documents);
   const business = new BusinessRecords(ledger);
   const subscriptions = new Subscriptions(ledger, administration);
+  const tenantPortal = new TenantPortal(ledger, accounts, env, options.secureCookies ?? production);
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -280,7 +282,13 @@ export function createApp(ledger, frontend, options = {}) {
       }
       if (req.method === 'POST' && ['/api/register', '/api/login'].includes(path)) {
         const result = await accounts[path === '/api/register' ? 'register' : 'login'](body, ip);
-        if (result.token) res.setHeader('Set-Cookie', accounts.cookie(result.token));
+        if (result.token) {
+          tenantPortal.logout(req.headers.cookie);
+          res.setHeader('Set-Cookie', [
+            accounts.cookie(result.token),
+            tenantPortal.cookie('', true),
+          ]);
+        }
         return reply(
           result.profile?.id
             ? { ...result.profile, is_admin: administration.eligible(result.profile.id) }
@@ -298,6 +306,21 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(accounts.verifyEmail(body.token));
       if (req.method === 'POST' && path === '/api/verification/request')
         return reply(await accounts.requestVerification(body, ip));
+      if (req.method === 'POST' && path === '/api/tenant/setup/check')
+        return reply(tenantPortal.checkSetup(body, ip));
+      if (
+        req.method === 'POST' &&
+        ['/api/tenant/setup/activate', '/api/tenant/login'].includes(path)
+      ) {
+        const result = await tenantPortal[path.endsWith('/activate') ? 'activate' : 'login'](
+          body,
+          ip,
+        );
+        const previous = accounts.session(req.headers.cookie);
+        if (previous) ledger.run('DELETE FROM sessions WHERE token_hash=?', previous.tokenHash);
+        res.setHeader('Set-Cookie', [tenantPortal.cookie(result.token), accounts.cookie('', true)]);
+        return reply(result.profile);
+      }
       const authorization = req.headers.authorization;
       const bearer =
         typeof authorization === 'string' ? /^Bearer ([a-f0-9]{64})$/.exec(authorization) : null;
@@ -306,6 +329,34 @@ export function createApp(ledger, frontend, options = {}) {
           ? accounts.session(`nyumba_session=${bearer[1]}`)
           : null
         : accounts.session(req.headers.cookie);
+      const tenantSession =
+        !authorization && !session ? tenantPortal.session(req.headers.cookie) : null;
+      if (tenantSession) {
+        if (req.method === 'GET' && path === '/api/me')
+          return reply(tenantPortal.profile(tenantSession.tenant_id));
+        if (req.method === 'POST' && path === '/api/logout') {
+          tenantPortal.logout(req.headers.cookie);
+          res.setHeader('Set-Cookie', tenantPortal.cookie('', true));
+          return reply({ ok: true });
+        }
+        if (req.method === 'GET' && path === '/api/tenant/history')
+          return reply(tenantPortal.history(tenantSession, Object.fromEntries(url.searchParams)));
+        const ownReceipt = path.match(/^\/api\/receipts\/([\w-]+)(\/pdf)?$/);
+        if (req.method === 'GET' && ownReceipt) {
+          const record = tenantPortal.receipt(tenantSession, ownReceipt[1]);
+          return ownReceipt[2]
+            ? attachment(
+                await receiptPdf(record, url.searchParams.get('paper') || 'A4'),
+                'application/pdf',
+                `nyumba-${record.number}.pdf`,
+              )
+            : reply(record);
+        }
+        return reply(
+          { error: 'Your tenant account can only view your own rent records and receipts' },
+          403,
+        );
+      }
       if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
       const owner = session.owner_id;
       if (
@@ -317,6 +368,11 @@ export function createApp(ledger, frontend, options = {}) {
           { error: 'This account is for system administration only', code: 'admin_only_account' },
           403,
         );
+      const portalRoute = path.match(/^\/api\/tenants\/([\w-]+)\/access$/);
+      if (portalRoute && req.method === 'GET')
+        return reply(tenantPortal.status(owner, portalRoute[1]));
+      if (portalRoute && req.method === 'POST')
+        return reply(await tenantPortal.regenerate(session, portalRoute[1], body, ip));
       dateContext = { owner, path, body };
       if (
         req.method === 'POST' &&
@@ -379,7 +435,12 @@ export function createApp(ledger, frontend, options = {}) {
       if (path === '/api/opening-balances' && req.method === 'GET')
         return reply(business.openingBalances(owner));
       if (path === '/api/opening-balances/settle' && req.method === 'POST')
-        return reply(business.settleOpening(owner, body), 201);
+        return reply(
+          ledger.transaction(() =>
+            tenantPortal.ensureFirst(owner, business.settleOpening(owner, body)),
+          ),
+          201,
+        );
       const tenantDocuments = path.match(/^\/api\/tenants\/([\w-]+)\/documents$/);
       if (
         tenantDocuments &&
@@ -533,7 +594,10 @@ export function createApp(ledger, frontend, options = {}) {
       if (req.method === 'POST' && path === '/api/payments/preview')
         return reply(ledger.preview(owner, body));
       if (req.method === 'POST' && path === '/api/payments')
-        return reply(ledger.pay(owner, body), 201);
+        return reply(
+          ledger.transaction(() => tenantPortal.ensureFirst(owner, ledger.pay(owner, body))),
+          201,
+        );
       const request = path.match(/^\/api\/payments\/requests\/([\w-]+)$/);
       if (req.method === 'GET' && request) {
         const saved = ledger.one(
@@ -543,7 +607,7 @@ export function createApp(ledger, frontend, options = {}) {
           request[1],
         );
         return saved
-          ? reply(ledger.receipt(owner, saved.id))
+          ? reply(tenantPortal.ensureFirst(owner, ledger.receipt(owner, saved.id)))
           : reply({ error: 'Record not found' }, 404);
       }
       const correction = path.match(/^\/api\/payments\/([\w-]+)\/correct$/);
@@ -551,7 +615,7 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(ledger.correct(owner, correction[1], body), 201);
       const receipt = path.match(/^\/api\/receipts\/([\w-]+)(\/pdf)?$/);
       if (req.method === 'GET' && receipt) {
-        const record = ledger.receipt(owner, receipt[1]);
+        const record = tenantPortal.ensureFirst(owner, ledger.receipt(owner, receipt[1]));
         if (!receipt[2]) return reply(record);
         ledger.audit(owner, 'receipt.download', record.id);
         return attachment(

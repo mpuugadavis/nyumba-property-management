@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import './style.css';
 import { AdminDashboard } from './admin';
+import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
 import { TenantDeletion } from './tenant-lifecycle';
 import { AdminWorkspace } from './admin-recovery';
 import { Deposits, OpeningImport } from './business';
@@ -110,6 +111,7 @@ function App() {
   const [rentEdit, setRentEdit] = useState(false);
   const [showDeletedTenants, setShowDeletedTenants] = useState(false);
   const [user, setUser] = useState<Row | null>(null);
+  const [loginRole, setLoginRole] = useState('landlord');
   const [adminEligible, setAdminEligible] = useState(false);
   useEffect(() => {
     setAdminEligible(false);
@@ -160,7 +162,7 @@ function App() {
     try {
       const u = await api('me');
       setUser(u);
-      if (!u.is_admin) await refresh();
+      if (!u.is_admin && u.role !== 'tenant') await refresh();
     } catch (e: any) {
       if (e.status !== 401)
         setStartupError(
@@ -461,7 +463,41 @@ function App() {
             Nyumba
           </div>
           <span className="eyebrow">{tr('YOUR PROPERTIES. YOUR PEACE OF MIND.')}</span>
-          {recoveryMode || resetToken ? (
+          {!resetToken && (
+            <div className="tenant-role-switch" aria-label="Account type">
+              <button
+                type="button"
+                className={loginRole === 'landlord' ? 'primary' : 'secondary'}
+                onClick={() => {
+                  setLoginRole('landlord');
+                  setRecoveryMode(false);
+                }}
+              >
+                Landlord
+              </button>
+              <button
+                type="button"
+                className={loginRole === 'tenant' ? 'primary' : 'secondary'}
+                onClick={() => {
+                  setLoginRole('tenant');
+                  setRecoveryMode(false);
+                  setRegister(false);
+                }}
+              >
+                Tenant
+              </button>
+            </div>
+          )}
+          {loginRole === 'tenant' && !resetToken ? (
+            <TenantAccess
+              request={api}
+              onLogin={(u) => {
+                setUser(u);
+                setData(null);
+                setError('');
+              }}
+            />
+          ) : recoveryMode || resetToken ? (
             <Recovery
               request={api}
               token={resetToken}
@@ -495,7 +531,7 @@ function App() {
                       return;
                     }
                     setUser(u);
-                    if (!u.is_admin) await refresh();
+                    if (!u.is_admin && u.role !== 'tenant') await refresh();
                   });
                 }}
               >
@@ -579,6 +615,17 @@ function App() {
           )}
         </section>
       </div>
+    );
+  if (user.role === 'tenant')
+    return (
+      <TenantWorkspace
+        request={api}
+        onLogout={() => {
+          setUser(null);
+          setData(null);
+          setLoginRole('tenant');
+        }}
+      />
     );
   if (user.is_admin)
     return (
@@ -1342,6 +1389,9 @@ function App() {
                         </p>
                         <div className="entity-actions">
                           <TenantDeletion tenant={t} request={api} refresh={refresh} />
+                          {t.lifecycle !== 'personal_details_removed' && (
+                            <LandlordTenantAccess tenant={t} request={api} />
+                          )}
                           <button className="link" onClick={() => openEditor('tenants', t)}>
                             {tr('Edit tenant')}
                           </button>
@@ -2350,6 +2400,36 @@ function App() {
                     )}
                   </dl>
                   {receipt.notes && <p>Notes: {receipt.notes}</p>}
+                  {receipt.tenant_access && (
+                    <div className="receipt-tenant-access">
+                      <strong>Private tenant access</strong>
+                      <p>Account reference: {receipt.tenant_access.account_ref}</p>
+                      {receipt.tenant_access.code ? (
+                        <>
+                          <p>
+                            One-use setup code:{' '}
+                            <strong className="tenant-code">{receipt.tenant_access.code}</strong>
+                          </p>
+                          <p>
+                            Open Nyumba
+                            {receipt.tenant_access.url ? (
+                              <> or visit {receipt.tenant_access.url}</>
+                            ) : (
+                              ''
+                            )}
+                            , choose Tenant and create your password using this code. Keep it
+                            private. Expires {receipt.tenant_access.expires_at.slice(0, 10)}.
+                          </p>
+                        </>
+                      ) : (
+                        <p>
+                          {receipt.tenant_access.activated
+                            ? 'Account activated. Use your account reference and password.'
+                            : 'Ask your landlord for a new setup code.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <div className="signature">
                     <div>Landlord’s signature</div>
                     <span>Signing date: ___________________</span>

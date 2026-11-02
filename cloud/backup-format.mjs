@@ -51,6 +51,8 @@ const exclude = new Set([
   'auth_limits',
   'system_metrics',
   'tenant_delete_codes',
+  'tenant_sessions',
+  'tenant_invitations',
   'admin_email_changes',
   'tenant_imports',
 ]);

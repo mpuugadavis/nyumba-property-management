@@ -145,3 +145,7 @@ CREATE TABLE IF NOT EXISTS landlord_subscriptions(owner_id TEXT PRIMARY KEY REFE
 CREATE TABLE IF NOT EXISTS subscription_events(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),actor_id TEXT NOT NULL REFERENCES landlords(id),amount INTEGER NOT NULL CHECK(amount>=0),paid_on TEXT,details TEXT NOT NULL,request_key TEXT NOT NULL,payload_hash TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(owner_id,request_key));
 CREATE TRIGGER IF NOT EXISTS immutable_subscription_event_update BEFORE UPDATE ON subscription_events BEGIN SELECT RAISE(ABORT,'Subscription history is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS immutable_subscription_event_delete BEFORE DELETE ON subscription_events BEGIN SELECT RAISE(ABORT,'Subscription history is immutable'); END;
+
+CREATE TABLE IF NOT EXISTS tenant_accounts(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),owner_id TEXT NOT NULL REFERENCES landlords(id),account_ref TEXT NOT NULL UNIQUE,password_hash TEXT,activated_at TEXT,first_receipt_id TEXT NOT NULL REFERENCES receipts(id));
+CREATE TABLE IF NOT EXISTS tenant_invitations(tenant_id TEXT PRIMARY KEY REFERENCES tenant_accounts(tenant_id),code_hash TEXT NOT NULL UNIQUE,encrypted_code BLOB NOT NULL,expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS tenant_sessions(token_hash TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenant_accounts(tenant_id),expires_at INTEGER NOT NULL);

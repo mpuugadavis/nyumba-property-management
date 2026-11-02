@@ -126,6 +126,9 @@ export class TenantLifecycle {
         id,
       );
       this.db.run('DELETE FROM tenant_delete_codes WHERE tenant_id=?', id);
+      this.db.run('DELETE FROM tenant_sessions WHERE tenant_id=?', id);
+      this.db.run('DELETE FROM tenant_invitations WHERE tenant_id=?', id);
+      this.db.run('UPDATE tenant_accounts SET password_hash=NULL WHERE tenant_id=?', id);
       this.db.audit(owner, 'tenant.personal_details_removed', id, {
         financial_history_retained: true,
       });

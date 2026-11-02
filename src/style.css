@@ -1,4 +1,167 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+.tenant-role-switch {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 26px;
+}
+.tenant-role-switch button {
+  flex: 1;
+}
+.tenant-security {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.tenant-security svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.tenant-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px max(20px, calc((100% - 1080px) / 2));
+  border-bottom: 1px solid var(--border);
+  background: var(--canvas);
+}
+.tenant-brand {
+  font-family: Manrope, sans-serif;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.tenant-brand span {
+  display: block;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.tenant-main {
+  max-width: 1120px;
+  padding: 36px 20px 60px;
+  margin: auto;
+}
+.tenant-main .section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.tenant-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.tenant-summary .panel {
+  padding: 24px;
+}
+.tenant-summary svg {
+  color: var(--teal);
+  margin-bottom: 14px;
+}
+.tenant-summary h2 {
+  font-size: 26px;
+}
+.tenant-summary p {
+  margin-bottom: 8px;
+}
+.tenant-section {
+  padding: 24px;
+  margin-bottom: 24px;
+}
+.tenant-section h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.tenant-receipts article {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 0;
+  border-top: 1px solid var(--border);
+}
+.tenant-receipts article p {
+  margin-bottom: 8px;
+  line-height: 1.65;
+}
+.tenant-receipts article h3 {
+  font-size: 23px;
+  margin: 8px 0;
+}
+.tenant-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  font-size: 13px;
+}
+.tenant-landlord-access {
+  flex-basis: 100%;
+}
+.tenant-access-details {
+  margin-top: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.tenant-code {
+  overflow-wrap: anywhere;
+  letter-spacing: 1px;
+}
+.receipt-tenant-access {
+  overflow-wrap: anywhere;
+  border-top: 1px dashed #b9c8c3;
+  margin-top: 22px;
+  padding-top: 16px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.receipt-tenant-access p {
+  margin: 6px 0;
+}
+@media (max-width: 600px) {
+  .tenant-main {
+    padding-top: 24px;
+  }
+  .tenant-summary {
+    gap: 12px;
+  }
+  .tenant-summary .panel {
+    padding: 18px;
+  }
+  .tenant-summary h2 {
+    font-size: 20px;
+    overflow-wrap: anywhere;
+  }
+  .tenant-section {
+    padding: 20px;
+  }
+  .tenant-receipts article {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .tenant-receipts article .secondary {
+    justify-content: center;
+  }
+  .tenant-main .section-heading {
+    align-items: flex-start;
+  }
+  .tenant-main h1 {
+    font-size: 26px;
+  }
+}
 :root {
   font-family: 'DM Sans', Arial, sans-serif;
   color: #183338;

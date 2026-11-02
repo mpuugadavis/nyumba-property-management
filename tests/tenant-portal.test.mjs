@@ -1,0 +1,277 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import { Ledger, today } from '../backend/ledger.mjs';
+import { createApp } from '../backend/server.mjs';
+import { TenantPortal } from '../backend/tenant-portal.mjs';
+import { receiptPdf } from '../backend/pdf.mjs';
+const keys = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+});
+const env = { CLOUD_BACKUP_PUBLIC_KEY: keys.publicKey, CLOUD_BACKUP_PRIVATE_KEY: keys.privateKey };
+test('tenant setup, private history, PDF ownership, persistent cookies and replacement code recovery over HTTP', async () => {
+  const db = new Ledger(),
+    server = createApp(db, null, { env });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (p, b, c = '') =>
+    fetch(base + '/api/' + p, {
+      method: b === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: c },
+      ...(b === undefined ? {} : { body: JSON.stringify(b) }),
+    });
+  const json = async (p, b, c) => {
+    const r = await call(p, b, c);
+    assert.ok(r.ok, await r.clone().text());
+    return r.json();
+  };
+  const password = 'A private landlord test password';
+  const reg = await call('register', {
+    name: 'Synthetic Owner',
+    email: 'portal@nyumba.test',
+    phone: '+256700000001',
+    password,
+  });
+  const owner = (await reg.json()).id,
+    cookie = reg.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('nyumba_session='))
+      .split(';')[0];
+  try {
+    const property = db.create(owner, 'properties', {
+      name: 'Private Court',
+      address: 'Test',
+      district: 'Kampala',
+    }).id;
+    const make = async (num) => {
+      const unit = db.create(owner, 'units', {
+        property_id: property,
+        number: num,
+        rent: 60000,
+      }).id;
+      const tenant = db.create(owner, 'tenants', {
+        name: 'Synthetic Tenant ' + num,
+        phone: '+256700000002',
+      }).id;
+      const rental = db.create(owner, 'tenancies', {
+        unit_id: unit,
+        tenant_id: tenant,
+        start_date: today(),
+        rent: 60000,
+        frequency: 1,
+      }).id;
+      const receipt = await json(
+        'payments',
+        {
+          tenancy_id: rental,
+          amount: 60000,
+          payment_date: today(),
+          auto_period: true,
+          request_key: 'portal-' + num,
+        },
+        cookie,
+      );
+      return { tenant, rental, receipt };
+    };
+    const a = await make('001'),
+      b = await make('002'),
+      code = a.receipt.tenant_access.code;
+    assert.match(code, /^NY-(?:[A-F0-9]{4}-){5}[A-F0-9]{4}$/);
+    assert.ok(
+      !db.one('SELECT snapshot FROM receipts WHERE id=?', a.receipt.id).snapshot.includes(code),
+    );
+    assert.ok(
+      !db
+        .one('SELECT encrypted_code FROM tenant_invitations WHERE tenant_id=?', a.tenant)
+        .encrypted_code.toString()
+        .includes(code),
+    );
+    assert.equal((await call('tenant/history')).status, 401);
+    assert.equal((await call('tenant/setup/check', { code: 'bad' })).status, 401);
+    const setup = await json('tenant/setup/check', { code });
+    assert.equal(setup.account_ref, a.receipt.tenant_access.account_ref);
+    assert.equal(
+      (
+        await call('tenant/setup/activate', {
+          code,
+          password: 'long tenant password',
+          confirm_password: 'different',
+        })
+      ).status,
+      400,
+    );
+    const activation = await call('tenant/setup/activate', {
+      code,
+      password: 'long tenant password',
+      confirm_password: 'long tenant password',
+    });
+    assert.equal(activation.status, 200, await activation.clone().text());
+    const set = activation.headers
+        .getSetCookie()
+        .find((c) => c.startsWith('nyumba_tenant_session=')),
+      tc = set.split(';')[0];
+    assert.match(set, /HttpOnly/);
+    assert.match(set, /SameSite=Strict/);
+    assert.match(set, /Max-Age=2592000/);
+    assert.equal((await call('tenant/setup/check', { code })).status, 401);
+    assert.equal((await json('me', undefined, tc)).role, 'tenant');
+    const history = await json('tenant/history', undefined, tc);
+    assert.equal(history.total, 1);
+    assert.equal(history.receipts[0].id, a.receipt.id);
+    assert.ok(!JSON.stringify(history).includes(code));
+    assert.ok(!('notes_history' in history.receipts[0]));
+    for (const path of ['portfolio', 'tenants', 'admin/overview', 'documents', 'deposits'])
+      assert.equal((await call(path, undefined, tc)).status, 403, path);
+    assert.equal((await call('payments', { amount: 1 }, tc)).status, 403);
+    assert.equal((await call('receipts/' + b.receipt.id, undefined, tc)).status, 404);
+    assert.equal((await call('receipts/' + b.receipt.id + '/pdf', undefined, tc)).status, 404);
+    const pdf = await call('receipts/' + a.receipt.id + '/pdf?paper=58mm', undefined, tc);
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+    const reprint = await json('receipts/' + a.receipt.id, undefined, cookie);
+    assert.ok(!reprint.tenant_access.code);
+    assert.equal(reprint.tenant_access.activated, true);
+    assert.equal(
+      (await call('tenants/' + a.tenant + '/access', { password: 'incorrect' }, cookie)).status,
+      403,
+    );
+    const replacement = await json('tenants/' + a.tenant + '/access', { password }, cookie);
+    const another = await json('tenants/' + a.tenant + '/access', { password }, cookie);
+    assert.equal((await call('tenant/setup/check', { code: replacement.code })).status, 401);
+    assert.equal(
+      (await call('me', undefined, tc)).status,
+      200,
+      'existing device works until replacement redeemed',
+    );
+    const reset = await call('tenant/setup/activate', {
+      code: another.code,
+      password: 'replacement tenant password',
+      confirm_password: 'replacement tenant password',
+    });
+    assert.equal(reset.status, 200);
+    assert.equal((await call('me', undefined, tc)).status, 401);
+    assert.equal(
+      (
+        await call('tenant/login', {
+          account_ref: setup.account_ref,
+          password: 'long tenant password',
+        })
+      ).status,
+      401,
+    );
+    const signed = await call('tenant/login', {
+      account_ref: setup.account_ref,
+      password: 'replacement tenant password',
+    });
+    assert.equal(signed.status, 200);
+    const newCookie = signed.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('nyumba_tenant_session='))
+      .split(';')[0];
+    assert.equal((await call('logout', {}, newCookie)).status, 200);
+    assert.equal((await call('me', undefined, newCookie)).status, 401);
+    // Removing personal details blocks future code claims and account access, but keeps cash records.
+    db.run("INSERT INTO tenant_lifecycle VALUES(?,?,'personal_details_removed')", a.tenant, owner);
+    assert.equal(
+      (
+        await call('tenant/login', {
+          account_ref: setup.account_ref,
+          password: 'replacement tenant password',
+        })
+      ).status,
+      403,
+    );
+    assert.equal((await call('tenants/' + a.tenant + '/access', { password }, cookie)).status, 403);
+    assert.equal(db.one('SELECT COUNT(*) n FROM payments').n, 2);
+  } finally {
+    await new Promise((r) => server.close(r));
+    db.db.close();
+  }
+});
+test('first receipt setup is idempotent, expires and replaces safely; another owner cannot issue codes', async () => {
+  const db = new Ledger(),
+    server = createApp(db, null, { env });
+  const { profile } = await server.accounts.register(
+    {
+      name: 'Owner',
+      email: 'portal-unit@nyumba.test',
+      phone: '+256700000001',
+      password: 'A private landlord password',
+    },
+    'unit',
+  );
+  const owner = profile.id,
+    p = new TenantPortal(db, server.accounts, env, true);
+  try {
+    const property = db.create(owner, 'properties', {
+      name: 'Court',
+      address: 'Test',
+      district: 'Kampala',
+    }).id;
+    const unit = db.create(owner, 'units', {
+      property_id: property,
+      number: '001',
+      rent: 60000,
+    }).id;
+    const tenant = db.create(owner, 'tenants', { name: 'Tenant', phone: '+256700000002' }).id;
+    assert.throws(() => p.issue(owner, tenant), /first rent/);
+    const rental = db.create(owner, 'tenancies', {
+      unit_id: unit,
+      tenant_id: tenant,
+      start_date: today(),
+      rent: 60000,
+      frequency: 1,
+    }).id;
+    const r = p.ensureFirst(
+      owner,
+      db.pay(owner, {
+        tenancy_id: rental,
+        amount: 60000,
+        payment_date: today(),
+        auto_period: true,
+        request_key: 'first',
+      }),
+    );
+    assert.equal(
+      p.ensureFirst(owner, db.receipt(owner, r.id)).tenant_access.code,
+      r.tenant_access.code,
+    );
+    for (const paper of ['A4', '58mm', '80mm']) {
+      const pdf = await receiptPdf(
+        {
+          ...r,
+          tenant_access: {
+            ...r.tenant_access,
+            url: 'https://nyumba-rent.mpuugadavis67.workers.dev',
+          },
+        },
+        paper,
+      );
+      assert.equal(
+        (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length,
+        1,
+        `First receipt and setup instructions fit one ${paper} page`,
+      );
+    }
+    assert.throws(() => p.issue('other-owner', tenant), /not found/i);
+    db.run('UPDATE tenant_invitations SET expires_at=0 WHERE tenant_id=?', tenant);
+    assert.throws(() => p.checkSetup({ code: r.tenant_access.code }, 'unit'), /expired/);
+    assert.ok(!p.decorate(owner, r).tenant_access.code);
+    const second = p.ensureFirst(
+      owner,
+      db.pay(owner, {
+        tenancy_id: rental,
+        amount: 60000,
+        payment_date: today(),
+        auto_period: true,
+        request_key: 'second',
+      }),
+    );
+    assert.ok(!second.tenant_access);
+    assert.match(p.cookie('test'), /Secure/);
+  } finally {
+    db.db.close();
+  }
+});
