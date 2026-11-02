@@ -29,3 +29,5 @@ Generation prompt:
 ## Checks
 
 The production build and all 98 tests pass. New checks verify website/native routing, token-link bypasses, APK attachment headers, release hash and denial of unknown/private file paths. Browser review covers desktop and 390 px layouts, loaded imagery, mobile navigation, the download section and tenant sign-in. The public image is served from the same origin under the existing content-security policy. No customer records or account credentials were uploaded to the design plugin.
+
+Published 2 November 2026 from source `03d8919`, Worker `55de22d6-e3fa-4bac-9b52-25d315531795`. All 11 hosted checks passed, and independent fetches confirmed the deployed JavaScript matches the build and both public binary/image hashes match their local originals. Hosting remains on the existing free plan.

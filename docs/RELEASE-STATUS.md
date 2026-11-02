@@ -1,3 +1,9 @@
+# Website-only landing and APK download — 2 November 2026
+
+Added a responsive public landing page in Nyumba's existing visual theme, created with MagicPath and a generated Ugandan community image. It summarizes the product and serves the verified signed Android 0.7 APK directly. Native Android, account-entry links and recovery links bypass the landing page. The production build and 98 tests pass. See WEBSITE-LANDING.md for routing, public binary verification, design provenance and asset details.
+
+Published source `03d8919` to the existing free Cloudflare service, Worker version `55de22d6-e3fa-4bac-9b52-25d315531795`. All 11 hosted checks passed afterward. The deployed frontend, public APK and community image match the verified local build and hashes. No business records were changed.
+
 # Deposits, opening balances/import and subscription tracking — 2 November 2026
 
 Added a separate deposit ledger, preview-and-confirm monthly tenant CSV import with opening arrears/deposits, opening arrears settlement receipts, and administrator subscription/fee tracking. No payment collection is introduced. Expired subscriptions retain access and records; allowances are tracked rather than enforced. All 89 tests and the production build pass. Synthetic browser checks verified import confirmation, deposit totals and manual subscription recording. See DEPOSITS-IMPORT-SUBSCRIPTIONS.md for usage and limits.
@@ -39,10 +45,6 @@ Printer setup supports A4, 58 mm and 80 mm through standard print services and P
 Validation: 47 automated tests passed, web production build passed, Android release build and APK signatures verified. Synthetic browser checks covered registration, cash calculations, house vacancy, receipt layout and balance filters. Physical Android installation, printer output and WhatsApp sending remain device acceptance checks. No real tenant financial records were changed during testing.
 
 Hosting stays on the existing free Cloudflare service. No paid messaging API is used. Internet access is required for shared records.
-# Website-only landing and APK download — 2 November 2026
-
-Added a responsive public landing page in Nyumba's existing visual theme, created with MagicPath and a generated Ugandan community image. It summarizes the product and serves the verified signed Android 0.7 APK directly. Native Android, account-entry links and recovery links bypass the landing page. The production build and 98 tests pass. See WEBSITE-LANDING.md for routing, public binary verification, design provenance and asset details.
-
 # Final functional review — 2 November 2026
 
 Completed secret-free business exports, administrator session-expiry handling, scheduled-rate rent calculation/receipt display, calendar-aligned suggestions, current-rent display and unambiguous save confirmations after refresh failures. All 96 tests pass, the production build succeeds and the production dependency audit reports zero known vulnerabilities. Browser and PDF review used isolated synthetic records. See FINAL-FUNCTIONAL-REVIEW.md for scope and operating boundaries.
