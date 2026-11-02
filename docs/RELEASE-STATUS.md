@@ -39,6 +39,10 @@ Printer setup supports A4, 58 mm and 80 mm through standard print services and P
 Validation: 47 automated tests passed, web production build passed, Android release build and APK signatures verified. Synthetic browser checks covered registration, cash calculations, house vacancy, receipt layout and balance filters. Physical Android installation, printer output and WhatsApp sending remain device acceptance checks. No real tenant financial records were changed during testing.
 
 Hosting stays on the existing free Cloudflare service. No paid messaging API is used. Internet access is required for shared records.
+# Website-only landing and APK download — 2 November 2026
+
+Added a responsive public landing page in Nyumba's existing visual theme, created with MagicPath and a generated Ugandan community image. It summarizes the product and serves the verified signed Android 0.7 APK directly. Native Android, account-entry links and recovery links bypass the landing page. The production build and 98 tests pass. See WEBSITE-LANDING.md for routing, public binary verification, design provenance and asset details.
+
 # Final functional review — 2 November 2026
 
 Completed secret-free business exports, administrator session-expiry handling, scheduled-rate rent calculation/receipt display, calendar-aligned suggestions, current-rent display and unambiguous save confirmations after refresh failures. All 96 tests pass, the production build succeeds and the production dependency audit reports zero known vulnerabilities. Browser and PDF review used isolated synthetic records. See FINAL-FUNCTIONAL-REVIEW.md for scope and operating boundaries.

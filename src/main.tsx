@@ -26,6 +26,8 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import './style.css';
+import { LandingPage } from './landing';
+import { isNyumbaAndroid, shouldShowLanding } from './site-entry';
 import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
 import { TenantDeletion } from './tenant-lifecycle';
 import { AdminWorkspace } from './admin-recovery';
@@ -117,10 +119,14 @@ function App() {
   const [rentEdit, setRentEdit] = useState(false);
   const [showDeletedTenants, setShowDeletedTenants] = useState(false);
   const [user, setUser] = useState<Row | null>(null);
-  const [loginRole, setLoginRole] = useState('landlord');
+  const [loginRole, setLoginRole] = useState(
+    new URLSearchParams(window.location.search).get('role') === 'tenant' ? 'tenant' : 'landlord',
+  );
   const [verificationEmail, setVerificationEmail] = useState('');
   const [loaded, setLoaded] = useState(false);
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(
+    new URLSearchParams(window.location.search).get('view') === 'register',
+  );
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -458,6 +464,11 @@ function App() {
             <Mark />
             Nyumba
           </div>
+          {!isNyumbaAndroid(navigator.userAgent) && (
+            <a className="auth-website-link" href="/">
+              ← Back to Nyumba website
+            </a>
+          )}
           <span className="eyebrow">{tr('YOUR PROPERTIES. YOUR PEACE OF MIND.')}</span>
           {!resetToken && (
             <div className="tenant-role-switch" aria-label="Account type">
@@ -2623,4 +2634,6 @@ function Empty({ title, text, action, onClick }: any) {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  shouldShowLanding(navigator.userAgent, window.location.search) ? <LandingPage /> : <App />,
+);

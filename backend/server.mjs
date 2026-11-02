@@ -15,6 +15,7 @@ import { Subscriptions } from './subscriptions.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
 import { receiptPdf, reportPdf, printerTestPdf } from './pdf.mjs';
+import { APK_PATH, publicDownloads, apkHeaders } from '../cloud/public-downloads.mjs';
 import { backupKey, createBackup, pruneBackups } from './backup.mjs';
 
 export { passwordHash };
@@ -39,6 +40,7 @@ export function productionAssets(directory = join(root, 'dist')) {
     '.jpg': 'image/jpeg',
     '.ico': 'image/x-icon',
     '.webmanifest': 'application/manifest+json',
+    '.json': 'application/json',
   };
   return (req, res) => {
     if (!['GET', 'HEAD'].includes(req.method)) {
@@ -55,7 +57,8 @@ export function productionAssets(directory = join(root, 'dist')) {
     if (
       path !== '/' &&
       !path.startsWith('/assets/') &&
-      !['/favicon.svg', '/manifest.webmanifest'].includes(path)
+      !['/favicon.svg', '/manifest.webmanifest'].includes(path) &&
+      !publicDownloads.has(path)
     ) {
       res.writeHead(404);
       return res.end('Not found');
@@ -70,6 +73,8 @@ export function productionAssets(directory = join(root, 'dist')) {
       'Cache-Control',
       path.startsWith('/assets/') ? 'public,max-age=31536000,immutable' : 'no-store',
     );
+    if (path === APK_PATH)
+      for (const [name, value] of Object.entries(apkHeaders)) res.setHeader(name, value);
     res.writeHead(200);
     res.end(req.method === 'HEAD' ? undefined : readFileSync(target));
   };

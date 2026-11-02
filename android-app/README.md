@@ -20,7 +20,7 @@ Website changes appear on the next fresh app launch through HTTPS. No separate n
 
 Run: powershell -ExecutionPolicy Bypass -File android-app/build-apk.ps1 -SdkRoot D:/WeweHostaAndroidTools/sdk -Destination android-app/artifacts/Nyumba-Android-website-matched-v0.7.0.apk
 
-Requires Java, Android SDK/build-tools 36.0.0 and a complete installed SDK platform. The script selects an installed platform containing android.jar, compiles Java/D8, aligns the APK and signs it with the existing private identity under android-app/work/signing. Never commit signing files, generated build directories or APKs. Do not create a replacement key for an app upgrade.
+Requires Java, Android SDK/build-tools 36.0.0 and a complete installed SDK platform. The script selects an installed platform containing android.jar, compiles Java/D8, aligns the APK and signs it with the existing private identity under android-app/work/signing. Never commit signing files, generated build directories or unverified APKs. The approved public website download is `public/downloads/nyumba-android-v0.7.0.apk`, with its verified hash and public certificate fingerprint in the adjacent JSON release record. Do not create a replacement key for an app upgrade.
 
 ## Verification
 

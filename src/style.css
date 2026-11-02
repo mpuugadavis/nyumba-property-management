@@ -7,6 +7,15 @@
 .verification-request {
   margin: 14px 0;
 }
+.auth-website-link {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 24px;
+}
+.auth-website-link:hover {
+  color: var(--teal);
+}
 .verification-request form {
   margin-top: 14px;
 }

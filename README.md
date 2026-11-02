@@ -5,6 +5,8 @@
 
 **Your Properties. Your Peace of Mind.**
 
+The public website now opens with a landing page and a direct Android download. Choose **Use Nyumba online** or open `/?view=login` to enter the account interface. The Android app continues opening directly to sign-in or its saved session. See [website and app download notes](docs/WEBSITE-LANDING.md).
+
 Manual rent records and property management for Ugandan landlords. Nyumba does not collect, charge, transfer or reverse money. A landlord records rent already received outside the system.
 
 Tenants can now choose **Tenant** on the same sign-in screen to activate private, read-only rent and receipt access using the one-use code on their first receipt. Landlords can replace lost codes after confirming their password. See [tenant access](docs/TENANT-ACCESS.md).
