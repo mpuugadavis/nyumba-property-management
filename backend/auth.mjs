@@ -74,6 +74,10 @@ export class Accounts {
     if (!columns.some((column) => column.name === 'email_verified')) {
       ledger.db.exec('ALTER TABLE landlords ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
     }
+    ledger.db.exec(`CREATE TABLE IF NOT EXISTS account_access (
+      owner_id TEXT PRIMARY KEY REFERENCES landlords(id),
+      status TEXT NOT NULL CHECK(status IN ('active','suspended')),
+      reason TEXT NOT NULL, updated_by TEXT NOT NULL REFERENCES landlords(id), updated_at TEXT NOT NULL);`);
   }
 
   cookie(token, clear = false) {
@@ -118,6 +122,8 @@ export class Accounts {
   }
 
   createSession(owner) {
+    if (this.isSuspended(owner))
+      throw fail('This account is suspended. Contact the system administrator.', 403);
     const token = randomBytes(32).toString('hex');
     this.ledger.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
     this.ledger.run(
@@ -141,7 +147,14 @@ export class Accounts {
       hash(token),
       Date.now(),
     );
-    return saved ? { ...saved, tokenHash: hash(token) } : null;
+    return saved && !this.isSuspended(saved.owner_id) ? { ...saved, tokenHash: hash(token) } : null;
+  }
+
+  isSuspended(owner) {
+    return (
+      this.ledger.one('SELECT status FROM account_access WHERE owner_id=?', owner)?.status ===
+      'suspended'
+    );
   }
 
   issueToken(owner, purpose) {
@@ -224,6 +237,8 @@ export class Accounts {
     const user = this.ledger.one('SELECT * FROM landlords WHERE email=?', email);
     if (!(await verifyPassword(body.password, user?.password_hash)) || !user)
       throw fail('Email or password is incorrect', 401);
+    if (this.isSuspended(user.id))
+      throw fail('This account is suspended. Contact the system administrator.', 403);
     if (this.requireVerification && !user.email_verified)
       throw fail(
         'Verify your email before signing in. You can request another verification email.',

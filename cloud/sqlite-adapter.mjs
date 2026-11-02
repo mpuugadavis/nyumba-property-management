@@ -40,10 +40,20 @@ export function durableDocuments(database) {
         const totals = database
           .prepare('SELECT COUNT(*) count,COALESCE(SUM(size),0) size FROM cloud_files')
           .get();
+        const ownerPrefix = /^tenant-documents\/[a-f0-9]{64}\//.exec(key)?.[0];
+        if (ownerPrefix) {
+          const used = database
+            .prepare(
+              'SELECT COALESCE(SUM(size),0) n FROM cloud_files WHERE substr(object_key,1,?)=?',
+            )
+            .get(ownerPrefix.length, ownerPrefix).n;
+          if (used + bytes.length > 100 * 1024 * 1024)
+            throw new Error('This landlord has reached the 100 MB private document allowance');
+        }
         if (
-          attempts >= 100 ||
-          totals.count >= 2000 ||
-          totals.size + bytes.length > 50 * 1024 * 1024
+          attempts >= 1000 ||
+          totals.count >= 20000 ||
+          totals.size + bytes.length > 1024 * 1024 * 1024
         )
           throw new Error('Free private document allowance reached');
         database

@@ -1,5 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { ShieldCheck, RefreshCw, Users, Building2, Activity, HardDrive } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ShieldCheck,
+  RefreshCw,
+  Users,
+  Building2,
+  Activity,
+  HardDrive,
+  Search,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+} from 'lucide-react';
 type Row = Record<string, any>;
 async function request(path: string, body?: Row) {
   const r = await fetch(
@@ -12,9 +24,335 @@ async function request(path: string, body?: Row) {
           body: JSON.stringify(body),
         },
   );
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || 'Unable to load system monitoring');
+  const data = await r
+    .json()
+    .catch(() => ({ error: 'The server response could not be read. Please retry.' }));
+  if (!r.ok)
+    throw Object.assign(new Error(data.error || 'Unable to load system monitoring'), {
+      status: r.status,
+      code: data.code,
+    });
   return data;
+}
+const number = (value: number) => new Intl.NumberFormat('en-UG').format(value || 0);
+const date = (value?: string) =>
+  value ? new Date(value).toLocaleString('en-UG', { timeZone: 'Africa/Kampala' }) : 'Not recorded';
+const size = (bytes?: number) =>
+  typeof bytes !== 'number'
+    ? 'Not configured'
+    : bytes >= 1073741824
+      ? `${(bytes / 1073741824).toFixed(1)} GB`
+      : `${(bytes / 1048576).toFixed(1)} MB`;
+const actionNames: Row = {
+  suspend: 'Suspend account',
+  reactivate: 'Reactivate account',
+  revoke_sessions: 'Sign out all sessions',
+};
+
+function LandlordDirectory({
+  onExpired,
+  onChanged,
+}: {
+  onExpired: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const [directory, setDirectory] = useState<Row | null>(null),
+    [q, setQ] = useState(''),
+    [filter, setFilter] = useState('all'),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState('');
+  const [selection, setSelection] = useState<Row | null>(null),
+    [reason, setReason] = useState(''),
+    [password, setPassword] = useState(''),
+    [confirmed, setConfirmed] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  async function load(page = 1) {
+    setBusy(true);
+    setError('');
+    try {
+      setDirectory(
+        await request(
+          `admin/landlords?${new URLSearchParams({ q, status: filter, page: String(page), limit: '20' })}`,
+        ),
+      );
+    } catch (e: any) {
+      setError(e.message);
+      if (e.status === 401 || e.code === 'admin_verification_required') onExpired();
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  useEffect(() => {
+    if (selection) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [selection]);
+  function select(account: Row, action: string) {
+    setSelection({ account, action });
+    setPassword('');
+    setReason('');
+    setConfirmed(false);
+    setNotice('');
+    setError('');
+  }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selection || !confirmed) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request(`admin/landlords/${encodeURIComponent(selection.account.id)}/action`, {
+        action: selection.action,
+        reason,
+        password,
+      });
+      setNotice(
+        `${actionNames[selection.action]} completed for ${selection.account.name}. The reason is recorded in the audit trail.`,
+      );
+      setSelection(null);
+      await load(directory?.page || 1);
+      await onChanged();
+    } catch (e: any) {
+      setError(e.message);
+      if (e.code === 'admin_verification_required') onExpired();
+    } finally {
+      setPassword('');
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel admin-section admin-directory">
+      <div className="panel-heading">
+        <div>
+          <h2>Landlord accounts</h2>
+          <p className="muted">Find accounts, review usage and manage access.</p>
+        </div>
+        <span className="admin-count">
+          {directory ? `${number(directory.total)} matching accounts` : 'Loading accounts…'}
+        </span>
+      </div>
+      <form
+        className="admin-search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSelection(null);
+          void load();
+        }}
+      >
+        <label className="admin-search-field">
+          <span>Search landlords</span>
+          <div>
+            <Search size={17} />
+            <input
+              type="search"
+              value={q}
+              maxLength={100}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Name, email or estate"
+            />
+          </div>
+        </label>
+        <label>
+          <span>Account status</span>
+          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="all">All accounts</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </label>
+        <button className="secondary" disabled={busy}>
+          Search
+        </button>
+      </form>
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Landlord</th>
+              <th>Status</th>
+              <th>Usage</th>
+              <th>Sessions</th>
+              <th>Manage access</th>
+            </tr>
+          </thead>
+          <tbody>
+            {directory?.items.map((account: Row) => (
+              <tr key={account.id}>
+                <td>
+                  <strong>{account.name}</strong>
+                  <small className="admin-cell-detail">{account.estate_name}</small>
+                  <small className="admin-cell-detail">{account.email}</small>
+                  <small className="admin-cell-detail">
+                    Joined{' '}
+                    {new Date(account.created_at).toLocaleDateString('en-UG', {
+                      timeZone: 'Africa/Kampala',
+                    })}
+                  </small>
+                </td>
+                <td>
+                  <span
+                    className={`admin-badge ${account.status === 'suspended' ? 'warning' : ''}`}
+                  >
+                    {account.status === 'suspended' ? 'Suspended' : 'Active'}
+                  </span>
+                  {!account.email_verified && (
+                    <small className="admin-cell-detail">Email not verified</small>
+                  )}
+                  {account.suspension_reason && (
+                    <small className="admin-cell-detail">{account.suspension_reason}</small>
+                  )}
+                </td>
+                <td>
+                  {number(account.property_count)} properties
+                  <small className="admin-cell-detail">
+                    {number(account.tenant_count)} tenant records
+                  </small>
+                  <small className="admin-cell-detail">
+                    {number(account.receipt_count)} receipts
+                  </small>
+                </td>
+                <td>{number(account.active_sessions)}</td>
+                <td>
+                  {account.protected || account.is_admin || account.is_self ? (
+                    <span className="muted">
+                      <ShieldCheck size={15} /> Protected administrator
+                    </span>
+                  ) : (
+                    <div className="admin-row-actions">
+                      <button
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          select(account, account.status === 'suspended' ? 'reactivate' : 'suspend')
+                        }
+                      >
+                        {account.status === 'suspended' ? 'Reactivate' : 'Suspend'}
+                      </button>
+                      <button
+                        className="secondary"
+                        disabled={busy || !account.active_sessions}
+                        onClick={() => select(account, 'revoke_sessions')}
+                      >
+                        Sign out sessions
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {directory?.items.length === 0 && (
+              <tr>
+                <td colSpan={5} className="muted">
+                  No landlord accounts match this search.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {directory && (
+        <div className="admin-pagination">
+          <span className="muted">
+            Page {directory.page} of {Math.max(1, directory.pages)}
+          </span>
+          <div>
+            <button
+              className="secondary"
+              disabled={busy || directory.page <= 1}
+              onClick={() => void load(directory.page - 1)}
+            >
+              <ChevronLeft size={16} /> Previous
+            </button>
+            <button
+              className="secondary"
+              disabled={busy || directory.page >= directory.pages}
+              onClick={() => void load(directory.page + 1)}
+            >
+              Next <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+      {selection && (
+        <div className="admin-confirm" ref={formRef}>
+          <h3 id="admin-action-title">
+            {actionNames[selection.action]}: {selection.account.name}
+          </h3>
+          <p>
+            {selection.action === 'suspend'
+              ? 'This blocks sign-in and ends existing sessions until the account is reactivated. The landlord’s records are retained.'
+              : selection.action === 'reactivate'
+                ? 'This allows the landlord to sign in again. Previous sessions stay signed out.'
+                : 'This signs the landlord out on all devices. They can sign in again using their password.'}
+          </p>
+          <form onSubmit={submit} aria-labelledby="admin-action-title">
+            <label>
+              Reason
+              <textarea
+                value={reason}
+                minLength={5}
+                maxLength={500}
+                onChange={(e) => setReason(e.target.value)}
+                required
+                placeholder="Explain why this action is needed"
+              />
+            </label>
+            <label>
+              Your administrator password
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                maxLength={128}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </label>
+            <label className="admin-confirm-check">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+                required
+              />
+              <span>I confirm this action for {selection.account.email}.</span>
+            </label>
+            <div className="admin-row-actions">
+              <button
+                className="primary"
+                disabled={busy || !confirmed || reason.trim().length < 5 || !password}
+              >
+                {busy ? 'Saving…' : actionNames[selection.action]}
+              </button>
+              <button
+                className="secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setSelection(null);
+                  setPassword('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </section>
+  );
 }
 export function AdminDashboard() {
   const [status, setStatus] = useState<Row | null>(null),
@@ -24,6 +362,8 @@ export function AdminDashboard() {
     [code, setCode] = useState(''),
     [busy, setBusy] = useState(false);
   const [health, setHealth] = useState('Checking');
+  const [backupConfirm, setBackupConfirm] = useState(false),
+    [backupPassword, setBackupPassword] = useState('');
   async function refresh() {
     const next = await request('admin/overview');
     setData(next);
@@ -41,6 +381,11 @@ export function AdminDashboard() {
       await action();
     } catch (e: any) {
       setError(e.message);
+      if (e.status === 401 || e.code === 'admin_verification_required') {
+        setData(null);
+        setBackupPassword('');
+        setBackupConfirm(false);
+      }
     } finally {
       setBusy(false);
     }
@@ -53,6 +398,69 @@ export function AdminDashboard() {
     });
   }, []);
   const n = (value: number) => new Intl.NumberFormat('en-UG').format(value || 0);
+  const backup = data?.backups || {};
+  const backupLabel =
+    (
+      {
+        ok: 'Protected',
+        healthy: 'Protected',
+        complete: 'Backup complete',
+        completed: 'Backup complete',
+        running: 'Backup in progress',
+        pending: 'Setup pending',
+        not_active: 'Setup pending',
+        unconfigured: 'Setup pending',
+        failed: 'Needs attention',
+        error: 'Needs attention',
+        stale: 'Backup overdue',
+      } as Row
+    )[backup.status] || String(backup.status || 'Unknown').replaceAll('_', ' ');
+  const storageRatio = data?.documents?.limit_bytes
+    ? data.documents.bytes / data.documents.limit_bytes
+    : 0;
+  const alerts: string[] = [];
+  if (data && data.metrics.errors > 0)
+    alerts.push(
+      `${n(data.metrics.errors)} server errors were recorded in the monitoring window. Review service health and recent changes.`,
+    );
+  if (data && data.metrics.failures >= 10)
+    alerts.push(
+      `${n(data.metrics.failures)} failed sign-in requests were recorded. Review unusual account activity.`,
+    );
+  if (storageRatio >= 0.8)
+    alerts.push(
+      `Private document storage is ${Math.round(storageRatio * 100)}% full. Review capacity before more uploads.`,
+    );
+  if (['failed', 'error', 'stale'].includes(backup.status))
+    alerts.push('Backup protection needs attention. Check the most recent result below.');
+  function downloadSummary() {
+    if (!data) return;
+    const rows = [
+      ['Nyumba system summary', 'Value'],
+      ['Generated at', data.generated_at],
+      ['Landlord accounts', data.landlords],
+      ['Active landlord sessions', data.active_landlords],
+      ['Properties', data.properties],
+      ['Tenant records', data.tenant_records],
+      ['Receipts', data.receipts],
+      ['Document bytes', data.documents?.bytes ?? 'Unavailable'],
+      ['Document allowance bytes', data.documents?.limit_bytes ?? 'Unavailable'],
+      ['API requests', data.metrics.requests],
+      ['Server errors', data.metrics.errors],
+      ['Average response ms', data.metrics.average_ms],
+      ['Maximum response ms', data.metrics.max_ms],
+      ['Failed sign-in requests', data.metrics.failures],
+    ];
+    const csv = rows
+      .map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(','))
+      .join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'nyumba-system-summary.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return (
     <div className="admin-dashboard">
       {error && (
@@ -77,6 +485,12 @@ export function AdminDashboard() {
             <p>Administrator access is required for this account.</p>
           ) : (
             <>
+              {status && !status.email_available && (
+                <p className="error">
+                  Email verification is unavailable. Check the configured email service before
+                  opening administrator controls.
+                </p>
+              )}
               <button
                 className="primary"
                 disabled={busy || !status?.email_available}
@@ -126,10 +540,28 @@ export function AdminDashboard() {
               {new Date(data.generated_at).toLocaleString('en-UG', { timeZone: 'Africa/Kampala' })}{' '}
               · Uganda time
             </span>
-            <button className="secondary" disabled={busy} onClick={() => void run(refresh)}>
-              <RefreshCw size={16} /> Refresh
-            </button>
+            <div className="admin-row-actions">
+              <button className="secondary" onClick={downloadSummary}>
+                <Download size={16} /> Export summary
+              </button>
+              <button className="secondary" disabled={busy} onClick={() => void run(refresh)}>
+                <RefreshCw size={16} /> Refresh
+              </button>
+            </div>
           </div>
+          {alerts.length > 0 && (
+            <div className="admin-alerts" role="status">
+              <AlertTriangle size={20} />
+              <div>
+                <strong>Needs your attention</strong>
+                <ul>
+                  {alerts.map((alert) => (
+                    <li key={alert}>{alert}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
           <div className="admin-stats">
             {[
               ['Landlord accounts', n(data.landlords), Users, 'Registered landlords'],
@@ -147,12 +579,10 @@ export function AdminDashboard() {
               ],
               [
                 'Private document storage',
-                data.documents
-                  ? `${(data.documents.bytes / 1048576).toFixed(1)} MB`
-                  : 'Unavailable',
+                data.documents ? size(data.documents.bytes) : 'Unavailable',
                 HardDrive,
                 data.documents
-                  ? `${n(data.documents.files)} files · 50 MB shared allowance`
+                  ? `${n(data.documents.files)} files · ${size(data.documents.limit_bytes)} shared allowance`
                   : 'Storage statistics unavailable',
               ],
             ].map(([label, value, Icon, detail]: any) => (
@@ -200,25 +630,145 @@ export function AdminDashboard() {
                 network time and failures before the application. Monitoring starts with this
                 release.
               </p>
+              <details className="admin-hourly">
+                <summary>View hourly performance</summary>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Hour · UTC</th>
+                        <th>Requests</th>
+                        <th>Errors</th>
+                        <th>Average</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.hours.map((hour: Row) => (
+                        <tr key={hour.hour}>
+                          <td>{hour.hour.replace('T', ' ')}:00</td>
+                          <td>{n(hour.requests)}</td>
+                          <td>{n(hour.errors)}</td>
+                          <td>
+                            {hour.requests ? Math.round(hour.total_ms / hour.requests) : 0} ms
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             </section>
             <section className="panel admin-section">
               <div className="panel-heading">
                 <h2>Backup protection</h2>
                 <ShieldCheck size={20} />
               </div>
-              <span className="status">Setup pending</span>
-              <p>{data.backups.message}</p>
-              <p className="muted">
-                No successful automated backup or recovery test is claimed. Credentials alone do not
-                protect records.
-              </p>
+              <span
+                className={`admin-badge ${['failed', 'error', 'stale'].includes(backup.status) ? 'warning' : ''}`}
+              >
+                {backupLabel}
+              </span>
+              <p>{backup.message}</p>
+              <dl className="admin-measures">
+                <div>
+                  <dt>Last successful backup</dt>
+                  <dd>{date(backup.last_success)}</dd>
+                </div>
+                <div>
+                  <dt>Last recovery verification</dt>
+                  <dd>{date(backup.last_verified)}</dd>
+                </div>
+                <div>
+                  <dt>Automatic schedule</dt>
+                  <dd>{backup.scheduled ? 'Enabled' : 'Not enabled'}</dd>
+                </div>
+              </dl>
+              {backup.last_error && (
+                <p className="error" role="alert">
+                  {typeof backup.last_error === 'string'
+                    ? backup.last_error
+                    : 'The latest backup did not complete. Retry and check the service.'}
+                </p>
+              )}
+              {backup.can_run !== false &&
+                !['unconfigured', 'not_configured', 'not_active'].includes(backup.status) && (
+                  <button
+                    className="secondary"
+                    disabled={busy || backup.status === 'running'}
+                    onClick={() => {
+                      setBackupConfirm(true);
+                      setBackupPassword('');
+                    }}
+                  >
+                    Run backup now
+                  </button>
+                )}
+              {backupConfirm && (
+                <form
+                  className="admin-backup-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void run(async () => {
+                      try {
+                        const result = await request('admin/backups/run', {
+                          password: backupPassword,
+                        });
+                        setNotice(
+                          result.started
+                            ? 'Backup started. Refresh to check its result.'
+                            : 'Backup request accepted. Refresh to check its result.',
+                        );
+                        setBackupConfirm(false);
+                        await refresh();
+                      } finally {
+                        setBackupPassword('');
+                      }
+                    });
+                  }}
+                >
+                  <label>
+                    Your administrator password
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      maxLength={128}
+                      value={backupPassword}
+                      onChange={(e) => setBackupPassword(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <div className="admin-row-actions">
+                    <button className="primary" disabled={busy || !backupPassword}>
+                      Start backup
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setBackupConfirm(false);
+                        setBackupPassword('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
               <h3>Privacy by design</h3>
               <p className="muted">
-                This dashboard shows aggregate usage. Tenant ID photos, rent details, passwords and
-                reset codes are never shown here.
+                Account management shows landlord identity and usage counts. Tenant ID photos,
+                individual rent records, passwords and reset codes remain private.
               </p>
             </section>
           </div>
+          <LandlordDirectory
+            onExpired={() => {
+              setData(null);
+              setError('Administrator verification expired. Request a new code to continue.');
+            }}
+            onChanged={refresh}
+          />
           <section className="panel admin-section">
             <div className="panel-heading">
               <h2>Administrator activity</h2>

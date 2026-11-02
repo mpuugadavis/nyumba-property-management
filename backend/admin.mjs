@@ -1,11 +1,13 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import { hash } from './ledger.mjs';
+import { verifyPassword } from './auth.mjs';
 
 const deny = (message, status = 403) => Object.assign(new Error(message), { status });
 export class Administration {
-  constructor(ledger, accounts, env) {
+  constructor(ledger, accounts, env, operations = {}) {
     this.db = ledger;
     this.accounts = accounts;
+    this.operations = operations;
     this.allowed = new Set(
       (env.ADMIN_EMAILS || '')
         .split(',')
@@ -22,7 +24,11 @@ export class Administration {
   }
   eligible(owner) {
     const p = this.accounts.publicProfile(owner);
-    return Boolean(p?.email_verified && this.allowed.has(p.email.toLowerCase()));
+    return Boolean(
+      p?.email_verified &&
+      this.allowed.has(p.email.toLowerCase()) &&
+      !this.accounts.isSuspended(owner),
+    );
   }
   status(session) {
     const eligible = this.eligible(session.owner_id);
@@ -34,7 +40,16 @@ export class Administration {
       );
     return {
       eligible,
-      verified: Boolean(v && v.verified_until > Date.now()),
+      verified: Boolean(
+        v &&
+        v.verified_until > Date.now() &&
+        this.db.one(
+          'SELECT token_hash FROM sessions WHERE token_hash=? AND owner_id=? AND expires_at>?',
+          session.tokenHash,
+          session.owner_id,
+          Date.now(),
+        ),
+      ),
       email_available: Boolean(this.accounts.sendMail),
     };
   }
@@ -128,8 +143,148 @@ export class Administration {
       new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 13),
     );
   }
+  requireVerified(session) {
+    if (!this.status(session).verified)
+      throw Object.assign(deny('Verify your administrator code first', 403), {
+        code: 'admin_verification_required',
+      });
+  }
+  async requirePassword(session, password, ip) {
+    this.requireVerified(session);
+    this.accounts.limit('admin-action-password', ip, session.owner_id);
+    const current = this.db.one('SELECT password_hash FROM landlords WHERE id=?', session.owner_id);
+    if (!(await verifyPassword(password, current?.password_hash))) {
+      this.db.audit(session.owner_id, 'admin.password_rejected', session.owner_id);
+      throw deny('Your administrator password is incorrect', 403);
+    }
+    this.requireVerified(session);
+    if (
+      this.db.one('SELECT password_hash FROM landlords WHERE id=?', session.owner_id)
+        ?.password_hash !== current.password_hash
+    )
+      throw deny('Your password changed. Sign in and verify again.', 401);
+  }
+  landlords(session, query = {}) {
+    this.requireVerified(session);
+    const q = typeof query.q === 'string' ? query.q.trim().toLowerCase() : '';
+    if (q.length > 100) throw deny('Use a shorter account search', 400);
+    const page = Number(query.page ?? 1),
+      limit = Number(query.limit ?? 20);
+    const status = query.status || 'all';
+    if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      page > 100000 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 50 ||
+      !['all', 'active', 'suspended'].includes(status)
+    )
+      throw deny('Invalid account list filters', 400);
+    const condition = `(?='' OR instr(lower(l.name),?)>0 OR instr(lower(l.email),?)>0 OR instr(lower(COALESCE(e.estate_name,'')),?)>0)
+      AND (?='all' OR COALESCE(a.status,'active')=?)`;
+    const parameters = [q, q, q, q, status, status];
+    const from =
+      'FROM landlords l LEFT JOIN estate_profiles e ON e.owner_id=l.id LEFT JOIN account_access a ON a.owner_id=l.id';
+    const total = this.db.one(`SELECT COUNT(*) n ${from} WHERE ${condition}`, ...parameters).n;
+    const items = this.db
+      .all(
+        `SELECT l.id,l.name,l.email,l.phone,l.created_at,l.email_verified,
+      COALESCE(e.estate_name,l.name) estate_name,COALESCE(a.status,'active') status,
+      CASE WHEN a.status='suspended' THEN a.reason ELSE '' END suspension_reason,
+      (SELECT COUNT(*) FROM properties WHERE owner_id=l.id) property_count,
+      (SELECT COUNT(*) FROM tenants WHERE owner_id=l.id) tenant_count,
+      (SELECT COUNT(*) FROM receipts WHERE owner_id=l.id) receipt_count,
+      (SELECT COUNT(*) FROM sessions WHERE owner_id=l.id AND expires_at>?) active_sessions
+      ${from} WHERE ${condition} ORDER BY l.created_at DESC,l.id LIMIT ? OFFSET ?`,
+        Date.now(),
+        ...parameters,
+        limit,
+        (page - 1) * limit,
+      )
+      .map((row) => ({
+        ...row,
+        is_admin: this.allowed.has(row.email.toLowerCase()),
+        is_self: row.id === session.owner_id,
+        protected: row.id === session.owner_id || this.allowed.has(row.email.toLowerCase()),
+      }));
+    this.db.audit(session.owner_id, 'admin.landlords_viewed', session.owner_id, {
+      page,
+      limit,
+      status,
+    });
+    return { items, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) };
+  }
+  async accountAction(session, targetId, body, ip) {
+    this.requireVerified(session);
+    const action = body.action,
+      reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!['suspend', 'reactivate', 'revoke_sessions'].includes(action))
+      throw deny('Unknown administrator action', 400);
+    if (reason.length < 5 || reason.length > 500)
+      throw deny('Enter a reason between 5 and 500 characters', 400);
+    const target = () => {
+      const row = this.db.one('SELECT id,email FROM landlords WHERE id=?', targetId);
+      if (!row) throw deny('Landlord account was not found', 404);
+      if (row.id === session.owner_id || this.allowed.has(row.email.toLowerCase()))
+        throw deny('Administrator accounts are protected from this action', 403);
+      return row;
+    };
+    target();
+    await this.requirePassword(session, body.password, ip);
+    return this.db.transaction(() => {
+      this.requireVerified(session);
+      target();
+      if (action !== 'revoke_sessions')
+        this.db.run(
+          `INSERT INTO account_access VALUES(?,?,?,?,?)
+        ON CONFLICT(owner_id) DO UPDATE SET status=excluded.status,reason=excluded.reason,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
+          targetId,
+          action === 'suspend' ? 'suspended' : 'active',
+          reason,
+          session.owner_id,
+          new Date().toISOString(),
+        );
+      this.db.run(
+        'DELETE FROM admin_verifications WHERE session_hash IN (SELECT token_hash FROM sessions WHERE owner_id=?)',
+        targetId,
+      );
+      this.db.run('DELETE FROM sessions WHERE owner_id=?', targetId);
+      this.db.audit(session.owner_id, 'admin.account_' + action, targetId, { reason });
+      return { ok: true, id: targetId, action };
+    });
+  }
+  backupStatus(session) {
+    this.requireVerified(session);
+    return (
+      this.operations.backupStatus?.() || {
+        status: 'not_active',
+        last_success: null,
+        last_error: null,
+        last_verified: null,
+        scheduled: false,
+        message: 'Automated backups and recovery verification are pending.',
+      }
+    );
+  }
+  async runBackup(session, body, ip) {
+    await this.requirePassword(session, body.password, ip);
+    if (!this.operations.runBackup) throw deny('Backup service is not configured', 503);
+    this.db.audit(session.owner_id, 'admin.backup_requested', session.owner_id);
+    return this.operations.runBackup();
+  }
+  demoReview(session) {
+    this.requireVerified(session);
+    return (
+      this.operations.demoReview?.() || {
+        available: false,
+        candidates: [],
+        message: 'Demo review is not configured. No records have been removed.',
+      }
+    );
+  }
   overview(session) {
-    if (!this.status(session).verified) throw deny('Verify your administrator code first', 403);
+    this.requireVerified(session);
     const count = (name) => this.db.one(`SELECT COUNT(*) n FROM ${name}`).n;
     const cutoff = new Date(Date.now() - 24 * 3600000).toISOString().slice(0, 13);
     const metrics = this.db.all('SELECT * FROM system_metrics WHERE hour>=? ORDER BY hour', cutoff);
@@ -157,17 +312,16 @@ export class Administration {
       properties: count('properties'),
       tenant_records: count('tenants'),
       receipts: count('receipts'),
-      documents,
+      documents: documents ? { ...documents, ...(this.operations.storageStatus?.() || {}) } : null,
+      suspended_landlords: this.db.one(
+        "SELECT COUNT(*) n FROM account_access WHERE status='suspended'",
+      ).n,
       metrics: {
         ...totals,
         average_ms: totals.requests ? Math.round(totals.total_ms / totals.requests) : 0,
       },
       hours: metrics,
-      backups: {
-        status: 'not_active',
-        message:
-          'Destination and credentials prepared. Automated backups and recovery verification are pending.',
-      },
+      backups: this.backupStatus(session),
       audit: this.db.all(
         "SELECT action,created_at FROM audit_log WHERE action LIKE 'admin.%' ORDER BY created_at DESC LIMIT 20",
       ),

@@ -12,6 +12,7 @@ import main from '../backend/schema.sql';
 import security from '../backend/security-schema.sql';
 import integration from '../backend/integration-schema.sql';
 import { DurableDatabase, durableDocuments } from './sqlite-adapter.mjs';
+import { CloudBackups } from './backups.mjs';
 
 const schemas = { main, security, integration };
 const administrative = (request, env) => {
@@ -32,6 +33,7 @@ export class NyumbaLedger extends DurableObject {
     this.database = new DurableDatabase(ctx.storage);
     this.ledger = new Ledger({ db: this.database, schemas });
     this.files = durableDocuments(this.database);
+    this.backups = new CloudBackups(this.database, ctx.storage, env);
     this.server = createApp(this.ledger, null, {
       production: true,
       origin: env.PUBLIC_ORIGIN || '',
@@ -40,8 +42,19 @@ export class NyumbaLedger extends DurableObject {
       storage: env.DOCUMENTS_ENABLED === 'true' ? this.files : null,
       sendMail: cloudMailer(connect, env) || false,
       clientIp: (req) => req.headers['x-nyumba-client-ip'] || 'unknown',
+      operations: {
+        backupStatus: () => this.backups.status(),
+        runBackup: () => this.backups.start(true),
+        storageStatus: () => ({ limit_bytes: 1024 ** 3 }),
+        demoReview: () =>
+          this.backups.get('cleanup') || {
+            available: false,
+            message: 'No verified cleanup has completed.',
+          },
+      },
     });
     this.handler = httpServerHandler(this.server);
+    if (env.BACKUPS_ENABLED === 'true') ctx.waitUntil(this.scheduledBackup());
   }
   async fetch(request) {
     let release;
@@ -164,8 +177,43 @@ export class NyumbaLedger extends DurableObject {
       release();
     }
   }
+  async scheduledBackup() {
+    let release;
+    const previous = this.queue;
+    this.queue = new Promise((r) => (release = r));
+    await previous;
+    try {
+      if (this.env.BACKUPS_ENABLED === 'true') await this.backups.start();
+    } catch (error) {
+      const s = this.backups.get('status') || {};
+      this.backups.set('status', {
+        ...s,
+        status: 'failed',
+        last_error: 'Unable to start backup. Review storage access and allowance.',
+        diagnostic: String(error.code || error.name || 'unknown').replace(/[^a-z0-9_]/gi, ''),
+      });
+      console.error(JSON.stringify({ event: 'backup.start_failed' }));
+    } finally {
+      release();
+    }
+  }
+  async alarm() {
+    let release;
+    const previous = this.queue;
+    this.queue = new Promise((r) => (release = r));
+    await previous;
+    try {
+      await this.backups.tick();
+      await this.ctx.storage.sync();
+    } finally {
+      release();
+    }
+  }
 }
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(env.LEDGER.get(env.LEDGER.idFromName('nyumba-main')).scheduledBackup());
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/ready') return cloudReadiness(request, env);

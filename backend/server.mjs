@@ -107,7 +107,7 @@ export function createApp(ledger, frontend, options = {}) {
     requireEmailVerification: options.requireEmailVerification ?? production,
     sendMail: options.sendMail ?? configuredMailer(env),
   });
-  const administration = new Administration(ledger, accounts, env);
+  const administration = new Administration(ledger, accounts, env, options.operations);
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -180,7 +180,22 @@ export function createApp(ledger, frontend, options = {}) {
           return reply({ status: 'not-ready' }, 503);
         if (path === '/api/ready' && production && !existsSync(join(root, 'dist', 'index.html')))
           return reply({ status: 'not-ready' }, 503);
-        return reply({ status: 'ok', service: 'Nyumba', time_zone: 'Africa/Kampala' });
+        const backup = options.operations?.backupStatus?.();
+        return reply({
+          status: 'ok',
+          service: 'Nyumba',
+          time_zone: 'Africa/Kampala',
+          ...(backup
+            ? {
+                protection: {
+                  status: backup.status,
+                  verified_at: backup.last_verified,
+                  maintenance_complete: Boolean(backup.cleanup?.completed_at),
+                  diagnostic: backup.diagnostic,
+                },
+              }
+            : {}),
+        });
       }
       if (req.method === 'GET' && path === '/api/config')
         return reply({
@@ -287,6 +302,17 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(administration.verify(session, body.code, ip));
       if (path === '/api/admin/overview' && req.method === 'GET')
         return reply(administration.overview(session));
+      if (path === '/api/admin/landlords' && req.method === 'GET')
+        return reply(administration.landlords(session, Object.fromEntries(url.searchParams)));
+      const adminAccountAction = path.match(/^\/api\/admin\/landlords\/([\w-]+)\/action$/);
+      if (adminAccountAction && req.method === 'POST')
+        return reply(await administration.accountAction(session, adminAccountAction[1], body, ip));
+      if (path === '/api/admin/backups' && req.method === 'GET')
+        return reply(administration.backupStatus(session));
+      if (path === '/api/admin/backups/run' && req.method === 'POST')
+        return reply(await administration.runBackup(session, body, ip));
+      if (path === '/api/admin/demo-review' && req.method === 'GET')
+        return reply(administration.demoReview(session));
       if (path.startsWith('/api/admin/')) return reply({ error: 'Route not found' }, 404);
       const tenantDocuments = path.match(/^\/api\/tenants\/([\w-]+)\/documents$/);
       if (tenantDocuments && req.method === 'GET')
@@ -497,6 +523,7 @@ export function createApp(ledger, frontend, options = {}) {
               ? 'This record already exists'
               : error.message || 'Unable to complete request',
           request_id: requestId,
+          ...(error.code === 'admin_verification_required' ? { code: error.code } : {}),
         },
         status,
       );

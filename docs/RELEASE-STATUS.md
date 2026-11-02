@@ -1,3 +1,7 @@
+# Daily-use release — 2 November 2026
+
+Expanded administrator account controls, increased private-document capacity, encrypted independent B2 backups and verified test-business-data cleanup are deployed. First hosted backup verification and cleanup completed successfully. See DAILY-USE-RELEASE.md for evidence, recovery-key handling, schedule and remaining physical/operational checks.
+
 # Administrator dashboard — 1 November 2026
 
 Deployed a read-only Administration tab using the existing website design and Android's shared interface. The verified owner account is the only configured administrator; access additionally requires a session-bound, one-time email code. It shows aggregate landlord/usage counts, readiness, application API performance and administrator audit activity. Backup setup remains explicitly pending. All 62 tests pass, production build passes, and a synthetic browser walkthrough verified the code flow and appearance. See ADMINISTRATION.md. Worker version: `a353d7c7-95eb-454b-83b6-6e6259cd194f`.
