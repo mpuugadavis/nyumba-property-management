@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Download, FileSpreadsheet, ShieldCheck, UploadCloud, X } from 'lucide-react';
 type Row = Record<string, any>;
 type Props = { request: (path: string, body?: Row) => Promise<any>; refresh: () => Promise<void> };
 const ugx = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n || 0);
@@ -157,7 +158,10 @@ export function Deposits({ request }: Props) {
 const template =
   'property,unit,tenant_name,phone,move_in,track_from,opening_arrears,deposit_held\n';
 export function OpeningImport({ request, refresh }: Props) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const [csv, setCsv] = useState(template),
+    [fileName, setFileName] = useState(''),
+    [readingFile, setReadingFile] = useState(false),
     [preview, setPreview] = useState<Row | null>(null),
     [openings, setOpenings] = useState<Row[]>([]),
     [error, setError] = useState(''),
@@ -166,6 +170,42 @@ export function OpeningImport({ request, refresh }: Props) {
     [confirmed, setConfirmed] = useState(false),
     [settlement, setSettlement] = useState<Row | null>(null),
     [key, setKey] = useState(crypto.randomUUID());
+  const hasImportData = Boolean(csv.trim()) && csv.trim() !== template.trim();
+  function resetSource() {
+    setCsv(template);
+    setFileName('');
+    setPreview(null);
+    setConfirmed(false);
+    setError('');
+    setNotice('');
+    if (fileInput.current) fileInput.current.value = '';
+  }
+  async function readFile(file: File) {
+    resetSource();
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      setError('Choose a CSV file. In Excel, save your completed template as CSV.');
+      return;
+    }
+    if (file.size > 500000) {
+      setError('Choose a CSV file smaller than 500 KB.');
+      return;
+    }
+    setReadingFile(true);
+    try {
+      const content = await file.text();
+      if (!content.trim() || content.trim() === template.trim()) {
+        setError('This file has no tenant rows. Fill in the template, then upload it again.');
+        return;
+      }
+      setCsv(content);
+      setFileName(file.name);
+    } catch {
+      setError('This file could not be read. Choose it again or paste the CSV below.');
+    } finally {
+      setReadingFile(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  }
   async function load() {
     setOpenings(await request('opening-balances'));
   }
@@ -203,84 +243,181 @@ export function OpeningImport({ request, refresh }: Props) {
           {notice}
         </p>
       )}
-      <section className="panel admin-section">
-        <h2>Bring existing tenants into Nyumba</h2>
-        <p className="muted">
-          Import up to 500 tenants with monthly rent from a CSV exported by Excel. Create the
-          properties and units first. The import creates tenants and room assignments; it does not
-          create old cash receipts.
-        </p>
-        <details>
+      <section
+        className="panel admin-section tenant-import-panel"
+        aria-labelledby="tenant-import-title"
+      >
+        <div className="import-intro">
+          <span className="import-heading-icon">
+            <FileSpreadsheet size={23} />
+          </span>
+          <div>
+            <h2 id="tenant-import-title">Bring existing tenants into Nyumba</h2>
+            <p className="muted">
+              Add your tenants, opening rent balances and deposits from one spreadsheet. Create the
+              properties and units first.
+            </p>
+          </div>
+        </div>
+        <div className="import-steps">
+          <section className="import-step">
+            <div className="import-step-title">
+              <span className="import-step-number">1</span>
+              <h3>Prepare your spreadsheet</h3>
+            </div>
+            <p className="muted">
+              Download the template, fill in one tenant per row in Excel, then save it as a CSV
+              file.
+            </p>
+            <button className="secondary" onClick={download}>
+              <Download size={17} />
+              Download CSV template
+            </button>
+            <span className="import-file-hint">Up to 500 tenants · Monthly rent</span>
+          </section>
+          <section className="import-step">
+            <div className="import-step-title">
+              <span className="import-step-number">2</span>
+              <h3>Upload your completed file</h3>
+            </div>
+            <div
+              className={`import-upload-area ${hasImportData ? 'has-file' : ''}`}
+              aria-busy={readingFile}
+            >
+              {hasImportData ? (
+                <>
+                  <FileSpreadsheet size={25} aria-hidden="true" />
+                  <div className="import-file-info" role="status">
+                    <strong>{fileName || 'Pasted CSV data'}</strong>
+                    <span>Ready to review</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Remove import data"
+                    onClick={resetSource}
+                    disabled={busy || readingFile}
+                  >
+                    <X size={18} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <UploadCloud size={27} aria-hidden="true" />
+                  <div className="import-file-info">
+                    <strong>{readingFile ? 'Reading your file…' : 'Choose a CSV file'}</strong>
+                    <span>CSV format · Up to 500 KB</span>
+                  </div>
+                </>
+              )}
+            </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".csv,text/csv"
+              hidden
+              aria-label="Choose tenant import CSV"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void readFile(file);
+              }}
+            />
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || readingFile}
+              onClick={() => fileInput.current?.click()}
+            >
+              <UploadCloud size={17} />
+              {hasImportData ? 'Choose another file' : 'Choose CSV file'}
+            </button>
+          </section>
+        </div>
+        <details className="import-help">
           <summary>How opening balances work</summary>
-          <p>
-            <strong>move_in</strong> is the actual move-in date. <strong>track_from</strong> is the
-            first date Nyumba should charge new rent from, or the existing paid-through end date.
-            Earlier unpaid rent goes in <strong>opening_arrears</strong>; the old deposit currently
-            held goes in <strong>deposit_held</strong>. Use YYYY-MM-DD dates and whole UGX amounts
-            without commas. Each row must use a distinct available unit. Any regular rent from
-            track_from through today is billed in addition to the opening arrears.
-          </p>
-          <p>
-            Example: a tenant who moved in on 2026-01-01 is covered through 2026-12-01, owes UGX
-            30,000 from an earlier period and has a UGX 100,000 deposit. Set move_in to 2026-01-01,
-            track_from to 2026-12-01, opening_arrears to 30000 and deposit_held to 100000.
-          </p>
-          <p>
-            Quote CSV fields containing commas, including property names. Format phone numbers as
-            text in Excel.
+          <dl className="import-field-guide">
+            <div>
+              <dt>
+                Move-in date <code>move_in</code>
+              </dt>
+              <dd>The date the tenant moved in.</dd>
+            </div>
+            <div>
+              <dt>
+                Start tracking rent <code>track_from</code>
+              </dt>
+              <dd>
+                When Nyumba should start charging rent. For rent already paid ahead, use the
+                existing coverage end date.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                Earlier unpaid rent <code>opening_arrears</code>
+              </dt>
+              <dd>
+                Rent owed before the tracking start. New rent from that date is calculated
+                separately.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                Deposit already held <code>deposit_held</code>
+              </dt>
+              <dd>The tenant’s deposit you already hold, kept separate from rent.</dd>
+            </div>
+          </dl>
+          <p className="small muted">
+            Use YYYY-MM-DD dates and whole UGX amounts without commas. Each row needs a distinct
+            available unit. Keep phone numbers as text in Excel.
           </p>
         </details>
-        <button className="secondary" onClick={download}>
-          Download CSV template
-        </button>
-        <label className="business-upload">
-          Choose a CSV file
-          <input
-            type="file"
-            accept=".csv,text/csv"
+        <details className="import-editor">
+          <summary>Paste or edit CSV instead</summary>
+          <p className="small muted">Paste your completed CSV, including the column headings.</p>
+          <textarea
+            aria-label="Tenant import CSV"
+            className="business-csv"
+            value={csv}
+            spellCheck={false}
+            disabled={busy || readingFile}
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                if (file.size > 500000) {
-                  setError('Choose a CSV smaller than 500 KB');
-                  return;
-                }
-                void file.text().then((t) => {
-                  setCsv(t);
-                  setPreview(null);
-                  setConfirmed(false);
-                });
-              }
+              setCsv(e.target.value);
+              setFileName('');
+              setPreview(null);
+              setConfirmed(false);
+              setError('');
+              setNotice('');
             }}
           />
-        </label>
-        <textarea
-          aria-label="Tenant import CSV"
-          className="business-csv"
-          value={csv}
-          onChange={(e) => {
-            setCsv(e.target.value);
-            setPreview(null);
-            setConfirmed(false);
-          }}
-        />
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              setPreview(await request('imports/tenants/preview', { csv }));
-              setConfirmed(false);
-              setNotice('Review every row and amount before importing.');
-            })
-          }
-        >
-          Preview import
-        </button>
+        </details>
+        <div className="import-actions">
+          <p className="small muted">
+            <ShieldCheck size={17} />
+            You’ll review every row before anything is imported.
+          </p>
+          <button
+            className="primary"
+            disabled={busy || readingFile || !hasImportData}
+            onClick={() =>
+              void run(async () => {
+                setPreview(await request('imports/tenants/preview', { csv }));
+                setConfirmed(false);
+                setNotice('Review every row and amount before importing.');
+              })
+            }
+          >
+            {busy ? 'Preparing preview…' : 'Preview import'}
+            <ArrowRight size={17} />
+          </button>
+        </div>
       </section>
       {preview && (
         <section className="panel admin-section">
-          <h2>Import preview · {preview.totals.tenants} tenants</h2>
+          <h2>
+            Import preview · {preview.totals.tenants}{' '}
+            {preview.totals.tenants === 1 ? 'tenant' : 'tenants'}
+          </h2>
           <p>
             Opening arrears: {ugx(preview.totals.opening_arrears)} · Deposit already held:{' '}
             {ugx(preview.totals.deposit_held)}
@@ -346,6 +483,7 @@ export function OpeningImport({ request, refresh }: Props) {
                 );
                 setPreview(null);
                 setCsv(template);
+                setFileName('');
                 await Promise.all([load(), refresh()]).catch(() =>
                   setNotice(
                     `${result.imported} tenants imported. Refresh this page to see the updated records.`,
