@@ -6,6 +6,8 @@ The active release uses the shared website interface in Android 0.7. Saved accou
 
 The final review passed 94 automated tests, the production build and the hosted dependency/authorization check. Browser checks verified registration wording and password confirmation fields, incorrect-password messaging, verification-email recovery, balance-filter consistency, deleted-tenant document restrictions and the updated About Nyumba content. The production dependency audit found zero known vulnerabilities. No actual emails were sent during synthetic browser checks.
 
+Published source `cfe0cb9` as Cloudflare Worker version `136cadc2-bc47-43e3-a454-d3b27561db9c`. All 11 post-deployment hosted checks passed. The live frontend serves `index-BB6InQK5.js`; obsolete development notices and the old automation-disabled label are absent, and the current About Nyumba text is present.
+
 - Replaced local-development, disabled-build and unfinished-feature notices in registration, empty states, About Nyumba, Notifications and privacy settings with descriptions of the actual available service. Printer calibration is labelled as an alignment page and remains clearly distinct from a rent receipt. Import and rent previews remain intentional review steps.
 - Corrected incorrect-password handling so it reports the authentication error instead of claiming that a signed-in session expired. Added registration password confirmation and a way to resend account-verification email.
 - Removed duplicate administrator eligibility checks and administrator navigation from the landlord workspace; administration remains a separate, server-authorized role.
