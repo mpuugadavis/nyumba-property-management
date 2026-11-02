@@ -1,5 +1,7 @@
 # Final functional review — 2 November 2026
 
+Published source `e42fb02` as Cloudflare Worker `7bd62d90-b685-4c9b-8c2f-8669639db22f`. All 11 post-deployment hosted checks passed; the live interface serves the verified `index-C0Pp8C0f.js` build. No synthetic accounts or financial records were uploaded.
+
 This release preserves saved accounts, tenant data, financial records, original receipts and audit history. Verification writes used isolated in-memory databases and synthetic accounts, with no real emails or messages sent.
 
 ## Corrections

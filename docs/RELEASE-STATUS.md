@@ -43,6 +43,8 @@ Hosting stays on the existing free Cloudflare service. No paid messaging API is 
 
 Completed secret-free business exports, administrator session-expiry handling, scheduled-rate rent calculation/receipt display, calendar-aligned suggestions, current-rent display and unambiguous save confirmations after refresh failures. All 96 tests pass, the production build succeeds and the production dependency audit reports zero known vulnerabilities. Browser and PDF review used isolated synthetic records. See FINAL-FUNCTIONAL-REVIEW.md for scope and operating boundaries.
 
+Deployed Worker `7bd62d90-b685-4c9b-8c2f-8669639db22f`, source `e42fb02`. All 11 hosted checks passed afterward and the deployed frontend asset matched the final build.
+
 # Production wording and consistency review — 2 November 2026
 
 Removed obsolete development and disabled-build notices from the interface, retired the test-data reset mechanism and demo-review endpoint, corrected sign-in and deleted-tenant filtering behaviour, added verification-email recovery and registration password confirmation, improved backup-overdue reporting, corrected multipage receipt typography and refreshed current operating documentation. The final build and 94 tests pass; the production dependency audit has no known vulnerabilities. Review used isolated synthetic records and preserved live data. See PRODUCTION-REVIEW.md for evidence, the read-only hosted check and the remaining recovery-key/hardware operating requirements.
