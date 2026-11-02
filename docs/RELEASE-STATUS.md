@@ -39,3 +39,9 @@ Printer setup supports A4, 58 mm and 80 mm through standard print services and P
 Validation: 47 automated tests passed, web production build passed, Android release build and APK signatures verified. Synthetic browser checks covered registration, cash calculations, house vacancy, receipt layout and balance filters. Physical Android installation, printer output and WhatsApp sending remain device acceptance checks. No real tenant financial records were changed during testing.
 
 Hosting stays on the existing free Cloudflare service. No paid messaging API is used. Internet access is required for shared records.
+# Tenant access release — 2 November 2026
+
+Published source `99bc460` to the existing free Cloudflare service, Worker version `b521e1ca-5ec7-48d4-a761-c38c929f7460`. Tenants now have separate read-only accounts, one-use setup codes on first receipts, password creation, 30-day protected sessions, and landlord-password-confirmed replacement codes. Original receipt snapshots never contain the raw setup code. Website and Android 0.7 share this hosted interface. The earlier landlord-only policy below is superseded by this requested tenant access feature.
+
+All 91 tests and the production build passed, including tenant/receipt ownership denial and one-page first-receipt output for A4, 58 mm and 80 mm paper. Synthetic browser testing confirmed tenant login, private history and persistence after reload, with no horizontal overflow at a 390 px viewport. Live health/readiness returned HTTP 200, deployed assets matched the build, and unauthenticated tenant history returned HTTP 401. No synthetic business data was uploaded to production. See TENANT-ACCESS.md for setup, recovery and backup behavior.
+

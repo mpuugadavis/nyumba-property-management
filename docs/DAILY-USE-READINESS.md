@@ -1,6 +1,6 @@
 # Daily-use readiness — 1 November 2026
 
-Launch target clarified by the owner: **100 landlords**. Only landlords sign in. Tenants are managed records, not application users. Concurrent sessions and the number of tenant records still need representative sizing; this target is not an unlimited free capacity guarantee.
+Launch target clarified by the owner: **100 landlords**. The subsequent tenant-access release also permits restricted tenant sign-in for their own financial history. Tenant account and session counts are additional to the original landlord sizing target. Concurrent sessions and the number of tenant records still need representative sizing; this target is not an unlimited free capacity guarantee.
 
 ## Accepted and verified
 

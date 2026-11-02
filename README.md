@@ -7,6 +7,8 @@
 
 Manual rent records and property management for Ugandan landlords. Nyumba does not collect, charge, transfer or reverse money. A landlord records rent already received outside the system.
 
+Tenants can now choose **Tenant** on the same sign-in screen to activate private, read-only rent and receipt access using the one-use code on their first receipt. Landlords can replace lost codes after confirming their password. See [tenant access](docs/TENANT-ACCESS.md).
+
 ## Open locally
 
 Requires Node.js 24. In the project directory:
