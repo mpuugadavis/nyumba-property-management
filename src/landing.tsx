@@ -328,7 +328,8 @@ export function LandingPage() {
               <p>
                 The landlord issues a one-use setup code on the tenant’s first receipt. The tenant
                 enters it, creates a password and can view their own records while their tenancy
-                continues. A lost code can be replaced by the landlord.
+                continues, and for three months after deletion from the landlord’s active list. A
+                lost code can be replaced by the landlord.
               </p>
             </details>
             <details>

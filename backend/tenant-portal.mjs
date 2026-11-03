@@ -49,24 +49,37 @@ export class TenantPortal {
   ongoing(id, owner) {
     return Boolean(
       this.db.one(
-        "SELECT n.id FROM tenancies n WHERE n.tenant_id=? AND n.owner_id=? AND (n.end_date IS NULL OR n.end_date>?) AND NOT EXISTS(SELECT 1 FROM tenant_lifecycle l WHERE l.tenant_id=n.tenant_id AND l.state<>'active') LIMIT 1",
+        "SELECT n.id FROM tenancies n WHERE n.tenant_id=? AND n.owner_id=? AND n.cancelled_at IS NULL AND (n.end_date IS NULL OR n.end_date>?) AND NOT EXISTS(SELECT 1 FROM tenant_lifecycle l WHERE l.tenant_id=n.tenant_id AND l.state<>'active') LIMIT 1",
         id,
         owner,
         today(),
       ),
     );
   }
+  graceEnd(id, owner) {
+    const row = this.db.one(
+      "SELECT portal_until FROM tenant_lifecycle WHERE tenant_id=? AND owner_id=? AND state='archived'",
+      id,
+      owner,
+    );
+    return row?.portal_until ? Date.parse(row.portal_until + 'T00:00:00+03:00') : 0;
+  }
+  canAccess(id, owner) {
+    return this.ongoing(id, owner) || this.graceEnd(id, owner) > Date.now();
+  }
   checkAccess(id, owner) {
     this.checkTenant(id, owner);
-    if (!this.ongoing(id, owner))
+    if (!this.canAccess(id, owner))
       throw fail(
-        'Tenant access ends when your last tenancy with this landlord ends. Contact your landlord for your records.',
+        'Your tenant portal access has ended. Contact your landlord for your records.',
         403,
       );
   }
   sessionEnd(id, owner) {
+    const grace = this.graceEnd(id, owner);
+    if (grace) return grace;
     const rentals = this.db.all(
-      'SELECT end_date FROM tenancies WHERE tenant_id=? AND owner_id=? AND (end_date IS NULL OR end_date>?)',
+      'SELECT end_date FROM tenancies WHERE tenant_id=? AND owner_id=? AND cancelled_at IS NULL AND (end_date IS NULL OR end_date>?)',
       id,
       owner,
       today(),
@@ -88,7 +101,7 @@ export class TenantPortal {
       id,
       Date.now(),
     );
-    if (!this.ongoing(id, owner)) {
+    if (!this.canAccess(id, owner)) {
       this.db.run('DELETE FROM tenant_sessions WHERE tenant_id=?', id);
       this.db.run('DELETE FROM tenant_invitations WHERE tenant_id=?', id);
     } else
@@ -198,6 +211,13 @@ export class TenantPortal {
     return {
       available: this.available(),
       active_tenancy: this.ongoing(id, owner),
+      portal_access: this.canAccess(id, owner),
+      portal_until:
+        this.db.one(
+          'SELECT portal_until FROM tenant_lifecycle WHERE tenant_id=? AND owner_id=?',
+          id,
+          owner,
+        )?.portal_until || null,
       has_rent_receipt: !!this.firstReceipt(owner, id),
       account_ref: a?.account_ref || null,
       activated: !!a?.activated_at,
@@ -292,7 +312,7 @@ export class TenantPortal {
       hash(token),
       Date.now(),
     );
-    if (row && !this.ongoing(row.tenant_id, row.owner_id)) {
+    if (row && !this.canAccess(row.tenant_id, row.owner_id)) {
       this.refreshSessions(row.tenant_id, row.owner_id);
       return null;
     }
@@ -350,7 +370,7 @@ export class TenantPortal {
       )
       .map((r) => this.receipt(session, r.id));
     const rentals = this.db.all(
-      'SELECT n.id,n.start_date,n.end_date,u.number unit,p.name property FROM tenancies n JOIN units u ON u.id=n.unit_id JOIN properties p ON p.id=u.property_id WHERE n.tenant_id=? AND n.owner_id=? AND u.owner_id=? AND p.owner_id=?',
+      'SELECT n.id,n.start_date,COALESCE(n.cancelled_at,n.end_date) end_date,n.cancelled_at,u.number unit,p.name property FROM tenancies n JOIN units u ON u.id=n.unit_id JOIN properties p ON p.id=u.property_id WHERE n.tenant_id=? AND n.owner_id=? AND u.owner_id=? AND p.owner_id=?',
       session.tenant_id,
       session.owner_id,
       session.owner_id,

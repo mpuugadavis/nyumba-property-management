@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { hash, today } from './ledger.mjs';
+import { hash, today, addMonths } from './ledger.mjs';
 const fail = (m, s = 400) => Object.assign(new Error(m), { status: s });
 export class TenantLifecycle {
   constructor(db, accounts, documents) {
@@ -7,6 +7,10 @@ export class TenantLifecycle {
     db.db.exec(
       `CREATE TABLE IF NOT EXISTS tenant_lifecycle(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),owner_id TEXT NOT NULL,state TEXT NOT NULL);CREATE TABLE IF NOT EXISTS tenant_delete_codes(tenant_id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,session_hash TEXT NOT NULL,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL,requested_at INTEGER NOT NULL);`,
     );
+    for (const column of ['archived_at', 'portal_until']) {
+      if (!db.all('PRAGMA table_info(tenant_lifecycle)').some((c) => c.name === column))
+        db.db.exec(`ALTER TABLE tenant_lifecycle ADD COLUMN ${column} TEXT`);
+    }
   }
   state(owner, id) {
     this.db.owned('tenants', id, owner);
@@ -18,20 +22,50 @@ export class TenantLifecycle {
   archive(owner, id) {
     if (this.state(owner, id) !== 'active')
       throw fail('Tenant is already deleted from the active list');
-    if (
-      this.db.one(
-        'SELECT id FROM tenancies WHERE owner_id=? AND tenant_id=? AND (end_date IS NULL OR end_date>?)',
+    return this.db.transaction(() => {
+      const ended = today(),
+        portalUntil = addMonths(ended, 3);
+      const rentals = this.db.all(
+        'SELECT * FROM tenancies WHERE owner_id=? AND tenant_id=? AND cancelled_at IS NULL AND (end_date IS NULL OR end_date>?)',
         owner,
         id,
-        today(),
-      )
-    )
-      throw fail(
-        'End the tenant’s active or future room assignments first. Rent history will be kept.',
+        ended,
       );
-    this.db.run("INSERT INTO tenant_lifecycle VALUES(?,?,'archived')", id, owner);
-    this.db.audit(owner, 'tenant.archived', id);
-    return { ok: true };
+      for (const rental of rentals) {
+        if (rental.start_date < ended) this.db.endTenancy(owner, rental.id, ended);
+        else {
+          this.db.run(
+            'UPDATE tenancies SET cancelled_at=? WHERE id=? AND owner_id=?',
+            ended,
+            rental.id,
+            owner,
+          );
+          for (const charge of this.db.openCharges(owner, rental.id)) {
+            if (charge.balance === charge.amount)
+              this.db.run(
+                'INSERT INTO charge_voids VALUES(?,?,?,?)',
+                charge.id,
+                owner,
+                'Room booking cancelled when tenant was archived',
+                new Date().toISOString(),
+              );
+          }
+          this.db.audit(owner, 'tenancy.cancelled', rental.id, { cancelled_at: ended });
+        }
+      }
+      this.db.run(
+        "INSERT INTO tenant_lifecycle(tenant_id,owner_id,state,archived_at,portal_until) VALUES(?,?,'archived',?,?)",
+        id,
+        owner,
+        ended,
+        portalUntil,
+      );
+      this.db.audit(owner, 'tenant.archived', id, {
+        portal_until: portalUntil,
+        assignments_ended: rentals.length,
+      });
+      return { ok: true, portal_until: portalUntil };
+    });
   }
   restore(owner, id) {
     if (this.state(owner, id) !== 'archived') throw fail('Only an archived tenant can be restored');

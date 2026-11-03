@@ -157,11 +157,22 @@ export class Ledger {
       ['properties', 'house_rent', 'INTEGER'],
       ['properties', 'commercial_rent', 'INTEGER'],
       ['properties', 'deleted_at', 'TEXT'],
+      ['tenancies', 'cancelled_at', 'TEXT'],
       ['units', 'unit_type', "TEXT NOT NULL DEFAULT 'single'"],
     ]) {
       if (!this.all(`PRAGMA table_info(${table})`).some((c) => c.name === column))
         this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
     }
+    this.db.exec(`DROP TRIGGER IF EXISTS tenancy_conflict;
+      CREATE TRIGGER tenancy_conflict BEFORE INSERT ON tenancies BEGIN
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM tenancies t WHERE t.unit_id=NEW.unit_id AND t.cancelled_at IS NULL
+      AND t.start_date<COALESCE(NEW.end_date,'9999-12-31') AND NEW.start_date<COALESCE(t.end_date,'9999-12-31'))
+      THEN RAISE(ABORT,'This unit already has an overlapping tenancy') END; END;`);
+    this.db.exec(`DROP TRIGGER IF EXISTS tenancy_update_conflict;
+      CREATE TRIGGER tenancy_update_conflict BEFORE UPDATE ON tenancies WHEN NEW.cancelled_at IS NULL BEGIN
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM tenancies t WHERE t.id<>NEW.id AND t.unit_id=NEW.unit_id AND t.cancelled_at IS NULL
+      AND t.start_date<COALESCE(NEW.end_date,'9999-12-31') AND NEW.start_date<COALESCE(t.end_date,'9999-12-31'))
+      THEN RAISE(ABORT,'This unit already has an overlapping tenancy') END; END;`);
     // Keep historical numbers untouched; new receipts share a short, collision-free sequence.
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS receipt_sequence (id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL); INSERT OR IGNORE INTO receipt_sequence VALUES(1,0)',
@@ -328,7 +339,7 @@ export class Ledger {
         const end = body.end_date ? date(body.end_date) : null;
         if (end && billing >= end) throw new Error('Billing must start before tenancy ends');
         this.run(
-          'INSERT INTO tenancies VALUES (?,?,?,?,?,?,?,?,?)',
+          'INSERT INTO tenancies(id,owner_id,tenant_id,unit_id,start_date,end_date,billing_start,rent,frequency) VALUES (?,?,?,?,?,?,?,?,?)',
           id,
           owner,
           body.tenant_id,
@@ -393,6 +404,7 @@ export class Ledger {
     return offset / t.frequency;
   }
   selectedPeriods(owner, t, start, end) {
+    if (t.cancelled_at) throw new Error('This room assignment was cancelled');
     if (end <= start) throw new Error('The period must end after it starts');
     const first = this.periodIndex(t, start),
       last = this.periodIndex(t, end);
@@ -416,6 +428,7 @@ export class Ledger {
     return periods;
   }
   ensureCharges(owner, t, through) {
+    if (t.cancelled_at) return 0;
     let created = 0;
     // Gaps are filled too; a future receipt does not hide intervening arrears.
     for (let index = 0; index < 1300; index++) {
@@ -468,6 +481,7 @@ export class Ledger {
       owner,
     );
     for (const t of this.all('SELECT * FROM tenancies WHERE owner_id=?', owner)) {
+      if (t.cancelled_at) continue;
       count += this.ensureCharges(owner, t, through);
       if (reconcile) {
         for (const r of this.all(
@@ -604,6 +618,7 @@ export class Ledger {
   }
   automaticPeriod(owner, body) {
     const t = this.owned('tenancies', body.tenancy_id, owner);
+    if (t.cancelled_at) throw new Error('This room assignment was cancelled');
     if (t.frequency !== 1)
       throw new Error(
         'Automatic months require a monthly room assignment. Use the existing period selector for this assignment.',
@@ -998,7 +1013,7 @@ export class Ledger {
       const property = this.owned('properties', id, owner);
       if (property.deleted_at) return { id, deleted: true };
       const active = this.one(
-        'SELECT t.id FROM tenancies t JOIN units u ON u.id=t.unit_id WHERE u.property_id=? AND t.owner_id=? AND (t.end_date IS NULL OR t.end_date>?) LIMIT 1',
+        'SELECT t.id FROM tenancies t JOIN units u ON u.id=t.unit_id WHERE u.property_id=? AND t.owner_id=? AND t.cancelled_at IS NULL AND (t.end_date IS NULL OR t.end_date>?) LIMIT 1',
         id,
         owner,
         today(),
@@ -1071,7 +1086,7 @@ export class Ledger {
         if (
           archived &&
           this.one(
-            `SELECT t.id FROM tenancies t JOIN units u ON u.id=t.unit_id WHERE u.property_id=? AND t.owner_id=? AND (t.end_date IS NULL OR t.end_date>?) LIMIT 1`,
+            `SELECT t.id FROM tenancies t JOIN units u ON u.id=t.unit_id WHERE u.property_id=? AND t.owner_id=? AND t.cancelled_at IS NULL AND (t.end_date IS NULL OR t.end_date>?) LIMIT 1`,
             id,
             owner,
             today(),
@@ -1116,7 +1131,7 @@ export class Ledger {
         if (
           unavailable &&
           this.one(
-            'SELECT id FROM tenancies WHERE owner_id=? AND unit_id=? AND (end_date IS NULL OR end_date>?) LIMIT 1',
+            'SELECT id FROM tenancies WHERE owner_id=? AND unit_id=? AND cancelled_at IS NULL AND (end_date IS NULL OR end_date>?) LIMIT 1',
             owner,
             id,
             today(),
@@ -1155,6 +1170,7 @@ export class Ledger {
     return this.transaction(() => {
       const t = this.owned('tenancies', id, owner),
         end = date(endDate);
+      if (t.cancelled_at) throw new Error('This room assignment was cancelled');
       if (end <= t.start_date) throw new Error('Move-out date must be after move-in');
       if (t.end_date && end > t.end_date)
         throw new Error(
@@ -1184,6 +1200,7 @@ export class Ledger {
       const t = this.owned('tenancies', id, owner),
         effective = date(body.effective_date),
         rent = money(Number(body.rent));
+      if (t.cancelled_at) throw new Error('This room assignment was cancelled');
       this.periodIndex(t, effective);
       if (effective < today()) throw new Error('Rent changes must take effect today or later');
       if (t.end_date && effective >= t.end_date)
@@ -1326,7 +1343,9 @@ export class Ledger {
     const properties = this.all('SELECT * FROM properties WHERE owner_id=?', owner);
     const units = this.all('SELECT * FROM units WHERE owner_id=?', owner);
     const tenants = this.all('SELECT * FROM tenants WHERE owner_id=?', owner);
-    const tenancies = this.all('SELECT * FROM tenancies WHERE owner_id=?', owner);
+    const tenancies = this.all('SELECT * FROM tenancies WHERE owner_id=?', owner).map((t) =>
+      t.cancelled_at ? { ...t, end_date: t.cancelled_at } : t,
+    );
     const charges = tenancies.flatMap((t) => this.openCharges(owner, t.id));
     const payments = this.all(
       `SELECT p.*,r.id receipt_id, r.number receipt_number,

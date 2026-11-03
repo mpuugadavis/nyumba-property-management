@@ -1,3 +1,9 @@
+# Immediate tenant deletion and portal retention — 3 November 2026
+
+Deleting a tenant from the active list now ends current assignments and cancels same-day/future bookings atomically, making the units reusable immediately. Saved cash, receipts, deposits, original booking dates and audit history remain. Cancelled bookings cannot receive new rent or generate charges. Restoring a tenant does not reopen those assignments. Tenant portal sessions and new sign-ins remain available until Uganda midnight three calendar months after deletion, then expire. Email-code-confirmed personal-detail removal still revokes access immediately. Previously archived records are not assigned a new retention period retrospectively.
+
+All 101 tests and the production build pass, including HTTP deletion, room reuse, immutable receipts, future booking cancellation, saved-session continuity, login before expiry and denial at the exact cutoff. No live customer data was changed during verification.
+
 # Move-out date guidance — 3 November 2026
 
 Move-out forms now default to a valid date bounded by the move-in and any already scheduled end date, show the existing end date, offer a suggested-date shortcut and prevent later dates through the date picker. The server keeps its protection against extending a closed assignment and returns clearer wording. Early move-out still permits tenant archival and preserves financial history. All 100 tests and the production build pass, including scheduled move-out followed by early termination and archival.

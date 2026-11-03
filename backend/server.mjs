@@ -423,7 +423,14 @@ export function createApp(ledger, frontend, options = {}) {
       );
       if (tenantLife && req.method === 'POST') {
         const [, id, action] = tenantLife;
-        if (action === 'archive') return reply(tenantLifecycle.archive(owner, id));
+        if (action === 'archive')
+          return reply(
+            ledger.transaction(() => {
+              const result = tenantLifecycle.archive(owner, id);
+              tenantPortal.refreshSessions(id, owner);
+              return result;
+            }),
+          );
         if (action === 'restore') return reply(tenantLifecycle.restore(owner, id));
         if (action === 'deletion-request')
           return reply(await tenantLifecycle.request(session, id, ip));
@@ -537,12 +544,13 @@ export function createApp(ledger, frontend, options = {}) {
       if (req.method === 'GET' && path === '/api/portfolio') {
         const data = ledger.portfolio(owner),
           states = ledger.all(
-            'SELECT tenant_id,state FROM tenant_lifecycle WHERE owner_id=?',
+            'SELECT tenant_id,state,portal_until FROM tenant_lifecycle WHERE owner_id=?',
             owner,
           );
         data.tenants = data.tenants.map((t) => ({
           ...t,
           lifecycle: states.find((s) => s.tenant_id === t.id)?.state || 'active',
+          portal_until: states.find((s) => s.tenant_id === t.id)?.portal_until || null,
         }));
         return reply(data);
       }
@@ -558,7 +566,7 @@ export function createApp(ledger, frontend, options = {}) {
           owner,
         );
         if (!rental) throw fail('Rental not found', 404);
-        if (rental.end_date && rental.end_date <= today())
+        if (rental.cancelled_at || (rental.end_date && rental.end_date <= today()))
           throw fail('This room assignment has ended');
         return reply({
           ...rental,
@@ -587,7 +595,7 @@ export function createApp(ledger, frontend, options = {}) {
               `
           SELECT t.id,t.start_date,t.end_date,t.rent,t.frequency,t.billing_start,u.number unit,p.name property
           FROM tenancies t JOIN units u ON u.id=t.unit_id JOIN properties p ON p.id=u.property_id
-          WHERE t.owner_id=? AND t.tenant_id=? AND u.owner_id=? AND p.owner_id=? ORDER BY t.start_date DESC LIMIT 100`,
+          WHERE t.owner_id=? AND t.tenant_id=? AND t.cancelled_at IS NULL AND u.owner_id=? AND p.owner_id=? ORDER BY t.start_date DESC LIMIT 100`,
               owner,
               tenant.id,
               owner,

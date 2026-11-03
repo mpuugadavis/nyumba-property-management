@@ -45,7 +45,7 @@ test('tenant archival is reversible; personal removal requires an owner/session/
   await assert.rejects(lifecycle.confirm(owner, tenant, code, 'owner'));
   db.db.close();
 });
-test('active assignments prevent tenant archival and activity date suggestions obey tenancy boundaries', async () => {
+test('active assignments end during tenant archival and date suggestions obey tenancy boundaries', async () => {
   const db = new Ledger();
   const server = createApp(db);
   const r = await server.accounts.register(
@@ -75,7 +75,6 @@ test('active assignments prevent tenant archival and activity date suggestions o
     frequency: 1,
   }).id;
   const lifecycle = new TenantLifecycle(db, server.accounts, {});
-  assert.throws(() => lifecycle.archive(owner, tenant), /End the tenant/);
   const move = dateSuggestions(db, owner, `/api/tenancies/${tenancy}/end`, {});
   assert.equal(move[0].end_date, today());
   const dates = dateSuggestions(db, owner, '/api/payments/preview', { tenancy_id: tenancy });
@@ -88,10 +87,9 @@ test('active assignments prevent tenant archival and activity date suggestions o
   );
   const scheduledEnd = addMonths(today(), 1);
   db.endTenancy(owner, tenancy, scheduledEnd);
-  assert.throws(() => lifecycle.archive(owner, tenant), /End the tenant/);
   assert.throws(() => db.endTenancy(owner, tenancy, addMonths(today(), 2)), /already set/);
-  db.endTenancy(owner, tenancy, today());
   lifecycle.archive(owner, tenant);
+  assert.equal(db.owned('tenancies', tenancy, owner).end_date, today());
   assert.equal(lifecycle.state(owner, tenant), 'archived');
   db.db.close();
 });

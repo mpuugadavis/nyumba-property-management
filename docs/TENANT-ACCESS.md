@@ -1,3 +1,7 @@
+# Updated deletion policy — 3 November 2026
+
+Deletion from the active tenant list closes current assignments and cancels future bookings immediately while preserving records. Existing portal sessions and password login continue for three calendar months from the deletion date, ending at Uganda midnight on the stored `portal_until` date. Landlords can issue replacement setup codes during that period. Restoring a tenant does not reopen old room assignments. Permanent personal-detail removal with the landlord email code ends portal access immediately. Normal move-out without tenant deletion keeps its existing end-of-tenancy access rule. The following earlier notes apply except where superseded by this deletion policy.
+
 # Tenant access
 
 Landlords and tenants now share the Nyumba sign-in screen, with separate account choices. Tenant accounts can only read their own recorded rent history, room assignments and receipt PDFs. They cannot change records, access other tenants, open private identification documents, or use landlord or administration tools. Nyumba still does not collect or transfer payments.

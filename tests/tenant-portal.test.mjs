@@ -225,7 +225,11 @@ test('tenant setup, private history, PDF ownership, persistent cookies and repla
       401,
     );
     // Removing personal details blocks future code claims and account access, but keeps cash records.
-    db.run("INSERT INTO tenant_lifecycle VALUES(?,?,'personal_details_removed')", a.tenant, owner);
+    db.run(
+      "INSERT INTO tenant_lifecycle(tenant_id,owner_id,state) VALUES(?,?,'personal_details_removed')",
+      a.tenant,
+      owner,
+    );
     assert.equal(
       (
         await call('tenant/login', {
@@ -396,9 +400,9 @@ test('setup codes are idempotent and owner scoped; sessions follow tenancy conti
     p.refreshSessions(tenant, owner);
     await assert.rejects(
       p.login({ account_ref: fresh.account_ref, password: 'Persistent tenant password' }, 'ended'),
-      /last tenancy/,
+      /access has ended/,
     );
-    assert.throws(() => p.issue(owner, tenant), /last tenancy/);
+    assert.throws(() => p.issue(owner, tenant), /access has ended/);
     assert.equal(
       db.one('SELECT COUNT(*) n FROM payments').n,
       2,
@@ -406,6 +410,124 @@ test('setup codes are idempotent and owner scoped; sessions follow tenancy conti
     );
     assert.match(p.cookie('test'), /Secure/);
   } finally {
+    db.db.close();
+  }
+});
+
+test('deletion immediately frees same-day and future rooms, preserves receipts and allows three calendar months of portal access', async () => {
+  const db = new Ledger(),
+    server = createApp(db, null, { env });
+  const { profile, token } = await server.accounts.register(
+    {
+      email: 'grace@nyumba.test',
+      name: 'Owner',
+      phone: '+256700000001',
+      password: 'Grace policy password 2026',
+    },
+    'grace',
+  );
+  const owner = profile.id,
+    p = new TenantPortal(db, server.accounts, env, true);
+  const { TenantLifecycle } = await import('../backend/tenant-lifecycle.mjs');
+  const life = new TenantLifecycle(db, server.accounts, {});
+  const property = db.create(owner, 'properties', {
+    name: 'Court',
+    address: 'Lane',
+    district: 'Wakiso',
+  }).id;
+  const unit = db.create(owner, 'units', { property_id: property, number: '001', rent: 60000 }).id;
+  const tenant = db.create(owner, 'tenants', { name: 'Grace tenant', phone: '+256700000002' }).id;
+  const tenancy = db.create(owner, 'tenancies', {
+    tenant_id: tenant,
+    unit_id: unit,
+    start_date: today(),
+    rent: 60000,
+    frequency: 1,
+  }).id;
+  const receipt = p.ensureFirst(
+    owner,
+    db.pay(owner, {
+      tenancy_id: tenancy,
+      amount: 60000,
+      payment_date: today(),
+      auto_period: true,
+      request_key: 'grace-first',
+    }),
+  );
+  const signed = await p.activate(
+    {
+      code: receipt.tenant_access.code,
+      password: 'Grace tenant password 2026',
+      confirm_password: 'Grace tenant password 2026',
+    },
+    'activate-grace',
+  );
+  const cookie = p.cookie(signed.token),
+    ref = p.profile(tenant).account_ref,
+    original = JSON.stringify(db.receipt(owner, receipt.id));
+  assert.throws(() => life.archive('other-owner', tenant));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const response = await fetch(
+    `http://127.0.0.1:${server.address().port}/api/tenants/${tenant}/archive`,
+    {
+      method: 'POST',
+      headers: { Cookie: server.accounts.cookie(token), 'Content-Type': 'application/json' },
+      body: '{}',
+    },
+  );
+  assert.equal(response.status, 200);
+  const archived = await response.json();
+  assert.equal(archived.portal_until, addMonths(today(), 3));
+  assert.equal(db.portfolio(owner).summary.occupied, 0);
+  assert.equal(JSON.stringify(db.receipt(owner, receipt.id)), original);
+  assert.ok(p.session(cookie));
+  const until = Date.parse(archived.portal_until + 'T00:00:00+03:00');
+  assert.equal(p.session(cookie).expires_at, until);
+  assert.ok(
+    (await p.login({ account_ref: ref, password: 'Grace tenant password 2026' }, 'grace-login'))
+      .token,
+  );
+  const other = db.create(owner, 'tenants', { name: 'New tenant', phone: '+256700000003' }).id;
+  const future = db.create(owner, 'tenancies', {
+    tenant_id: other,
+    unit_id: unit,
+    start_date: addMonths(today(), 1),
+    rent: 60000,
+    frequency: 1,
+  }).id;
+  life.archive(owner, other);
+  assert.equal(db.owned('tenancies', future, owner).cancelled_at, today());
+  life.restore(owner, other);
+  db.create(owner, 'tenancies', {
+    tenant_id: other,
+    unit_id: unit,
+    start_date: today(),
+    rent: 60000,
+    frequency: 1,
+  });
+  assert.throws(
+    () =>
+      db.preview(owner, {
+        tenancy_id: tenancy,
+        amount: 60000,
+        auto_period: true,
+        payment_date: today(),
+      }),
+    /cancelled/,
+  );
+  const clock = Date.now;
+  try {
+    Date.now = () => until - 1;
+    assert.ok(p.session(cookie));
+    Date.now = () => until;
+    assert.equal(p.session(cookie), null);
+    await assert.rejects(
+      p.login({ account_ref: ref, password: 'Grace tenant password 2026' }, 'expired-grace'),
+      /access has ended/,
+    );
+  } finally {
+    Date.now = clock;
+    await new Promise((r) => server.close(r));
     db.db.close();
   }
 });

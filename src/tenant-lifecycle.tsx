@@ -48,8 +48,9 @@ export function TenantDeletion({
           {tenant.lifecycle === 'active' ? (
             <>
               <p>
-                Remove this tenant from the active list? All saved records will be kept. End any
-                room assignment first.
+                Remove this tenant from the active list? Their room assignments will end immediately
+                and their rooms become vacant. All saved records will be kept. Their tenant portal
+                remains accessible for three calendar months.
               </p>
               <button className="secondary" disabled={busy} onClick={() => void run('archive')}>
                 Delete from active list
@@ -58,9 +59,15 @@ export function TenantDeletion({
           ) : (
             <>
               <p>
-                The tenant is archived. Restore them, or confirm removal of contact details and ID
-                uploads using a code sent to your email. Financial records, original receipts and
-                audit history remain. Retained backups expire under the backup policy.
+                The tenant is deleted from the active list.{' '}
+                {tenant.portal_until
+                  ? `Their portal remains accessible until ${tenant.portal_until}.`
+                  : 'Their portal access has ended.'}{' '}
+                Restoring them does not reopen their previous room assignments. Restore them, or
+                confirm removal of contact details and ID uploads using a code sent to your email.
+                Removing personal details also ends portal access immediately. Financial records,
+                original receipts and audit history remain. Retained backups expire under the backup
+                policy.
               </p>
               <button className="secondary" disabled={busy} onClick={() => void run('restore')}>
                 Restore tenant

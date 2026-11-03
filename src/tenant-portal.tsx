@@ -418,10 +418,12 @@ export function LandlordTenantAccess({ tenant, request }: { tenant: Row; request
               </p>
               {!status.active_tenancy && (
                 <p className="notice">
-                  Portal access is available while this tenant has a continuing tenancy with you.
+                  {status.portal_until
+                    ? `Portal access remains available until ${status.portal_until}.`
+                    : 'Portal access has ended. Contact your landlord for saved records.'}
                 </p>
               )}
-              {status.active_tenancy && status.has_rent_receipt && status.available && (
+              {status.portal_access && status.has_rent_receipt && status.available && (
                 <form
                   className="business-form"
                   onSubmit={async (e) => {
