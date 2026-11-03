@@ -46,7 +46,7 @@ function RemovalConfirmation({
       >
         <label>
           Reason for deletion
-          <textarea name="reason" maxLength={1000} required />
+          <textarea name="reason" maxLength={1000} required autoFocus />
         </label>
         <label className="check-field">
           <input type="checkbox" required />I have checked this entry and confirm deletion.
