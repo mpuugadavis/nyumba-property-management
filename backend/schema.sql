@@ -150,3 +150,6 @@ CREATE TABLE IF NOT EXISTS tenant_accounts(tenant_id TEXT PRIMARY KEY REFERENCES
 CREATE TABLE IF NOT EXISTS tenant_invitations(tenant_id TEXT PRIMARY KEY REFERENCES tenant_accounts(tenant_id),code_hash TEXT NOT NULL UNIQUE,encrypted_code BLOB NOT NULL,expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tenant_sessions(token_hash TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenant_accounts(tenant_id),expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tenant_session_policy(version INTEGER PRIMARY KEY);
+
+CREATE TABLE IF NOT EXISTS deposit_deletions(event_id TEXT PRIMARY KEY REFERENCES deposit_events(id),owner_id TEXT NOT NULL REFERENCES landlords(id),reason TEXT NOT NULL,deleted_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS import_deletions(import_id TEXT PRIMARY KEY REFERENCES tenant_imports(id),owner_id TEXT NOT NULL REFERENCES landlords(id),reason TEXT NOT NULL,deleted_at TEXT NOT NULL);

@@ -110,6 +110,8 @@ function ownerExport(ledger, owner) {
     'reconciliation_issues',
     'estate_profiles',
     'deposit_events',
+    'deposit_deletions',
+    'import_deletions',
     'opening_balances',
     'tenant_lifecycle',
   ]);
@@ -467,6 +469,16 @@ export function createApp(ledger, frontend, options = {}) {
       if (path === '/api/admin/backups/run' && req.method === 'POST')
         return reply(await administration.runBackup(session, body, ip));
       if (path.startsWith('/api/admin/')) return reply({ error: 'Route not found' }, 404);
+      const depositDelete = path.match(/^\/api\/deposits\/([\w-]+)\/delete$/);
+      if (depositDelete && req.method === 'POST')
+        return reply(business.deleteDeposit(owner, depositDelete[1], body));
+      if (path === '/api/imports/tenants' && req.method === 'GET')
+        return reply(business.imports(owner));
+      const importDelete = path.match(/^\/api\/imports\/tenants\/([\w-]+)\/delete$/);
+      if (importDelete && req.method === 'POST')
+        return reply(
+          business.deleteImport(owner, importDelete[1], body, tenantLifecycle, tenantPortal),
+        );
       if (path === '/api/deposits' && req.method === 'GET') return reply(business.deposits(owner));
       if (path === '/api/deposits' && req.method === 'POST')
         return reply(business.recordDeposit(owner, body), 201);

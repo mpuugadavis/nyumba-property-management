@@ -55,7 +55,7 @@ export class BusinessRecords {
   depositBalance(owner, id) {
     this.db.owned('tenancies', id, owner);
     return this.db.one(
-      "SELECT COALESCE(SUM(CASE WHEN kind IN ('received','opening') THEN amount ELSE -amount END),0) held FROM deposit_events WHERE owner_id=? AND tenancy_id=?",
+      "SELECT COALESCE(SUM(CASE WHEN kind IN ('received','opening') THEN amount ELSE -amount END),0) held FROM deposit_events e WHERE owner_id=? AND tenancy_id=? AND NOT EXISTS(SELECT 1 FROM deposit_deletions d WHERE d.event_id=e.id)",
       owner,
       id,
     ).held;
@@ -70,7 +70,7 @@ export class BusinessRecords {
         ...t,
         held: this.depositBalance(owner, t.tenancy_id),
         events: this.db.all(
-          'SELECT id,kind,amount,event_date,notes,created_at FROM deposit_events WHERE owner_id=? AND tenancy_id=? ORDER BY created_at DESC,id',
+          'SELECT e.id,e.kind,e.amount,e.event_date,e.notes,e.created_at,d.deleted_at,d.reason deletion_reason FROM deposit_events e LEFT JOIN deposit_deletions d ON d.event_id=e.id WHERE e.owner_id=? AND e.tenancy_id=? ORDER BY e.created_at DESC,e.id',
           owner,
           t.tenancy_id,
         ),
@@ -117,6 +117,89 @@ export class BusinessRecords {
       );
       this.db.audit(owner, 'deposit.' + kind, id, { tenancy_id: t.id, amount });
       return { id, held: this.depositBalance(owner, t.id) };
+    });
+  }
+  deleteDeposit(owner, id, body) {
+    const reason = text(body.reason, 'Deletion reason', 1000);
+    if (body.confirm !== true) throw fail('Confirm deposit deletion');
+    return this.db.transaction(() => {
+      const event = this.db.one(
+        'SELECT * FROM deposit_events WHERE id=? AND owner_id=?',
+        id,
+        owner,
+      );
+      if (!event) throw fail('Deposit entry not found', 404);
+      if (this.db.one('SELECT event_id FROM deposit_deletions WHERE event_id=?', id))
+        return { ok: true, replayed: true };
+      const delta = ['received', 'opening'].includes(event.kind) ? -event.amount : event.amount;
+      if (this.depositBalance(owner, event.tenancy_id) + delta < 0)
+        throw fail(
+          'This deposit has already been used by a refund or deduction. Delete any incorrect refund or deduction entries first.',
+        );
+      this.db.run(
+        'INSERT INTO deposit_deletions VALUES(?,?,?,?)',
+        id,
+        owner,
+        reason,
+        new Date().toISOString(),
+      );
+      this.db.audit(owner, 'deposit.deleted', id, {
+        reason,
+        tenancy_id: event.tenancy_id,
+        amount: event.amount,
+      });
+      return { ok: true, held: this.depositBalance(owner, event.tenancy_id) };
+    });
+  }
+  imports(owner) {
+    const tenants = new Map(
+      this.db.all('SELECT id,name FROM tenants WHERE owner_id=?', owner).map((t) => [t.id, t.name]),
+    );
+    return this.db
+      .all(
+        'SELECT i.id,i.result,d.deleted_at,d.reason,(SELECT created_at FROM audit_log a WHERE a.entity_id=i.id AND a.action=?) created_at FROM tenant_imports i LEFT JOIN import_deletions d ON d.import_id=i.id WHERE i.owner_id=? AND i.result IS NOT NULL ORDER BY i.rowid DESC LIMIT 50',
+        'tenant.import',
+        owner,
+      )
+      .map((batch) => {
+        const result = JSON.parse(batch.result);
+        return {
+          id: batch.id,
+          count: result.imported,
+          created_at: batch.created_at,
+          deleted_at: batch.deleted_at,
+          reason: batch.reason,
+          tenants: result.records.map((r) => tenants.get(r.tenant_id) || 'Removed tenant'),
+        };
+      });
+  }
+  deleteImport(owner, id, body, lifecycle, portal) {
+    const reason = text(body.reason, 'Deletion reason', 1000);
+    if (body.confirm !== true) throw fail('Confirm batch deletion');
+    return this.db.transaction(() => {
+      const batch = this.db.one(
+        'SELECT result FROM tenant_imports WHERE id=? AND owner_id=? AND result IS NOT NULL',
+        id,
+        owner,
+      );
+      if (!batch) throw fail('Import batch not found', 404);
+      if (this.db.one('SELECT import_id FROM import_deletions WHERE import_id=?', id))
+        return { ok: true, replayed: true };
+      const records = JSON.parse(batch.result).records;
+      for (const record of records) {
+        if (lifecycle.state(owner, record.tenant_id) === 'active')
+          lifecycle.archive(owner, record.tenant_id);
+        portal.refreshSessions(record.tenant_id, owner);
+      }
+      this.db.run(
+        'INSERT INTO import_deletions VALUES(?,?,?,?)',
+        id,
+        owner,
+        reason,
+        new Date().toISOString(),
+      );
+      this.db.audit(owner, 'tenant.import_deleted', id, { reason, count: records.length });
+      return { ok: true, count: records.length };
     });
   }
   normalizeImport(owner, csv) {
@@ -228,6 +311,8 @@ export class BusinessRecords {
         owner,
       );
       if (!saved) throw fail('Import preview not found', 404);
+      if (this.db.one('SELECT import_id FROM import_deletions WHERE import_id=?', saved.id))
+        throw fail('This batch was deleted. Preview a new import to add tenants again.');
       if (saved.result) return { ...JSON.parse(saved.result), replayed: true };
       if (saved.expires_at < Date.now())
         throw fail('Import preview expired; preview the file again');

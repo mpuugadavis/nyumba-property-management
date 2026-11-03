@@ -1,3 +1,7 @@
+# Batch and deposit deletion — 3 November 2026
+
+Added import batch history with tenant review and atomic Delete batch, plus reason-confirmed deposit entry deletion. Batch deletion follows tenant archival and three-month portal retention, preserving financial history. Deposit removals retain original entries, exclude them from held totals and prevent negative balances. Owner checks, confirmation, audit history and safe duplicate retries apply. See DEPOSITS-IMPORT-SUBSCRIPTIONS.md.
+
 # Immediate tenant deletion and portal retention — 3 November 2026
 
 Deleting a tenant from the active list now ends current assignments and cancels same-day/future bookings atomically, making the units reusable immediately. Saved cash, receipts, deposits, original booking dates and audit history remain. Cancelled bookings cannot receive new rent or generate charges. Restoring a tenant does not reopen those assignments. Tenant portal sessions and new sign-ins remain available until Uganda midnight three calendar months after deletion, then expire. Email-code-confirmed personal-detail removal still revokes access immediately. Previously archived records are not assigned a new retention period retrospectively.

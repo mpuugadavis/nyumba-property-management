@@ -195,3 +195,106 @@ test('subscription tracking requires admin verification/password and expiry pres
     l.db.close();
   }
 });
+
+test('deposit deletion is owner scoped, audited, replay safe and cannot leave a negative held balance', () => {
+  const { l, b, csv } = fixture();
+  try {
+    const result = b.commitImport('a', { id: b.previewImport('a', { csv }).id, confirm: true });
+    const tenancy = result.records[0].tenancy_id,
+      entry = b.deposits('a')[0].events[0];
+    const refund = b.recordDeposit('a', {
+      tenancy_id: tenancy,
+      kind: 'refund',
+      amount: 40000,
+      event_date: today(),
+      notes: 'Returned cash',
+      request_key: 'refund-delete-test',
+    });
+    assert.throws(
+      () => b.deleteDeposit('b', entry.id, { reason: 'Wrong owner', confirm: true }),
+      /not found/,
+    );
+    assert.throws(
+      () => b.deleteDeposit('a', entry.id, { reason: 'Mistake', confirm: false }),
+      /Confirm/,
+    );
+    assert.throws(
+      () => b.deleteDeposit('a', entry.id, { reason: 'Mistake', confirm: true }),
+      /already been used/,
+    );
+    b.deleteDeposit('a', refund.id, { reason: 'Duplicate refund entry', confirm: true });
+    assert.equal(b.depositBalance('a', tenancy), 100000);
+    assert.equal(
+      b.deleteDeposit('a', refund.id, { reason: 'Retry', confirm: true }).replayed,
+      true,
+    );
+    b.deleteDeposit('a', entry.id, { reason: 'Incorrect opening deposit', confirm: true });
+    assert.equal(b.depositBalance('a', tenancy), 0);
+    assert.equal(l.one('SELECT COUNT(*) n FROM deposit_events').n, 2);
+    assert.ok(b.deposits('a')[0].events.every((e) => e.deleted_at));
+    assert.equal(l.one("SELECT COUNT(*) n FROM audit_log WHERE action='deposit.deleted'").n, 2);
+    assert.throws(() => l.run('DELETE FROM deposit_events WHERE id=?', entry.id), /immutable/);
+  } finally {
+    l.db.close();
+  }
+});
+
+test('batch deletion archives only its tenants atomically, preserves deposits and history, and cannot be replayed as a new import', async () => {
+  const { l, b, csv } = fixture();
+  const { createApp } = await import('../backend/server.mjs');
+  const { TenantLifecycle } = await import('../backend/tenant-lifecycle.mjs');
+  const { TenantPortal } = await import('../backend/tenant-portal.mjs');
+  const server = createApp(l),
+    life = new TenantLifecycle(l, server.accounts, {}),
+    portal = new TenantPortal(l, server.accounts, {}, false);
+  try {
+    const first = b.previewImport('a', { csv });
+    const committed = b.commitImport('a', { id: first.id, confirm: true });
+    const second = b.previewImport('a', {
+      csv: csv.replace(',001,', ',002,').replace('Existing Tenant', 'Second Tenant'),
+    });
+    const other = b.commitImport('a', { id: second.id, confirm: true });
+    assert.equal(b.imports('a').length, 2);
+    assert.equal(b.imports('b').length, 0);
+    assert.throws(
+      () => b.deleteImport('b', first.id, { reason: 'Wrong owner', confirm: true }, life, portal),
+      /not found/,
+    );
+    assert.throws(
+      () =>
+        b.deleteImport('a', first.id, { reason: 'Not confirmed', confirm: false }, life, portal),
+      /Confirm/,
+    );
+    assert.throws(
+      () =>
+        b.deleteImport('a', first.id, { reason: 'Simulated failure', confirm: true }, life, {
+          refreshSessions: () => {
+            throw Error('failure');
+          },
+        }),
+      /failure/,
+    );
+    assert.equal(life.state('a', committed.records[0].tenant_id), 'active');
+    b.deleteImport('a', first.id, { reason: 'Duplicate batch', confirm: true }, life, portal);
+    assert.equal(life.state('a', committed.records[0].tenant_id), 'archived');
+    assert.equal(life.state('a', other.records[0].tenant_id), 'active');
+    assert.equal(
+      l.one(
+        'SELECT portal_until FROM tenant_lifecycle WHERE tenant_id=?',
+        committed.records[0].tenant_id,
+      ).portal_until,
+      addMonths(today(), 3),
+    );
+    assert.equal(b.depositBalance('a', committed.records[0].tenancy_id), 100000);
+    assert.ok(b.imports('a').find((x) => x.id === first.id).deleted_at);
+    assert.equal(
+      b.deleteImport('a', first.id, { reason: 'Retry', confirm: true }, life, portal).replayed,
+      true,
+    );
+    assert.throws(() => b.commitImport('a', { id: first.id, confirm: true }), /batch was deleted/);
+    b.previewImport('a', { csv: csv.replace(addMonths(today(), -3), today()) }); // freed unit can take a new assignment without overlapping historical occupancy.
+    assert.equal(l.one('SELECT COUNT(*) n FROM tenants').n, 2);
+  } finally {
+    l.db.close();
+  }
+});

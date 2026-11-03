@@ -5,7 +5,66 @@ type Props = { request: (path: string, body?: Row) => Promise<any>; refresh: () 
 const ugx = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n || 0);
 const localToday = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date());
+function RemovalConfirmation({
+  title,
+  description,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  description: string;
+  onConfirm: (reason: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const heading = React.useId();
+  return (
+    <section className="panel admin-section" aria-labelledby={heading}>
+      <h3 id={heading}>{title}</h3>
+      <p>{description}</p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <form
+        className="business-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const reason = String(new FormData(e.currentTarget).get('reason') || '');
+          setBusy(true);
+          setError('');
+          try {
+            await onConfirm(reason);
+          } catch (e: any) {
+            setError(e.message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          Reason for deletion
+          <textarea name="reason" maxLength={1000} required />
+        </label>
+        <label className="check-field">
+          <input type="checkbox" required />I have checked this entry and confirm deletion.
+        </label>
+        <div className="actions">
+          <button className="primary" disabled={busy}>
+            {busy ? 'Deleting…' : 'Confirm deletion'}
+          </button>
+          <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
 export function Deposits({ request }: Props) {
+  const [deleting, setDeleting] = useState<Row | null>(null);
   const [rows, setRows] = useState<Row[]>([]),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
@@ -28,6 +87,21 @@ export function Deposits({ request }: Props) {
         <p className="notice" role="status">
           {notice}
         </p>
+      )}
+      {deleting && (
+        <RemovalConfirmation
+          title="Delete deposit entry"
+          description={`${deleting.tenant_name} · ${deleting.unit} · ${ugx(deleting.amount)} · ${deleting.kind} · ${deleting.event_date}. This entry will stop counting towards the deposit held. Its original details and your deletion reason remain in the history.`}
+          onCancel={() => setDeleting(null)}
+          onConfirm={async (reason) => {
+            await request(`deposits/${deleting.id}/delete`, { reason, confirm: true });
+            setDeleting(null);
+            setNotice('Deposit entry deleted. Held balances have been recalculated.');
+            await load().catch(() =>
+              setNotice('Deposit entry deleted. Refresh to see updated balances.'),
+            );
+          }}
+        />
       )}
       <div className="admin-columns">
         <section className="panel admin-section">
@@ -136,6 +210,7 @@ export function Deposits({ request }: Props) {
                     <th>Entry</th>
                     <th>Amount</th>
                     <th>Reason</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -144,7 +219,24 @@ export function Deposits({ request }: Props) {
                       <td>{e.event_date}</td>
                       <td>{e.kind === 'opening' ? 'Opening deposit held' : e.kind}</td>
                       <td>{ugx(e.amount)}</td>
-                      <td>{e.notes}</td>
+                      <td>
+                        {e.notes}
+                        {e.deleted_at && <p className="muted">Deleted: {e.deletion_reason}</p>}
+                      </td>
+                      <td>
+                        {e.deleted_at ? (
+                          <span className="muted">Deleted</span>
+                        ) : (
+                          <button
+                            className="link"
+                            onClick={() =>
+                              setDeleting({ ...e, tenant_name: r.tenant_name, unit: r.unit })
+                            }
+                          >
+                            Delete entry
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -158,6 +250,8 @@ export function Deposits({ request }: Props) {
 const template =
   'property,unit,tenant_name,phone,move_in,track_from,opening_arrears,deposit_held\n';
 export function OpeningImport({ request, refresh }: Props) {
+  const [batches, setBatches] = useState<Row[]>([]),
+    [deletingBatch, setDeletingBatch] = useState<Row | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [csv, setCsv] = useState(template),
     [fileName, setFileName] = useState(''),
@@ -207,7 +301,12 @@ export function OpeningImport({ request, refresh }: Props) {
     }
   }
   async function load() {
-    setOpenings(await request('opening-balances'));
+    const [balances, imports] = await Promise.all([
+      request('opening-balances'),
+      request('imports/tenants'),
+    ]);
+    setOpenings(balances);
+    setBatches(imports);
   }
   useEffect(() => {
     void load().catch((e) => setError(e.message));
@@ -496,6 +595,57 @@ export function OpeningImport({ request, refresh }: Props) {
           </button>
         </section>
       )}
+      {deletingBatch && (
+        <RemovalConfirmation
+          title="Delete imported batch"
+          description={`Remove all ${deletingBatch.count} tenants in batch ${deletingBatch.id.slice(0, 8)} from the active list and end their room assignments now. Financial records, receipts, deposits and earlier unpaid balances remain. Each newly deleted tenant keeps portal access for three months. This does not delete other batches.`}
+          onCancel={() => setDeletingBatch(null)}
+          onConfirm={async (reason) => {
+            await request(`imports/tenants/${deletingBatch.id}/delete`, { reason, confirm: true });
+            setDeletingBatch(null);
+            setNotice('Batch deleted from the active list. Records have been retained.');
+            await Promise.all([load(), refresh()]).catch(() =>
+              setNotice('Batch deleted. Refresh to see the updated tenant list.'),
+            );
+          }}
+        />
+      )}
+      <section className="panel admin-section">
+        <h2>Imported batches</h2>
+        <p className="muted">
+          Your 50 most recent imports. Delete a batch to remove its tenants from the active list
+          together; their saved records remain.
+        </p>
+        {!batches.length && <p>No completed imports yet.</p>}
+        {batches.map((batch) => (
+          <div key={batch.id} className="info" style={{ display: 'block' }}>
+            <strong>
+              {batch.count} tenants · Batch {batch.id.slice(0, 8)}
+            </strong>
+            {batch.created_at && (
+              <p className="muted">
+                Imported{' '}
+                {new Date(batch.created_at).toLocaleString('en-UG', { timeZone: 'Africa/Kampala' })}
+              </p>
+            )}
+            <details>
+              <summary>View tenants in this batch</summary>
+              <ul>
+                {batch.tenants.map((name: string, index: number) => (
+                  <li key={index}>{name}</li>
+                ))}
+              </ul>
+            </details>
+            {batch.deleted_at ? (
+              <p>Deleted · {batch.reason}</p>
+            ) : (
+              <button className="link" onClick={() => setDeletingBatch(batch)}>
+                Delete batch
+              </button>
+            )}
+          </div>
+        ))}
+      </section>
       <section className="panel admin-section">
         <h2>Opening rent balances</h2>
         <p className="muted">

@@ -1,3 +1,9 @@
+# Batch and deposit deletion — 3 November 2026
+
+**Imported batches** shows the latest 50 completed imports with date, reference, tenant names and a Delete batch action. Confirm with a reason to remove all active tenants from that batch together and free their room assignments. Saved financial records, earlier balances, deposits and receipts remain; newly archived tenants retain three calendar months of portal access. Other batches are unaffected. The operation is atomic, owner scoped and safe to retry. Deleted batches cannot be recommitted through their original confirmation link. New assignments must still respect retained historical occupancy dates.
+
+**Deposits** offers Delete entry for opening deposits, deposits received, deductions and refunds. Confirm with a reason. Deletion removes the entry from held-balance calculations while retaining the immutable original and an audit marker. Deleted entries remain labelled in the history. Removing a received/opening deposit is blocked if it would leave held money negative; correct any erroneous dependent refund/deduction first. This is record correction, never movement or reversal of money.
+
 # Deposits, opening balances and subscriptions — 2 November 2026
 
 ## Landlord: Deposits
