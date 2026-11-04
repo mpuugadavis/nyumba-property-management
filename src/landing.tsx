@@ -47,6 +47,9 @@ export function LandingPage() {
             <a href="#how-it-works" onClick={() => setMenu(false)}>
               How it works
             </a>
+            <a href="#plans" onClick={() => setMenu(false)}>
+              Plans
+            </a>
             <a href="#get-the-app" onClick={() => setMenu(false)}>
               Get the app
             </a>
@@ -290,6 +293,35 @@ export function LandingPage() {
                 <Smartphone size={15} />
                 One account. Web and Android.
               </span>
+            </div>
+          </div>
+        </section>
+        <section className="site-purpose" id="plans">
+          <div className="site-container">
+            <div className="site-section-heading">
+              <p className="site-eyebrow">ROOM TO GROW</p>
+              <h2>A plan for your properties.</h2>
+              <p>Start with Nyumba Free. Choose an ad-free paid plan as your rentals grow.</p>
+            </div>
+            <div className="site-feature-grid">
+              <article>
+                <h3>Nyumba Free</h3>
+                <p>
+                  Up to 5 units. Generate and share receipts, and keep your property history. Small
+                  ads will be introduced later.
+                </p>
+                <strong>Free</strong>
+              </article>
+              <article>
+                <h3>Nyumba Plus</h3>
+                <p>Up to 100 units. Full access to Nyumba’s landlord features, ad-free.</p>
+                <strong>Pricing to be announced</strong>
+              </article>
+              <article>
+                <h3>Nyumba Pro</h3>
+                <p>For 100+ units, with no upper unit limit. Full access, ad-free.</p>
+                <strong>Pricing to be announced</strong>
+              </article>
             </div>
           </div>
         </section>

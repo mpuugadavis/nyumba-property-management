@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
+import { assertUnitCapacity, planAccess } from './plan-policy.mjs';
 
 export const today = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -292,6 +293,8 @@ export class Ledger {
         }
       } else if (kind === 'units') {
         const property = this.owned('properties', body.property_id, owner);
+        if (property.deleted_at) throw new Error('Property has been deleted');
+        assertUnitCapacity(this, owner);
         if (property.archived) throw new Error('Property is archived');
         this.run(
           'INSERT INTO units(id,owner_id,property_id,number,rent) VALUES (?,?,?,?,?)',
@@ -1389,6 +1392,7 @@ export class Ledger {
     );
     return {
       properties,
+      subscription: planAccess(this, owner),
       units,
       tenants: tenants.map((t) => ({ ...t, outstanding_balance: balances.get(t.id) || 0 })),
       tenancies: tenancies.map((t) => ({ ...t, current_rent: this.rentAt(owner, t.id, today()) })),

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import './style.css';
 import { LandingPage } from './landing';
+import { PlanSettings, SponsorPlacement } from './plans';
 import { isNyumbaAndroid, shouldShowLanding } from './site-entry';
 import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
 import { TenantDeletion } from './tenant-lifecycle';
@@ -45,6 +46,7 @@ import {
 
 type Row = Record<string, any>;
 type Portfolio = {
+  subscription: Row;
   properties: Row[];
   units: Row[];
   tenants: Row[];
@@ -1578,6 +1580,7 @@ function App() {
           )}
           {page === 'Settings' && (
             <>
+              <PlanSettings subscription={d.subscription} />
               <Preferences />
               <AccountSettings
                 user={user}
@@ -1594,6 +1597,7 @@ function App() {
               />
             </>
           )}
+          <SponsorPlacement subscription={d.subscription} />
           <footer className="main-footer">
             <span>
               Nyumba <span>{tr('Your Properties. Your Peace of Mind.')}</span>

@@ -157,7 +157,7 @@ test('subscription tracking requires admin verification/password and expiry pres
     await admin.challenge(session, 'admin');
     admin.verify(session, mail.at(-1).text.match(/\b\d{8}\b/)[0], 'admin');
     const body = {
-      plan: 'Starter',
+      plan: 'Nyumba Plus',
       unit_limit: 10,
       start_date: addMonths(today(), -2),
       end_date: addMonths(today(), -1),
@@ -174,6 +174,12 @@ test('subscription tracking requires admin verification/password and expiry pres
       /password/,
     );
     await subscriptions.update(session, landlord.profile.id, body, 'admin');
+    assert.equal(
+      l.one('SELECT unit_limit FROM landlord_subscriptions WHERE owner_id=?', landlord.profile.id)
+        .unit_limit,
+      100,
+      'canonical plan allowance ignores a client-supplied limit',
+    );
     assert.equal(
       (await subscriptions.update(session, landlord.profile.id, body, 'admin')).replayed,
       true,

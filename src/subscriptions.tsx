@@ -54,7 +54,8 @@ export function SubscriptionTracking() {
       </div>
       <p className="muted">
         Track plans, unit allowances, expiry dates and subscription fees received outside Nyumba.
-        Expiry is informational: it does not suspend accounts, delete records or block exports.
+        Unit limits are enforced when adding units. Expiry returns the landlord to Nyumba Free after
+        any grace period; saved records, receipts and exports remain available.
       </p>
       {error && (
         <p className="error" role="alert">
@@ -103,17 +104,22 @@ export function SubscriptionTracking() {
                   {r.name}
                   <small className="admin-cell-detail">{r.email}</small>
                 </td>
-                <td>{r.plan || 'Unassigned'}</td>
                 <td>
-                  {r.unit_count} / {r.unit_limit || '—'}
-                  {r.unit_limit && r.unit_count > r.unit_limit ? (
-                    <small className="error">Above tracked allowance</small>
+                  {r.entitlement.name}
+                  {r.plan && r.plan !== r.entitlement.name && (
+                    <small className="admin-cell-detail">Recorded plan: {r.plan}</small>
+                  )}
+                </td>
+                <td>
+                  {r.unit_count} / {r.entitlement.unit_limit ?? 'Unlimited'}
+                  {r.entitlement.over_limit ? (
+                    <small className="error">Upgrade required to add units</small>
                   ) : null}
                 </td>
                 <td>
                   {r.start_date || '—'}
                   <br />
-                  {r.end_date || '—'}
+                  {r.plan === 'Nyumba Free' ? 'No expiry' : r.end_date || '—'}
                 </td>
                 <td>{r.subscription_status}</td>
                 <td>
@@ -179,24 +185,25 @@ export function SubscriptionTracking() {
           >
             <label>
               Plan
-              <select name="plan" defaultValue={selected.plan || 'Starter'}>
-                {['Trial', 'Starter', 'Standard', 'Growth', 'Custom'].map((p) => (
+              <select
+                name="plan"
+                value={
+                  selected.planChoice ||
+                  (['Nyumba Free', 'Nyumba Plus', 'Nyumba Pro'].includes(selected.plan)
+                    ? selected.plan
+                    : selected.entitlement.name)
+                }
+                onChange={(e) => setSelected({ ...selected, planChoice: e.target.value })}
+              >
+                {['Nyumba Free', 'Nyumba Plus', 'Nyumba Pro'].map((p) => (
                   <option key={p}>{p}</option>
                 ))}
               </select>
             </label>
-            <label>
-              Tracked unit allowance
-              <input
-                name="unit_limit"
-                type="number"
-                min={1}
-                max={10000}
-                step={1}
-                defaultValue={selected.unit_limit || Math.max(10, selected.unit_count)}
-                required
-              />
-            </label>
+            <p className="muted">
+              Nyumba Free: 5 units. Nyumba Plus: 100 units. Nyumba Pro: no upper unit limit. Paid
+              pricing is to be announced. Paid plans are ad-free.
+            </p>
             <label>
               Subscription starts
               <input
@@ -208,7 +215,19 @@ export function SubscriptionTracking() {
             </label>
             <label>
               Subscription ends (next renewal date)
-              <input name="end_date" type="date" defaultValue={selected.end_date || ''} required />
+              <input
+                name="end_date"
+                type="date"
+                defaultValue={selected.end_date === '9999-12-31' ? '' : selected.end_date || ''}
+                required={
+                  (selected.planChoice || selected.plan || selected.entitlement.name) !==
+                  'Nyumba Free'
+                }
+                disabled={
+                  (selected.planChoice || selected.plan || selected.entitlement.name) ===
+                  'Nyumba Free'
+                }
+              />
             </label>
             <label>
               Grace period (days)

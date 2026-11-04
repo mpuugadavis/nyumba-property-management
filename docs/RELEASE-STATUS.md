@@ -1,3 +1,7 @@
+# Nyumba Free, Plus and Pro — 4 November 2026
+
+Added server-enforced unit allowances: Free 5, Plus 100, Pro no upper plan limit. Settings, administrator subscription controls and the public landing page show the new plans with paid pricing to be announced. Full records/receipt access is retained on expiry; only additional unit creation is blocked over the effective allowance. Small advertising placements are reserved for Free accounts but remain inactive pending a provider. No payment collection was added. All 106 tests pass and the production build succeeds. See PLANS.md for enforcement, migration and advertising scope.
+
 # Batch and deposit deletion — 3 November 2026
 
 Added import batch history with tenant review and atomic Delete batch, plus reason-confirmed deposit entry deletion. Batch deletion follows tenant archival and three-month portal retention, preserving financial history. Deposit removals retain original entries, exclude them from held totals and prevent negative balances. Owner checks, confirmation, audit history and safe duplicate retries apply. See DEPOSITS-IMPORT-SUBSCRIPTIONS.md.

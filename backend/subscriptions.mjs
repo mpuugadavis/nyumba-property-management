@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { date, text, today, hash } from './ledger.mjs';
+import { plans, planAccess } from './plan-policy.mjs';
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 export function subscriptionState(row, now = today()) {
   if (!row) return 'unassigned';
+  if (row.plan === 'Nyumba Free') return 'active';
   if (row.start_date > now) return 'scheduled';
   if (row.end_date > now) return row.plan === 'Trial' ? 'trial' : 'active';
   const graceEnd = new Date(Date.parse(row.end_date + 'T00:00:00Z') + row.grace_days * 86400000)
@@ -22,13 +24,15 @@ export class Subscriptions {
       ...directory,
       items: directory.items.map((owner) => {
         const row = this.db.one('SELECT * FROM landlord_subscriptions WHERE owner_id=?', owner.id);
+        const entitlement = planAccess(this.db, owner.id);
         return {
           owner_id: owner.id,
           name: owner.name,
           email: owner.email,
-          unit_count: this.db.one('SELECT COUNT(*) n FROM units WHERE owner_id=?', owner.id).n,
           ...row,
-          subscription_status: subscriptionState(row),
+          entitlement,
+          unit_count: entitlement.units_used,
+          subscription_status: row ? subscriptionState(row) : 'active',
           events: this.db.all(
             'SELECT id,amount,paid_on,details,created_at FROM subscription_events WHERE owner_id=? ORDER BY created_at DESC,id LIMIT 10',
             owner.id,
@@ -47,21 +51,25 @@ export class Subscriptions {
     const target = this.db.one('SELECT id FROM landlords WHERE id=?', owner);
     if (!target || this.admin.isAdmin(owner)) throw fail('Select a landlord account', 404);
     const plan = text(body.plan, 'Plan', 60),
-      unit_limit = Number(body.unit_limit),
-      start_date = date(body.start_date),
-      end_date = date(body.end_date),
+      unit_limit = plans.find((p) => p.name === plan)?.unit_limit ?? 0,
+      start_date = date(body.start_date || today()),
+      end_date = date(plan === 'Nyumba Free' ? '9999-12-31' : body.end_date),
       grace_days = Number(body.grace_days ?? 7),
       amount = Number(body.amount || 0),
       reason = text(body.reason, 'Reason', 500),
       key = text(body.request_key, 'Request key', 100);
-    if (!Number.isSafeInteger(unit_limit) || unit_limit < 1 || unit_limit > 10000)
-      throw fail('Unit allowance must be between 1 and 10,000');
-    if (end_date <= start_date || Date.parse(end_date) - Date.parse(start_date) > 3650 * 86400000)
+    if (!plans.some((p) => p.name === plan))
+      throw fail('Choose Nyumba Free, Nyumba Plus or Nyumba Pro');
+    if (
+      plan !== 'Nyumba Free' &&
+      (end_date <= start_date || Date.parse(end_date) - Date.parse(start_date) > 3650 * 86400000)
+    )
       throw fail('Subscription end must be after start and within ten years');
     if (!Number.isInteger(grace_days) || grace_days < 0 || grace_days > 90)
       throw fail('Grace period must be between 0 and 90 days');
     if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1e12)
       throw fail('Fee must be a non-negative whole UGX amount');
+    if (plan === 'Nyumba Free' && amount) throw fail('Nyumba Free has no subscription fee');
     const paid_on = amount ? date(body.paid_on) : null;
     if (paid_on && paid_on > today())
       throw fail('A received fee cannot have a future payment date');

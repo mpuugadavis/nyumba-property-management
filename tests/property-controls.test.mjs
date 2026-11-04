@@ -13,6 +13,16 @@ async function fixture() {
     'test',
   );
   const owner = user.profile.id;
+  ledger.run(
+    'INSERT INTO landlord_subscriptions VALUES(?,?,?,?,?,?,?)',
+    owner,
+    'Nyumba Plus',
+    100,
+    today(),
+    addMonths(today(), 1),
+    0,
+    new Date().toISOString(),
+  );
   const property = ledger.create(owner, 'properties', {
     name: 'Test Court',
     address: 'Test',
@@ -147,6 +157,17 @@ test('property DELETE and batch HTTP routes require authentication and owner rea
       ).token;
     const token = await register('a@example.test'),
       other = await register('b@example.test');
+    const owner = l.one('SELECT id FROM landlords WHERE email=?', 'a@example.test').id;
+    l.run(
+      'INSERT INTO landlord_subscriptions VALUES(?,?,?,?,?,?,?)',
+      owner,
+      'Nyumba Plus',
+      100,
+      today(),
+      addMonths(today(), 1),
+      0,
+      new Date().toISOString(),
+    );
     const property = await (
       await call('properties', { name: 'API Property', address: 'Test', district: 'Wakiso' }, token)
     ).json();
