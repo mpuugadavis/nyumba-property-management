@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import './landing.css';
 
-const APK = '/downloads/nyumba-android-v0.7.0.apk';
+const APK = '/downloads/nyumba-android-v0.8.0.apk';
 const LOGIN = '/?view=login';
 function Brand() {
   return (
@@ -240,13 +240,11 @@ export function LandingPage() {
               <a className="site-button site-button-light" href={APK} download>
                 <Download size={20} />
                 <span>
-                  Download Nyumba<small>Android app · Version 0.7.0</small>
+                  Download Nyumba<small>Android app · Version 0.8.0</small>
                 </span>
                 <ArrowDownIcon />
               </a>
-              <p className="site-app-requirements">
-                Android 7 or newer · 29 KB download · Internet required
-              </p>
+              <p className="site-app-requirements">Android 7 or newer · Internet required</p>
               <a className="site-app-web" href={LOGIN}>
                 Prefer a browser? Open Nyumba online <ArrowUpRight size={15} />
               </a>
@@ -314,12 +312,18 @@ export function LandingPage() {
               </article>
               <article>
                 <h3>Nyumba Plus</h3>
-                <p>Up to 100 units. Full access to Nyumba’s landlord features, ad-free.</p>
+                <p>
+                  Up to 100 units. Full access to Nyumba’s landlord features, ad-free, with offline
+                  entry and later syncing.
+                </p>
                 <strong>Pricing to be announced</strong>
               </article>
               <article>
                 <h3>Nyumba Pro</h3>
-                <p>For 100+ units, with no upper unit limit. Full access, ad-free.</p>
+                <p>
+                  For 100+ units, with no upper unit limit. Full access, ad-free, with offline entry
+                  and later syncing.
+                </p>
                 <strong>Pricing to be announced</strong>
               </article>
             </div>

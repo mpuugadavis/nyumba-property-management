@@ -33,7 +33,7 @@ export function PlanSettings({ subscription }: { subscription: any }) {
             <strong>{p.price}</strong>
             <p className="muted">
               {p.ad_free
-                ? 'Full access, ad-free.'
+                ? 'Full access, ad-free, with offline entry and later syncing.'
                 : 'Receipts, property history and up to five units. Small ads will be introduced later.'}
             </p>
             {subscription.name === p.name && <span className="eyebrow">CURRENT PLAN</span>}

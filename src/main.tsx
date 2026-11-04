@@ -29,6 +29,7 @@ import {
 import './style.css';
 import { LandingPage } from './landing';
 import { PlanSettings, SponsorPlacement } from './plans';
+import { OfflineHub } from './offline';
 import { isNyumbaAndroid, shouldShowLanding } from './site-entry';
 import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
 import { TenantDeletion } from './tenant-lifecycle';
@@ -430,13 +431,14 @@ function App() {
   if (!loaded) return <div className="loading">Opening Nyumba…</div>;
   if (startupError)
     return (
-      <div className="loading">
+      <div>
         <div>
           <p role="alert">{startupError}</p>
           <button className="primary" onClick={() => void startup()}>
             Retry connection
           </button>
         </div>
+        <OfflineHub />
       </div>
     );
   if (!user)
@@ -1581,6 +1583,7 @@ function App() {
           {page === 'Settings' && (
             <>
               <PlanSettings subscription={d.subscription} />
+              <OfflineHub user={user} subscription={d.subscription} onSynced={refresh} />
               <Preferences />
               <AccountSettings
                 user={user}
@@ -2643,5 +2646,13 @@ function Empty({ title, text, action, onClick }: any) {
 }
 
 createRoot(document.getElementById('root')!).render(
-  shouldShowLanding(navigator.userAgent, window.location.search) ? <LandingPage /> : <App />,
+  shouldShowLanding(
+    navigator.userAgent,
+    window.location.search,
+    !!document.querySelector('meta[name="nyumba-offline-shell"]'),
+  ) ? (
+    <LandingPage />
+  ) : (
+    <App />
+  ),
 );

@@ -1,5 +1,5 @@
 import { cloudReadiness } from './readiness.mjs';
-import { APK_PATH, publicDownloads, apkHeaders } from './public-downloads.mjs';
+import { publicDownloads, apkHeadersFor } from './public-downloads.mjs';
 import { mobileUpdateResponse } from './mobile-updates.mjs';
 import mobileReleases from './mobile-releases.json';
 import { DurableObject } from 'cloudflare:workers';
@@ -235,14 +235,20 @@ export default {
     if (
       url.pathname !== '/' &&
       !url.pathname.startsWith('/assets/') &&
-      !['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname) &&
+      !['/favicon.svg', '/manifest.webmanifest', '/offline-sw.js'].includes(url.pathname) &&
       !publicDownloads.has(url.pathname)
     )
       return new Response('Not found', { status: 404 });
     const response = await env.ASSETS.fetch(request);
     const headers = new Headers(response.headers);
-    if (url.pathname === APK_PATH && response.ok)
-      for (const [name, value] of Object.entries(apkHeaders)) headers.set(name, value);
+    if (url.pathname === '/offline-sw.js') {
+      headers.set('Content-Type', 'text/javascript');
+      headers.set('Cache-Control', 'no-store');
+      headers.set('Service-Worker-Allowed', '/');
+    }
+    const downloadHeaders = apkHeadersFor(url.pathname);
+    if (downloadHeaders && response.ok)
+      for (const [name, value] of Object.entries(downloadHeaders)) headers.set(name, value);
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('Referrer-Policy', 'no-referrer');
     headers.set('X-Frame-Options', 'DENY');

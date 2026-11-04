@@ -1,7 +1,8 @@
 param(
   [string]$SdkRoot = "$env:LOCALAPPDATA\Android\Sdk",
   [string]$Destination = "",
-  [switch]$CreateSigningKey
+  [switch]$CreateSigningKey,
+  [string]$SigningDirectory = ""
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
@@ -50,7 +51,7 @@ Run-Checked (Join-Path $javaBin 'jar.exe') @('cf', $classJar, '-C', $classes, '.
 Run-Checked (Join-Path $toolsRoot 'd8.bat') @('--lib', $androidJar, '--min-api', '24', '--output', $dex, $classJar)
 Run-Checked (Join-Path $javaBin 'jar.exe') @('uf', $unsigned, '-C', $dex, 'classes.dex')
 Run-Checked (Join-Path $toolsRoot 'zipalign.exe') @('-f', '4', $unsigned, $aligned)
-$signing = Join-Path $projectRoot 'work\signing'
+$signing = if($SigningDirectory){(Resolve-Path -LiteralPath $SigningDirectory).Path}else{Join-Path $projectRoot 'work\signing'}
 New-Item -ItemType Directory -Force -Path $signing | Out-Null
 $key = Join-Path $signing 'nyumba-release.p12'
 $passwordFile = Join-Path $signing 'signing-password.txt'

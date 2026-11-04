@@ -1,7 +1,19 @@
 export const plans = Object.freeze([
-  { name: 'Nyumba Free', unit_limit: 5, ad_free: false, price: 'Free' },
-  { name: 'Nyumba Plus', unit_limit: 100, ad_free: true, price: 'To be announced' },
-  { name: 'Nyumba Pro', unit_limit: null, ad_free: true, price: 'To be announced' },
+  { name: 'Nyumba Free', unit_limit: 5, ad_free: false, offline_enabled: false, price: 'Free' },
+  {
+    name: 'Nyumba Plus',
+    unit_limit: 100,
+    ad_free: true,
+    offline_enabled: true,
+    price: 'To be announced',
+  },
+  {
+    name: 'Nyumba Pro',
+    unit_limit: null,
+    ad_free: true,
+    offline_enabled: true,
+    price: 'To be announced',
+  },
 ]);
 const localDay = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date());
@@ -31,6 +43,8 @@ export function planAccess(db, owner, now = localDay()) {
     over_limit: plan.unit_limit !== null && used > plan.unit_limit,
     ads_eligible: !plan.ad_free,
     ads_active: false,
+    offline_enabled: plan.offline_enabled,
+    offline_until: paid ? grace : null,
     subscription_end: paid ? row.end_date : null,
     in_grace: !!paid && row.end_date <= now,
     plans,

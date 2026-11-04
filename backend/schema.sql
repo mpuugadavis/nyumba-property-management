@@ -153,3 +153,4 @@ CREATE TABLE IF NOT EXISTS tenant_session_policy(version INTEGER PRIMARY KEY);
 
 CREATE TABLE IF NOT EXISTS deposit_deletions(event_id TEXT PRIMARY KEY REFERENCES deposit_events(id),owner_id TEXT NOT NULL REFERENCES landlords(id),reason TEXT NOT NULL,deleted_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS import_deletions(import_id TEXT PRIMARY KEY REFERENCES tenant_imports(id),owner_id TEXT NOT NULL REFERENCES landlords(id),reason TEXT NOT NULL,deleted_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS offline_operations(owner_id TEXT NOT NULL REFERENCES landlords(id),command_id TEXT NOT NULL,payload_hash TEXT NOT NULL,result TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(owner_id,command_id));

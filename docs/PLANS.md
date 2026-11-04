@@ -6,7 +6,7 @@
 | Nyumba Plus | Up to 100 | Ad-free | To be announced |
 | Nyumba Pro | 100+; no upper plan limit | Ad-free | To be announced |
 
-New landlords default to Nyumba Free. Receipts, sharing, property history and existing features remain available. Paid plans provide full landlord feature access. No subscription payment collection, checkout or automatic billing is introduced. The verified administrator activates plans and can continue recording fees already received externally. Paid pricing and billing periods are not yet set.
+New landlords default to Nyumba Free. Receipts, sharing, property history and existing online features remain available. Paid plans provide full landlord feature access plus offline entry and later syncing. See OFFLINE.md for device setup, supported offline records and receipt issuance after sync. No subscription payment collection, checkout or automatic billing is introduced. The verified administrator activates plans and can continue recording fees already received externally. Paid pricing and billing periods are not yet set.
 
 Limits are enforced on the server at unit creation, including numbered batches and units created with a property. An over-capacity operation rolls back atomically. Units on non-deleted properties count, including vacant, unavailable and archived units; deleting a property releases its units from capacity. A Pro allowance is stored as 0 in the existing subscription table and exposed as null (unlimited) in entitlement responses. Client-supplied allowances do not change plan limits.
 

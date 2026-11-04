@@ -1,3 +1,7 @@
+# Plus/Pro offline entry and sync — 4 November 2026
+
+Added an opt-in encrypted device workspace for properties, rooms, tenant assignments, rent received and deposit entries. Public shell/local fonts are cached for offline launch. Ordered owner-scoped commands sync idempotently, pause on changed financial/room context and retain pending entries on errors. Official receipts are issued after server acceptance. Device passphrases, encrypted backup/restore and stale-tab revision checks protect pending data. Free accounts cannot bootstrap or create offline sync records. Android 0.8 (code 9) adds encrypted backup saving and JSON/CSV picking with the existing signing identity. All 114 automated tests and 46 Android policy checks pass; the production build and signed APK verify successfully. See OFFLINE.md for setup, operating boundaries and physical-phone acceptance steps.
+
 # Nyumba Free, Plus and Pro — 4 November 2026
 
 Added server-enforced unit allowances: Free 5, Plus 100, Pro no upper plan limit. Settings, administrator subscription controls and the public landing page show the new plans with paid pricing to be announced. Full records/receipt access is retained on expiry; only additional unit creation is blocked over the effective allowance. Small advertising placements are reserved for Free accounts but remain inactive pending a provider. No payment collection was added. All 106 tests pass and the production build succeeds. See PLANS.md for enforcement, migration and advertising scope.

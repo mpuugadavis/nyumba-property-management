@@ -10,6 +10,11 @@ import { APK_PATH } from '../cloud/public-downloads.mjs';
 test('website landing is bypassed by the real Android agent and all account-entry links', () => {
   const browser = 'Mozilla/5.0 Chrome Android Mobile';
   assert.equal(shouldShowLanding(browser, ''), true);
+  assert.equal(
+    shouldShowLanding(browser, '', true),
+    false,
+    'cached offline root opens the workspace instead of marketing',
+  );
   assert.equal(shouldShowLanding(browser, '?utm_source=whatsapp'), true);
   for (const query of [
     '?view=login',
@@ -27,7 +32,7 @@ test('website landing is bypassed by the real Android agent and all account-entr
 
 test('public APK is verified by its release hash and served as an attachment while unknown paths stay closed', async () => {
   const release = JSON.parse(
-    readFileSync(new URL('../public/downloads/nyumba-android-v0.7.0.json', import.meta.url)),
+    readFileSync(new URL('../public/downloads/nyumba-android-v0.8.0.json', import.meta.url)),
   );
   const bytes = readFileSync(new URL('../public' + APK_PATH, import.meta.url));
   assert.equal(bytes.length, release.bytes);
@@ -42,7 +47,7 @@ test('public APK is verified by its release hash and served as an attachment whi
     assert.equal(response.headers.get('content-type'), 'application/vnd.android.package-archive');
     assert.match(
       response.headers.get('content-disposition'),
-      /^attachment; filename="Nyumba-Android-v0.7.0.apk"$/,
+      /^attachment; filename="Nyumba-Android-v0.8.0.apk"$/,
     );
     assert.equal(
       createHash('sha256')
@@ -51,7 +56,10 @@ test('public APK is verified by its release hash and served as an attachment whi
       release.sha256,
     );
     assert.equal((await fetch(base + APK_PATH, { method: 'HEAD' })).status, 200);
-    assert.equal((await fetch(base + '/downloads/nyumba-android-v0.7.0.json')).status, 200);
+    const legacy = await fetch(base + '/downloads/nyumba-android-v0.7.0.apk');
+    assert.equal(legacy.status, 200);
+    assert.match(legacy.headers.get('content-disposition'), /v0\.7\.0\.apk/);
+    assert.equal((await fetch(base + '/downloads/nyumba-android-v0.8.0.json')).status, 200);
     for (const path of [
       '/downloads/private.apk',
       '/android-app/work/signing/release.jks',

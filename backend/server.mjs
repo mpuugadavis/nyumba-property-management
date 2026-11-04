@@ -12,10 +12,11 @@ import { dateSuggestions } from './date-suggestions.mjs';
 import { BusinessRecords } from './business.mjs';
 import { TenantPortal } from './tenant-portal.mjs';
 import { Subscriptions } from './subscriptions.mjs';
+import { OfflineRecords } from './offline.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
 import { receiptPdf, reportPdf, printerTestPdf } from './pdf.mjs';
-import { APK_PATH, publicDownloads, apkHeaders } from '../cloud/public-downloads.mjs';
+import { publicDownloads, apkHeadersFor } from '../cloud/public-downloads.mjs';
 import { backupKey, createBackup, pruneBackups } from './backup.mjs';
 
 export { passwordHash };
@@ -41,6 +42,7 @@ export function productionAssets(directory = join(root, 'dist')) {
     '.ico': 'image/x-icon',
     '.webmanifest': 'application/manifest+json',
     '.json': 'application/json',
+    '.ttf': 'font/ttf',
   };
   return (req, res) => {
     if (!['GET', 'HEAD'].includes(req.method)) {
@@ -57,7 +59,7 @@ export function productionAssets(directory = join(root, 'dist')) {
     if (
       path !== '/' &&
       !path.startsWith('/assets/') &&
-      !['/favicon.svg', '/manifest.webmanifest'].includes(path) &&
+      !['/favicon.svg', '/manifest.webmanifest', '/offline-sw.js'].includes(path) &&
       !publicDownloads.has(path)
     ) {
       res.writeHead(404);
@@ -73,8 +75,10 @@ export function productionAssets(directory = join(root, 'dist')) {
       'Cache-Control',
       path.startsWith('/assets/') ? 'public,max-age=31536000,immutable' : 'no-store',
     );
-    if (path === APK_PATH)
-      for (const [name, value] of Object.entries(apkHeaders)) res.setHeader(name, value);
+    const downloadHeaders = apkHeadersFor(path);
+    if (downloadHeaders)
+      for (const [name, value] of Object.entries(downloadHeaders)) res.setHeader(name, value);
+    if (path === '/offline-sw.js') res.setHeader('Service-Worker-Allowed', '/');
     res.writeHead(200);
     res.end(req.method === 'HEAD' ? undefined : readFileSync(target));
   };
@@ -156,6 +160,7 @@ export function createApp(ledger, frontend, options = {}) {
   const business = new BusinessRecords(ledger);
   const subscriptions = new Subscriptions(ledger, administration);
   const tenantPortal = new TenantPortal(ledger, accounts, env, options.secureCookies ?? production);
+  const offline = new OfflineRecords(ledger, business, tenantPortal, tenantLifecycle);
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -413,6 +418,12 @@ export function createApp(ledger, frontend, options = {}) {
       if (portalRoute && req.method === 'POST')
         return reply(await tenantPortal.regenerate(session, portalRoute[1], body, ip));
       dateContext = { owner, path, body };
+      if (path === '/api/offline/bootstrap' && req.method === 'GET')
+        return reply(offline.bootstrap(owner));
+      if (path === '/api/offline/sync' && req.method === 'POST') {
+        if(body.owner_id!==owner)throw fail('Sign in to the original landlord account before syncing this workspace.',403);
+        return reply(offline.apply(owner, body), 201);
+      }
       if (
         req.method === 'POST' &&
         path === '/api/tenancies' &&
@@ -767,7 +778,9 @@ export function createApp(ledger, frontend, options = {}) {
                   : ''),
           date_suggestions: suggestions,
           request_id: requestId,
-          ...(error.code === 'admin_verification_required' ? { code: error.code } : {}),
+          ...(['admin_verification_required', 'offline_payload_changed'].includes(error.code)
+            ? { code: error.code }
+            : {}),
         },
         status,
       );

@@ -1,3 +1,9 @@
+# Android 0.8.0 — offline backup integration
+
+The website remains the sole interface renderer. Version code 9 uses the existing package and signing identity, supports the same Android 7+ baseline and adds encrypted JSON backup saving through Android's document-save dialog plus JSON/CSV file picking. The bridge accepts only a bounded Nyumba encrypted envelope, no file paths, arbitrary URLs or account credentials. Install over 0.7 to retain private app storage. Offline preparation and passphrase setup are described in ../docs/OFFLINE.md. The latest verified public APK is public/downloads/nyumba-android-v0.8.0.apk; the 0.7 download remains available for compatibility.
+
+The build script accepts -SigningDirectory to reference the existing private signing identity without copying it into source. Never publish that directory.
+
 # Nyumba Android — shared website interface
 
 Current release: **0.7.0 (code 8)**, package **ug.nyumba.mobile**, Android 7+ with Android System WebView.
@@ -18,7 +24,7 @@ Website changes appear on the next fresh app launch through HTTPS. No separate n
 
 ## Build
 
-Run: powershell -ExecutionPolicy Bypass -File android-app/build-apk.ps1 -SdkRoot D:/WeweHostaAndroidTools/sdk -Destination android-app/artifacts/Nyumba-Android-website-matched-v0.7.0.apk
+Run: powershell -ExecutionPolicy Bypass -File android-app/build-apk.ps1 -SdkRoot D:/WeweHostaAndroidTools/sdk -Destination android-app/artifacts/Nyumba-Android-website-matched-v0.8.0.apk
 
 Requires Java, Android SDK/build-tools 36.0.0 and a complete installed SDK platform. The script selects an installed platform containing android.jar, compiles Java/D8, aligns the APK and signs it with the existing private identity under android-app/work/signing. Never commit signing files, generated build directories or unverified APKs. The approved public website download is `public/downloads/nyumba-android-v0.7.0.apk`, with its verified hash and public certificate fingerprint in the adjacent JSON release record. Do not create a replacement key for an app upgrade.
 

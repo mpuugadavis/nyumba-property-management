@@ -1,4 +1,66 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaDM400.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaDM500.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaDM600.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaDM700.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaManrope400.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaManrope500.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaManrope600.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaManrope700.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/assets/fonts/NyumbaManrope800.ttf') format('truetype');
+}
 .tenant-role-switch {
   display: flex;
   gap: 8px;
@@ -3044,4 +3106,34 @@ td strong {
 .password-control .password-toggle:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
+}
+
+.offline-shell {
+  max-width: 1080px;
+  margin: auto;
+  padding: 28px 20px;
+  background: var(--canvas);
+  min-height: 100vh;
+}
+.offline-hub {
+  margin-bottom: 24px;
+}
+.offline-hub p {
+  line-height: 1.7;
+}
+.offline-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.offline-queue-entry {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.offline-queue-entry button {
+  margin-right: 12px;
+}
+.offline-entry-form {
+  margin-block: 20px;
 }

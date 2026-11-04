@@ -1,0 +1,10 @@
+{
+  "version": "0.8.0",
+  "versionCode": 9,
+  "package": "ug.nyumba.mobile",
+  "minimumAndroidVersion": "7.0",
+  "filename": "nyumba-android-v0.8.0.apk",
+  "bytes": 29151,
+  "sha256": "bb4e94fa27f5dc2b76f8ed907ad252a056c34540f471869cb82064fb19861041",
+  "signingCertificateSha256": "40c95d82d81b4bdd1cbd64891cd9fa39502d64e39ff6655640b9a301c26312e7"
+}

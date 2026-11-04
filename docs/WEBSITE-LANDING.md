@@ -1,3 +1,7 @@
+# Current app download — 4 November 2026
+
+The landing page now serves the verified Android 0.8.0 APK (code 9), adding encrypted offline-backup saving and JSON/CSV document picking with the same signing certificate and package. The 0.7 URLs remain available. The current version is still the shared website interface and opens directly to the app. Earlier design/release notes below describe the initial landing release.
+
 # Website landing page — 2 November 2026
 
 The public root opens a branded landing page in website browsers. The signed Android 0.7 APK identifies its WebView with `NyumbaAndroid/1 SharedWebsite/0.7`; that marker bypasses the landing page and opens the existing sign-in/account interface. This choice affects presentation only, never account authorization.

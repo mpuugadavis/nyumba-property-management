@@ -15,6 +15,7 @@ import java.net.URL;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.json.JSONObject;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
@@ -60,7 +61,7 @@ public final class MainActivity extends Activity {
         settings.setUseWideViewPort(true);settings.setLoadWithOverviewMode(true);settings.setTextZoom(100);
         settings.setBuiltInZoomControls(true);settings.setDisplayZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setUserAgentString(settings.getUserAgentString()+" NyumbaAndroid/1 SharedWebsite/0.7");
+        settings.setUserAgentString(settings.getUserAgentString()+" NyumbaAndroid/1 SharedWebsite/0.8");
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.addJavascriptInterface(new DeviceBridge(),"NyumbaDevice");
         web.setWebViewClient(new WebViewClient(){
@@ -71,7 +72,7 @@ public final class MainActivity extends Activity {
                 if(!loadFailed&&SitePolicy.sameOrigin(url,origin)) installDeviceHooks(view);
             }
             @Override public void onReceivedSslError(WebView view,SslErrorHandler handler,SslError error){handler.cancel();connectionError("A secure connection could not be established. Please try again later.");}
-            @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame())connectionError("Check your internet connection, then try again. Your saved records remain online.");}
+            @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame())connectionError("Check your connection, then try again. Offline access must be prepared online on this device first. Do not clear app storage while entries are waiting to sync.");}
             @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){if(request.isForMainFrame()&&response.getStatusCode()>=400)connectionError("Nyumba is temporarily unavailable. Please try again.");}
         });
         web.setWebChromeClient(new WebChromeClient(){
@@ -79,7 +80,7 @@ public final class MainActivity extends Activity {
                 if(!trustedPage()){callback.onReceiveValue(null);return true;}
                 if(upload!=null)upload.onReceiveValue(null);upload=callback;
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("*/*");
-                pick.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","application/pdf"});
+                pick.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","application/pdf","text/csv","application/json","text/plain","application/octet-stream"});
                 try{startActivityForResult(pick,PICK_FILE);}catch(ActivityNotFoundException e){upload.onReceiveValue(null);upload=null;toast("No document picker is installed on this phone.");}return true;
             }
             @Override public boolean onCreateWindow(WebView view,boolean dialog,boolean userGesture,android.os.Message result){
@@ -101,6 +102,16 @@ public final class MainActivity extends Activity {
         view.evaluateJavascript("(function(){if(window.__nyumbaDeviceHooks)return;window.__nyumbaDeviceHooks=true;window.print=function(){var a=document.querySelector('.receipt-tools a[href*=\"/pdf\"]');if(a)window.NyumbaDevice.printReceipt(a.href);};function theme(){window.NyumbaDevice.appearance(document.documentElement.dataset.theme==='dark');}theme();new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});})()",null);
     }
     public final class DeviceBridge {
+        @JavascriptInterface public void saveOfflineBackup(String value){
+            if(value==null||value.length()>MAX_DOWNLOAD){runOnUiThread(()->toast("The encrypted backup is too large."));return;}
+            try{
+                JSONObject data=new JSONObject(value);
+                if(!"nyumba-offline-v1".equals(data.optString("format"))||data.optString("cipher").isEmpty()||data.optString("iv").isEmpty()||data.optString("salt").isEmpty())throw new IOException("Invalid backup");
+                final byte[] bytes=value.getBytes(StandardCharsets.UTF_8);
+                if(bytes.length>MAX_DOWNLOAD)throw new IOException("Backup too large");
+                runOnUiThread(()->{if(trustedPage())offerSave(bytes,"application/json");});
+            }catch(Exception error){runOnUiThread(()->toast("Unable to save this encrypted backup."));}
+        }
         @JavascriptInterface public void printReceipt(String url){runOnUiThread(()->{if(trustedPage()&&SitePolicy.isPrintable(url,origin))saveOrShare(url,"application/pdf",true);});}
         @JavascriptInterface public void appearance(boolean dark){runOnUiThread(()->{if(trustedPage())MainActivity.this.appearance(dark);});}
     }
