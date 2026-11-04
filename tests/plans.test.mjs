@@ -63,7 +63,9 @@ test('Free unit limit is enforced for individual, numbered and property creation
       /Nyumba Free/,
     );
     l.edit('a', 'properties', property, { archived: true });
-    assert.equal(planAccess(l, 'a').units_used, 5, 'archiving cannot bypass capacity');
+    assert.equal(planAccess(l, 'a').units_used, 0, 'archived units release active capacity');
+    l.edit('a', 'properties', property, { archived: false });
+    assert.equal(planAccess(l, 'a').units_used, 5);
     assert.equal(planAccess(l, 'b').units_used, 0);
     assert.equal(planAccess(l, 'a').ads_eligible, true);
     assert.equal(planAccess(l, 'a').ads_active, false);

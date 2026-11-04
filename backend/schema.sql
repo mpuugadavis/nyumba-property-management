@@ -154,3 +154,24 @@ CREATE TABLE IF NOT EXISTS tenant_session_policy(version INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS deposit_deletions(event_id TEXT PRIMARY KEY REFERENCES deposit_events(id),owner_id TEXT NOT NULL REFERENCES landlords(id),reason TEXT NOT NULL,deleted_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS import_deletions(import_id TEXT PRIMARY KEY REFERENCES tenant_imports(id),owner_id TEXT NOT NULL REFERENCES landlords(id),reason TEXT NOT NULL,deleted_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS offline_operations(owner_id TEXT NOT NULL REFERENCES landlords(id),command_id TEXT NOT NULL,payload_hash TEXT NOT NULL,result TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(owner_id,command_id));
+
+-- Billing migration 3: software purchases are separate from tenant cash receipts.
+CREATE TABLE IF NOT EXISTS billing_config(id INTEGER PRIMARY KEY CHECK(id=1),settings TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS billing_checkouts(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),mode TEXT NOT NULL CHECK(mode IN ('live','test')),kind TEXT NOT NULL,package TEXT NOT NULL,cycle TEXT,amount INTEGER NOT NULL CHECK(amount>0),currency TEXT NOT NULL CHECK(currency='UGX'),status TEXT NOT NULL,founding INTEGER NOT NULL DEFAULT 0,expires_at INTEGER NOT NULL,provider TEXT NOT NULL,provider_reference TEXT,request_key TEXT NOT NULL,payload_hash TEXT NOT NULL,terms_version TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(owner_id,request_key));
+CREATE INDEX IF NOT EXISTS checkout_allocation ON billing_checkouts(mode,founding,status,expires_at);
+CREATE TABLE IF NOT EXISTS billing_payment_events(provider TEXT NOT NULL,event_id TEXT NOT NULL,transaction_id TEXT NOT NULL,checkout_id TEXT NOT NULL REFERENCES billing_checkouts(id),status TEXT NOT NULL,payload_hash TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(provider,event_id));
+CREATE TABLE IF NOT EXISTS billing_transactions(id TEXT PRIMARY KEY,checkout_id TEXT NOT NULL UNIQUE REFERENCES billing_checkouts(id),owner_id TEXT NOT NULL REFERENCES landlords(id),mode TEXT NOT NULL,provider TEXT NOT NULL,transaction_id TEXT NOT NULL,status TEXT NOT NULL,amount INTEGER NOT NULL,currency TEXT NOT NULL,package TEXT NOT NULL,period_start TEXT,period_end TEXT,created_at TEXT NOT NULL,UNIQUE(mode,provider,transaction_id));
+CREATE TABLE IF NOT EXISTS lifetime_licenses(owner_id TEXT NOT NULL REFERENCES landlords(id),mode TEXT NOT NULL CHECK(mode IN ('live','test')),checkout_id TEXT NOT NULL UNIQUE REFERENCES billing_checkouts(id),status TEXT NOT NULL,founding INTEGER NOT NULL,purchased_at TEXT NOT NULL,PRIMARY KEY(owner_id,mode));
+CREATE TABLE IF NOT EXISTS billing_receipts(id TEXT PRIMARY KEY,transaction_id TEXT NOT NULL UNIQUE REFERENCES billing_transactions(id),owner_id TEXT NOT NULL REFERENCES landlords(id),snapshot TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS immutable_billing_receipt_update BEFORE UPDATE ON billing_receipts BEGIN SELECT RAISE(ABORT,'Purchase receipts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_billing_receipt_delete BEFORE DELETE ON billing_receipts BEGIN SELECT RAISE(ABORT,'Purchase receipts are immutable'); END;
+CREATE TABLE IF NOT EXISTS sms_credits(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),mode TEXT NOT NULL,transaction_id TEXT NOT NULL UNIQUE REFERENCES billing_transactions(id),credits INTEGER NOT NULL CHECK(credits>0),created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sms_usage(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),request_key TEXT NOT NULL,payload_hash TEXT NOT NULL,cycle TEXT NOT NULL,included INTEGER NOT NULL CHECK(included IN (0,1)),purchased INTEGER NOT NULL CHECK(purchased IN (0,1)),recipient TEXT NOT NULL,body TEXT NOT NULL,status TEXT NOT NULL,provider_id TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(owner_id,request_key),CHECK(included+purchased=1));
+CREATE INDEX IF NOT EXISTS sms_owner_cycle ON sms_usage(owner_id,cycle,status);
+CREATE INDEX IF NOT EXISTS billing_owner_history ON billing_transactions(owner_id,mode,status,period_start,period_end);
+CREATE INDEX IF NOT EXISTS billing_checkout_owner ON billing_checkouts(owner_id,created_at);
+CREATE TRIGGER IF NOT EXISTS immutable_sms_credit_update BEFORE UPDATE ON sms_credits BEGIN SELECT RAISE(ABORT,'SMS credit history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_sms_credit_delete BEFORE DELETE ON sms_credits BEGIN SELECT RAISE(ABORT,'SMS credit history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_billing_event_update BEFORE UPDATE ON billing_payment_events BEGIN SELECT RAISE(ABORT,'Payment verification history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS immutable_billing_event_delete BEFORE DELETE ON billing_payment_events BEGIN SELECT RAISE(ABORT,'Payment verification history is immutable'); END;
+INSERT OR IGNORE INTO schema_migrations VALUES (3,datetime('now'));

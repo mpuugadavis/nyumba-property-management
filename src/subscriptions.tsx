@@ -202,7 +202,8 @@ export function SubscriptionTracking() {
             </label>
             <p className="muted">
               Nyumba Free: 5 units. Nyumba Plus: 100 units. Nyumba Pro: no upper unit limit. Paid
-              pricing is to be announced. Paid plans are ad-free.
+              plans are ad-free. Current prices appear in Plans &amp; Billing. Lifetime can only be
+              issued through verified purchases in Plans &amp; Billing.
             </p>
             <label>
               Subscription starts

@@ -19,6 +19,9 @@ public final class SitePolicyTest {
             check(!SitePolicy.isDownload(origin+path,origin),"Reject unexpected native download: "+path);
         check(!SitePolicy.isDownload("https://other.example/api/receipts/abc/pdf",origin),"Never forward cookies off site");
         check(SitePolicy.isPrintable(origin+"/api/receipts/abc/pdf?paper=A4",origin),"Print actual receipt PDF");
+        check(SitePolicy.isDownload(origin+"/api/receipts/purchase-abc/pdf",origin),"Existing app supports protected software purchase PDFs");
+        check(SitePolicy.isPrintable(origin+"/api/receipts/purchase-manual-abc/pdf",origin),"Existing print bridge supports software purchase receipts");
+        check(!SitePolicy.isDownload("https://other.example/api/receipts/purchase-abc/pdf",origin),"Purchase receipts cannot forward cookies to another host");
         check(SitePolicy.isPrintable(origin+"/api/printing/test?paper=58mm",origin),"Print calibration PDF");
         check(!SitePolicy.isPrintable(origin+"/api/documents/abc",origin),"Identity documents cannot enter receipt print bridge");
         check(!SitePolicy.isPrintable(origin+"/api/account/export",origin),"Account export is not a print action");

@@ -25,10 +25,11 @@ import {
   Printer,
   Settings,
   CalendarDays,
+  CreditCard,
 } from 'lucide-react';
 import './style.css';
 import { LandingPage } from './landing';
-import { PlanSettings, SponsorPlacement } from './plans';
+import { PlansBilling, SponsorPlacement } from './plans';
 import { OfflineHub } from './offline';
 import { isNyumbaAndroid, shouldShowLanding } from './site-entry';
 import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
@@ -709,6 +710,7 @@ function App() {
     { name: 'Reports', icon: FileText },
     { name: 'Deposits', icon: Wallet },
     { name: 'Opening balances / import', icon: FileText },
+    { name: 'Plans & Billing', icon: CreditCard },
   ];
   const overdue = d.charges.filter((c) => c.balance > 0 && c.due_date < d.today);
   const nextDue = d.tenancies
@@ -729,6 +731,7 @@ function App() {
     Reports: 'Clarity behind the numbers.',
     Notifications: 'Stay one step ahead.',
     Settings: 'Your Nyumba account.',
+    'Plans & Billing': 'A plan for your properties.',
     Administration: 'Your system, at a glance.',
     Deposits: 'Deposits, clearly accounted for.',
     'Opening balances / import': 'Bring your existing records with you.',
@@ -1425,9 +1428,17 @@ function App() {
                         </p>
                         <div className="entity-actions">
                           <TenantDeletion tenant={t} request={api} refresh={refresh} />
-                          {t.lifecycle !== 'personal_details_removed' && (
-                            <LandlordTenantAccess tenant={t} request={api} />
-                          )}
+                          {t.lifecycle !== 'personal_details_removed' &&
+                            (d.subscription.tenant_portal ? (
+                              <LandlordTenantAccess tenant={t} request={api} />
+                            ) : (
+                              <p className="muted">
+                                Tenant portal is included with Plus, Pro and Lifetime.{' '}
+                                <button className="link" onClick={() => setPage('Plans & Billing')}>
+                                  Explore plans
+                                </button>
+                              </p>
+                            ))}
                           {t.lifecycle === 'active' && (
                             <button className="link" onClick={() => openEditor('tenants', t)}>
                               {tr('Edit tenant')}
@@ -1582,7 +1593,6 @@ function App() {
           )}
           {page === 'Settings' && (
             <>
-              <PlanSettings subscription={d.subscription} />
               <OfflineHub user={user} subscription={d.subscription} onSynced={refresh} />
               <Preferences />
               <AccountSettings
@@ -1600,7 +1610,8 @@ function App() {
               />
             </>
           )}
-          <SponsorPlacement subscription={d.subscription} />
+          {page === 'Plans & Billing' && <PlansBilling onUpdated={refresh} tenants={d.tenants} />}
+          {page === 'Overview' && !modal && <SponsorPlacement subscription={d.subscription} />}
           <footer className="main-footer">
             <span>
               Nyumba <span>{tr('Your Properties. Your Peace of Mind.')}</span>
@@ -1899,6 +1910,7 @@ function App() {
                     .filter(
                       (u) =>
                         !u.unavailable &&
+                        !u.archived &&
                         !d.properties.find((p) => p.id === u.property_id)?.archived &&
                         !d.tenancies.some(
                           (n) => n.unit_id === u.id && (!n.end_date || n.end_date > d.today),

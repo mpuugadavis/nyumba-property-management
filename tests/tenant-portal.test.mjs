@@ -11,6 +11,17 @@ const keys = generateKeyPairSync('rsa', {
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
 });
 const env = { CLOUD_BACKUP_PUBLIC_KEY: keys.publicKey, CLOUD_BACKUP_PRIVATE_KEY: keys.privateKey };
+const paid = (db, owner) =>
+  db.run(
+    'INSERT INTO landlord_subscriptions VALUES(?,?,?,?,?,?,?)',
+    owner,
+    'Nyumba Plus',
+    100,
+    today(),
+    addMonths(today(), 12),
+    0,
+    new Date().toISOString(),
+  );
 test('tenant setup, private history, PDF ownership, persistent cookies and replacement code recovery over HTTP', async () => {
   const db = new Ledger(),
     server = createApp(db, null, { env });
@@ -40,6 +51,7 @@ test('tenant setup, private history, PDF ownership, persistent cookies and repla
       .find((c) => c.startsWith('nyumba_session='))
       .split(';')[0];
   try {
+    paid(db, owner);
     const property = db.create(owner, 'properties', {
       name: 'Private Court',
       address: 'Test',
@@ -260,6 +272,7 @@ test('setup codes are idempotent and owner scoped; sessions follow tenancy conti
   );
   const owner = profile.id,
     p = new TenantPortal(db, server.accounts, env, true);
+  paid(db, owner);
   try {
     const property = db.create(owner, 'properties', {
       name: 'Court',
@@ -430,6 +443,7 @@ test('deletion immediately frees same-day and future rooms, preserves receipts a
     p = new TenantPortal(db, server.accounts, env, true);
   const { TenantLifecycle } = await import('../backend/tenant-lifecycle.mjs');
   const life = new TenantLifecycle(db, server.accounts, {});
+  paid(db, owner);
   const property = db.create(owner, 'properties', {
     name: 'Court',
     address: 'Lane',

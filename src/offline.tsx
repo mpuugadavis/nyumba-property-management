@@ -98,7 +98,10 @@ export function OfflineHub({ user, subscription, onSynced }: any) {
     if (profile.id !== v.data.owner || profile.is_admin || profile.role === 'tenant')
       throw Error('Sign in to the original landlord account before syncing this workspace.');
     const latest = await request('offline/bootstrap');
-    if(latest.owner_id!==v.data.owner)throw Error('The signed-in account changed. Sign in to the original landlord before refreshing.');
+    if (latest.owner_id !== v.data.owner)
+      throw Error(
+        'The signed-in account changed. Sign in to the original landlord before refreshing.',
+      );
     v.data.portfolio = latest.portfolio;
     v.data.contexts = latest.contexts;
     v.data.unit_contexts = latest.unit_contexts;
@@ -119,7 +122,7 @@ export function OfflineHub({ user, subscription, onSynced }: any) {
       await persist(v);
       let result;
       try {
-        result = await request('offline/sync', wireCommand(entry,v.data.owner));
+        result = await request('offline/sync', wireCommand(entry, v.data.owner));
       } catch (e: any) {
         entry.error =
           e.message || 'Connection lost. Retry to check whether this entry reached Nyumba.';
@@ -157,7 +160,8 @@ export function OfflineHub({ user, subscription, onSynced }: any) {
   const available =
     !!data?.portfolio.subscription.offline_enabled &&
     (!user || subscription?.offline_enabled) &&
-    Date.parse(data.portfolio.subscription.offline_until + 'T00:00:00+03:00') > Date.now();
+    (data.portfolio.subscription.name === 'Nyumba Lifetime' ||
+      Date.parse(data.portfolio.subscription.offline_until + 'T00:00:00+03:00') > Date.now());
   const resolve = (id: string) => data?.aliases[id] || id;
   const label = (id: string) => {
     const t = p?.tenancies.find((r: any) => r.id === resolve(id));
@@ -230,7 +234,10 @@ export function OfflineHub({ user, subscription, onSynced }: any) {
                     if (password !== fields.get('confirm'))
                       throw Error('The offline passphrases do not match.');
                     const latest = await request('offline/bootstrap');
-                    if(latest.owner_id!==user.id)throw Error('The signed-in account changed. Reopen Settings for the current landlord before preparing offline access.');
+                    if (latest.owner_id !== user.id)
+                      throw Error(
+                        'The signed-in account changed. Reopen Settings for the current landlord before preparing offline access.',
+                      );
                     await prepareOfflineShell();
                     const opened = await OfflineVault.create(
                       {
@@ -548,6 +555,7 @@ export function OfflineHub({ user, subscription, onSynced }: any) {
                       .filter(
                         (u: any) =>
                           !u.unavailable &&
+                          !u.archived &&
                           !p.properties.find((r: any) => r.id === u.property_id)?.deleted_at &&
                           !p.properties.find((r: any) => r.id === u.property_id)?.archived &&
                           !active.some((t: any) => t.unit_id === u.id),

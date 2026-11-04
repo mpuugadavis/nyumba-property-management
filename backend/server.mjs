@@ -13,9 +13,11 @@ import { BusinessRecords } from './business.mjs';
 import { TenantPortal } from './tenant-portal.mjs';
 import { Subscriptions } from './subscriptions.mjs';
 import { OfflineRecords } from './offline.mjs';
+import { Billing } from './billing.mjs';
+import { getPlans, billingConfig } from './plan-policy.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
-import { receiptPdf, reportPdf, printerTestPdf } from './pdf.mjs';
+import { receiptPdf, reportPdf, printerTestPdf, purchaseReceiptPdf } from './pdf.mjs';
 import { publicDownloads, apkHeadersFor } from '../cloud/public-downloads.mjs';
 import { backupKey, createBackup, pruneBackups } from './backup.mjs';
 
@@ -161,6 +163,11 @@ export function createApp(ledger, frontend, options = {}) {
   const subscriptions = new Subscriptions(ledger, administration);
   const tenantPortal = new TenantPortal(ledger, accounts, env, options.secureCookies ?? production);
   const offline = new OfflineRecords(ledger, business, tenantPortal, tenantLifecycle);
+  const billing = new Billing(ledger, {
+    paymentProvider: options.billingProvider,
+    smsProvider: options.smsProvider,
+    testActions: !production && options.billingTestMode !== false,
+  });
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -264,20 +271,28 @@ export function createApp(ledger, frontend, options = {}) {
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         return res.end(challenge);
       }
+      if (req.method === 'GET' && path === '/api/plans')
+        return reply({
+          plans: getPlans(ledger),
+          founding: billing.allocation('live'),
+          lifetime_standard_price: billingConfig(ledger).lifetime_standard_price,
+        });
       if (!path.startsWith('/api/')) {
         if (frontend) return frontend(req, res);
         return reply({ error: 'Frontend unavailable' }, 404);
       }
       const write = !['GET', 'HEAD'].includes(req.method);
       const webhook = path === '/api/webhooks/whatsapp' && req.method === 'POST';
+      const billingWebhook = path === '/api/webhooks/billing' && req.method === 'POST';
       if (write) {
         if (
           !webhook &&
+          !billingWebhook &&
           req.headers.origin &&
           req.headers.origin !== (origin || `http://${req.headers.host}`)
         )
           return reply({ error: 'Origin not allowed' }, 403);
-        if (req.headers['sec-fetch-site'] === 'cross-site')
+        if (!billingWebhook && req.headers['sec-fetch-site'] === 'cross-site')
           return reply({ error: 'Cross-site request denied' }, 403);
         if (!(req.headers['content-type'] || '').startsWith('application/json'))
           return reply({ error: 'JSON content required' }, 415);
@@ -303,6 +318,7 @@ export function createApp(ledger, frontend, options = {}) {
           throw fail('JSON object required');
       }
       if (webhook) return reply(whatsapp.webhook(rawBody, req.headers['x-hub-signature-256']));
+      if (billingWebhook) return reply(await billing.webhook(rawBody, req.headers));
       const remote = req.socket.remoteAddress || 'unknown';
       const forwarded = String(req.headers['x-forwarded-for'] || '')
         .split(',')
@@ -375,6 +391,8 @@ export function createApp(ledger, frontend, options = {}) {
       const tenantSession =
         !authorization && !session ? tenantPortal.session(req.headers.cookie) : null;
       if (tenantSession) {
+        if (!(req.method === 'POST' && path === '/api/logout'))
+          tenantPortal.checkAccess(tenantSession.tenant_id, tenantSession.owner_id);
         res.setHeader('Set-Cookie', tenantPortal.cookie(tenantSession.token));
         if (req.method === 'GET' && path === '/api/me')
           return reply(tenantPortal.profile(tenantSession.tenant_id));
@@ -418,10 +436,47 @@ export function createApp(ledger, frontend, options = {}) {
       if (portalRoute && req.method === 'POST')
         return reply(await tenantPortal.regenerate(session, portalRoute[1], body, ip));
       dateContext = { owner, path, body };
+      if (path === '/api/billing' && req.method === 'GET') return reply(billing.overview(owner));
+      if (path === '/api/billing/checkouts' && req.method === 'POST') {
+        accounts.limit('billing-checkout', ip, owner);
+        return reply(await billing.checkout(owner, body), 201);
+      }
+      const checkoutAction = path.match(
+        /^\/api\/billing\/checkouts\/([\w-]+)\/(cancel|test-result)$/,
+      );
+      if (checkoutAction && req.method === 'POST')
+        return reply(
+          checkoutAction[2] === 'cancel'
+            ? billing.cancel(owner, checkoutAction[1])
+            : billing.testResult(owner, checkoutAction[1], body.status),
+        );
+      // Existing Android versions already support protected /api/receipts/*/pdf downloads.
+      // Keep software purchases in their own tables while reusing that native download route.
+      const billingReceipt =
+        path.match(/^\/api\/billing\/receipts\/([\w-]+)(\/pdf)?$/) ||
+        path.match(/^\/api\/receipts\/purchase-([\w-]+)(\/pdf)$/);
+      if (billingReceipt && req.method === 'GET') {
+        const record = billing.purchaseReceipt(owner, billingReceipt[1]);
+        return billingReceipt[2]
+          ? attachment(
+              await purchaseReceiptPdf(record),
+              'application/pdf',
+              `Nyumba-purchase-${record.number}.pdf`,
+            )
+          : reply(record);
+      }
+      if (path === '/api/billing/sms/reminders' && req.method === 'POST') {
+        accounts.limit('sms-reminder', ip, owner);
+        return reply(await billing.sendReminder(owner, body));
+      }
       if (path === '/api/offline/bootstrap' && req.method === 'GET')
         return reply(offline.bootstrap(owner));
       if (path === '/api/offline/sync' && req.method === 'POST') {
-        if(body.owner_id!==owner)throw fail('Sign in to the original landlord account before syncing this workspace.',403);
+        if (body.owner_id !== owner)
+          throw fail(
+            'Sign in to the original landlord account before syncing this workspace.',
+            403,
+          );
         return reply(offline.apply(owner, body), 201);
       }
       if (
@@ -451,6 +506,15 @@ export function createApp(ledger, frontend, options = {}) {
       }
       if (path === '/api/admin/status' && req.method === 'GET')
         return reply(administration.status(session));
+      if (path === '/api/admin/billing/config' && req.method === 'POST') {
+        await administration.requirePassword(session, body.password, ip);
+        const result = ledger.transaction(() => {
+          const saved = billing.configure(body.settings || {});
+          ledger.audit(owner, 'admin.billing_configured', 'billing', { settings: saved.config });
+          return saved;
+        });
+        return reply(result);
+      }
       if (path === '/api/admin/subscriptions' && req.method === 'GET')
         return reply(subscriptions.list(session, Object.fromEntries(url.searchParams)));
       const subscription = path.match(/^\/api\/admin\/subscriptions\/([\w-]+)$/);
@@ -787,6 +851,7 @@ export function createApp(ledger, frontend, options = {}) {
     }
   });
   server.accounts = accounts;
+  server.billing = billing;
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   return server;

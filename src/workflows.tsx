@@ -41,6 +41,7 @@ export function EntityEditor({
         if (kind === 'units') {
           body.rent = Number(body.rent);
           body.unavailable = body.unavailable === 'on';
+          body.archived = body.archived === 'on';
         }
         if (kind === 'properties') body.archived = body.archived === 'on';
         try {
@@ -151,6 +152,10 @@ export function EntityEditor({
           <label className="check-field">
             <input type="checkbox" name="unavailable" defaultChecked={Boolean(item.unavailable)} />
             Mark unit unavailable
+          </label>
+          <label className="check-field">
+            <input type="checkbox" name="archived" defaultChecked={Boolean(item.archived)} />{' '}
+            Archive unit (keeps its history and releases its plan allowance)
           </label>
           <p className="small muted">
             Changing the reference rate does not rewrite a tenant’s rent agreement. Use Change rent

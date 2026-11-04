@@ -32,7 +32,14 @@ export class Subscriptions {
           ...row,
           entitlement,
           unit_count: entitlement.units_used,
-          subscription_status: row ? subscriptionState(row) : 'active',
+          subscription_status:
+            entitlement.name === 'Nyumba Lifetime' || entitlement.subscription_end
+              ? entitlement.in_grace
+                ? 'grace'
+                : 'active'
+              : row
+                ? subscriptionState(row)
+                : 'active',
           events: this.db.all(
             'SELECT id,amount,paid_on,details,created_at FROM subscription_events WHERE owner_id=? ORDER BY created_at DESC,id LIMIT 10',
             owner.id,
@@ -58,7 +65,7 @@ export class Subscriptions {
       amount = Number(body.amount || 0),
       reason = text(body.reason, 'Reason', 500),
       key = text(body.request_key, 'Request key', 100);
-    if (!plans.some((p) => p.name === plan))
+    if (!plans.some((p) => p.name === plan && p.name !== 'Nyumba Lifetime'))
       throw fail('Choose Nyumba Free, Nyumba Plus or Nyumba Pro');
     if (
       plan !== 'Nyumba Free' &&
@@ -95,6 +102,11 @@ export class Subscriptions {
           throw fail('Request key was used for different subscription details', 409);
         return { ok: true, replayed: true };
       }
+      if (planAccess(this.db, owner).name === 'Nyumba Lifetime')
+        throw fail(
+          'Lifetime is managed through verified purchases, not recurring subscription changes',
+          409,
+        );
       const now = new Date().toISOString(),
         id = randomUUID();
       this.db.run(

@@ -160,6 +160,8 @@ export class Ledger {
       ['properties', 'deleted_at', 'TEXT'],
       ['tenancies', 'cancelled_at', 'TEXT'],
       ['units', 'unit_type', "TEXT NOT NULL DEFAULT 'single'"],
+      ['units', 'archived', 'INTEGER NOT NULL DEFAULT 0'],
+      ['billing_checkouts', 'details', "TEXT NOT NULL DEFAULT '{}'"],
     ]) {
       if (!this.all(`PRAGMA table_info(${table})`).some((c) => c.name === column))
         this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
@@ -334,7 +336,8 @@ export class Ledger {
         const unit = this.owned('units', body.unit_id, owner);
         const property = this.owned('properties', unit.property_id, owner);
         this.owned('tenants', body.tenant_id, owner);
-        if (unit.unavailable || property.archived) throw new Error('Unit is unavailable');
+        if (unit.unavailable || unit.archived || property.archived || property.deleted_at)
+          throw new Error('Unit is unavailable');
         if (![1, 3, 6, 12].includes(body.frequency))
           throw new Error('Select a supported rent frequency');
         const start = date(body.start_date);
@@ -1086,6 +1089,12 @@ export class Ledger {
       if (kind === 'properties') {
         const archived =
           body.archived === undefined ? old.archived : Number(Boolean(body.archived));
+        if (old.archived && !archived)
+          assertUnitCapacity(
+            this,
+            owner,
+            this.one('SELECT COUNT(*) n FROM units WHERE property_id=? AND archived=0', id).n,
+          );
         if (
           archived &&
           this.one(
@@ -1129,6 +1138,20 @@ export class Ledger {
             owner,
           );
       } else if (kind === 'units') {
+        const archived =
+          body.archived === undefined ? old.archived : Number(Boolean(body.archived));
+        if (old.archived && !archived && !this.owned('properties', old.property_id, owner).archived)
+          assertUnitCapacity(this, owner);
+        if (
+          archived &&
+          this.one(
+            'SELECT id FROM tenancies WHERE unit_id=? AND cancelled_at IS NULL AND (end_date IS NULL OR end_date>?)',
+            id,
+            today(),
+          )
+        )
+          throw new Error('End active room assignments before archiving this unit');
+        this.run('UPDATE units SET archived=? WHERE id=? AND owner_id=?', archived, id, owner);
         const unavailable =
           body.unavailable === undefined ? old.unavailable : Number(Boolean(body.unavailable));
         if (
@@ -1278,7 +1301,10 @@ export class Ledger {
       (t) => t.start_date <= today() && (!t.end_date || t.end_date > today()),
     );
     const occupancyUnits = units.filter(
-      (u) => !properties.find((p) => p.id === u.property_id)?.deleted_at,
+      (u) =>
+        !u.archived &&
+        !properties.find((p) => p.id === u.property_id)?.archived &&
+        !properties.find((p) => p.id === u.property_id)?.deleted_at,
     );
     const occupied = occupancyUnits.filter((u) => active.some((t) => t.unit_id === u.id)).length,
       unavailable = occupancyUnits.filter((u) => u.unavailable).length;
@@ -1382,8 +1408,10 @@ export class Ledger {
       balances.set(tenantId, (balances.get(tenantId) || 0) + charge.balance);
       if (charge.due_date < today()) overdueTenants.add(tenantId);
     }
-    const visiblePropertyIds = new Set(properties.filter((p) => !p.deleted_at).map((p) => p.id));
-    const visibleUnits = units.filter((u) => visiblePropertyIds.has(u.property_id));
+    const visiblePropertyIds = new Set(
+      properties.filter((p) => !p.deleted_at && !p.archived).map((p) => p.id),
+    );
+    const visibleUnits = units.filter((u) => !u.archived && visiblePropertyIds.has(u.property_id));
     const occupied = new Set(current.map((t) => t.unit_id)).size;
     const unavailable = visibleUnits.filter((u) => u.unavailable).length;
     const monthlyExpected = current.reduce(

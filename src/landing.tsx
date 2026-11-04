@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -30,6 +30,13 @@ function Brand() {
 }
 export function LandingPage() {
   const [menu, setMenu] = useState(false);
+  const [catalog, setCatalog] = useState<any>(null);
+  useEffect(() => {
+    void fetch('/api/plans')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setCatalog)
+      .catch(() => {});
+  }, []);
   return (
     <div className="public-site">
       <a className="site-skip" href="#main">
@@ -302,30 +309,42 @@ export function LandingPage() {
               <p>Start with Nyumba Free. Choose an ad-free paid plan as your rentals grow.</p>
             </div>
             <div className="site-feature-grid">
-              <article>
-                <h3>Nyumba Free</h3>
-                <p>
-                  Up to 5 units. Generate and share receipts, and keep your property history. Small
-                  ads will be introduced later.
-                </p>
-                <strong>Free</strong>
-              </article>
-              <article>
-                <h3>Nyumba Plus</h3>
-                <p>
-                  Up to 100 units. Full access to Nyumba’s landlord features, ad-free, with offline
-                  entry and later syncing.
-                </p>
-                <strong>Pricing to be announced</strong>
-              </article>
-              <article>
-                <h3>Nyumba Pro</h3>
-                <p>
-                  For 100+ units, with no upper unit limit. Full access, ad-free, with offline entry
-                  and later syncing.
-                </p>
-                <strong>Pricing to be announced</strong>
-              </article>
+              {catalog?.plans.map((p: any) => (
+                <article key={p.name}>
+                  <h3>{p.name}</h3>
+                  <p>
+                    {p.unit_limit === null
+                      ? 'Unlimited rental units.'
+                      : `Up to ${p.unit_limit} active units.`}{' '}
+                    Tenant records, cash rent records and receipts.{' '}
+                    {p.tenant_portal
+                      ? 'Tenant portal, offline entry and syncing. Ad-free.'
+                      : 'Basic analysis with limited dashboard ads.'}{' '}
+                    {p.monthly_sms} included SMS reminders monthly.
+                  </p>
+                  <strong>
+                    {p.name === 'Nyumba Lifetime' && catalog.founding.remaining === 0
+                      ? catalog.founding.issued < 100
+                        ? 'Founding slots currently reserved'
+                        : catalog.lifetime_standard_price
+                          ? 'UGX ' +
+                            catalog.lifetime_standard_price.toLocaleString('en-UG') +
+                            ' · one time'
+                          : 'Founding allocation full'
+                      : p.price}
+                  </strong>
+                  {p.annual_price > 0 && (
+                    <p>UGX {p.annual_price.toLocaleString('en-UG')} annually</p>
+                  )}
+                  {p.name === 'Nyumba Lifetime' && (
+                    <p>
+                      One-time founding offer for the first 100 confirmed purchases. No recurring
+                      software subscription.
+                    </p>
+                  )}
+                </article>
+              ))}
+              {!catalog && <p>Sign in to explore Nyumba’s current plans and pricing.</p>}
             </div>
           </div>
         </section>
@@ -362,10 +381,10 @@ export function LandingPage() {
             <details>
               <summary>How do tenants get access?</summary>
               <p>
-                The landlord issues a one-use setup code on the tenant’s first receipt. The tenant
-                enters it, creates a password and can view their own records while their tenancy
-                continues, and for three months after deletion from the landlord’s active list. A
-                lost code can be replaced by the landlord.
+                With Plus, Pro or Lifetime, the landlord issues a one-use setup code on the tenant’s
+                first receipt. The tenant enters it, creates a password and can view their own
+                records while their tenancy continues, and for three months after deletion from the
+                landlord’s active list. A lost code can be replaced by the landlord.
               </p>
             </details>
             <details>

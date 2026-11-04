@@ -274,3 +274,64 @@ export async function printerTestPdf(paper = 'A4') {
   doc.end();
   return result;
 }
+
+// Software purchase receipts never include tenant, property or identity-document data.
+export async function purchaseReceiptPdf(r) {
+  const document = new PDFDocument({
+    size: 'A4',
+    margin: 52,
+    info: { Title: 'Nyumba purchase receipt ' + r.number, Author: 'Nyumba' },
+  });
+  const result = collect(document);
+  document.fillColor('#102e35').font('Helvetica-Bold').fontSize(27).text('Nyumba');
+  document
+    .moveDown(0.5)
+    .fontSize(17)
+    .text(
+      r.mode === 'test' ? 'TEST PURCHASE RECEIPT — NO MONEY RECEIVED' : 'SOFTWARE PURCHASE RECEIPT',
+    );
+  document.moveDown().font('Helvetica').fontSize(10).fillColor('#526970').text(printable(r.number));
+  document.moveDown(2);
+  const fields = [
+    ['Customer', r.buyer],
+    ['Package', r.package],
+    [
+      'Purchase type',
+      r.kind === 'lifetime'
+        ? 'One-time Lifetime purchase'
+        : r.kind === 'sms'
+          ? 'SMS credits'
+          : 'Subscription',
+    ],
+    ['Amount', money(r.amount)],
+    ['Date', String(r.date).slice(0, 10)],
+    ['Payment reference', r.reference],
+    ['Status', r.current_status || r.status],
+    ...(r.period_start ? [['Billing period', r.period_start + ' to ' + r.period_end]] : []),
+    ...(r.founding ? [['Customer status', 'Founding Customer']] : []),
+  ];
+  for (const [label, value] of fields) {
+    document.font('Helvetica-Bold').fillColor('#526970').text(label);
+    document
+      .moveDown(0.25)
+      .font('Helvetica')
+      .fontSize(12)
+      .fillColor('#102e35')
+      .text(printable(value));
+    document.moveDown(1);
+  }
+  document
+    .fontSize(10)
+    .fillColor('#526970')
+    .text(
+      r.kind === 'lifetime'
+        ? 'No recurring software subscription renewal. SMS top-ups are optional.'
+        : 'This receipt covers Nyumba software or SMS credits. It is separate from tenant rent receipts.',
+    );
+  if (r.mode === 'test')
+    document
+      .moveDown()
+      .text('This test transaction does not activate a real license or purchase real SMS credits.');
+  document.end();
+  return result;
+}

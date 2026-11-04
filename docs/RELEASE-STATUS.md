@@ -1,3 +1,9 @@
+# Plans, Billing and founding Lifetime — prepared 4 November 2026
+
+Implemented the dedicated landlord Plans & Billing page, backend prices/entitlements for Free/Plus/Pro/Lifetime, transactional first-100 founding reservations, owner-bound checkout identities, verified-provider notification interfaces, separate purchase receipts/history, monthly and purchased SMS balances, protected paid tenant portal/offline access and optional dashboard-only sponsor content. Additive schema migration 3 and archive columns preserve existing rent/tenant data. Reused authentication, offline sync, admin verification, styling and native Android 0.8 download support; no dependencies were added. All 125 automated tests and 49 Android compatibility checks passed, as did the production build and Cloudflare dry-run packaging. Desktop and phone-width layout review completed using synthetic records.
+
+**Not publicly deployed.** The attached implementation brief requires deployment approval. No real payment or SMS was sent. Live billing and SMS adapters/credentials are still missing; the checkout preview is isolated from real licenses/credits, and production test-result actions are disabled. Standard Lifetime pricing and SMS top-up pricing remain unset. See PLANS.md for integration contracts, operating rules and test instructions.
+
 # Plus/Pro offline entry and sync — 4 November 2026
 
 Published source commit `4c74495` to the existing private GitHub repository and Cloudflare Worker version `bbcb0a6f-e906-4ef1-ba99-de132da297e7`. All 11 hosted checks passed after the automatic encrypted backup completed recovery verification. Live JavaScript, offline worker, local font and Android 0.8 download were checked against the tested build; the private offline API rejects unauthenticated access. Physical-phone acceptance remains outstanding.

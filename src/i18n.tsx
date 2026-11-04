@@ -10,6 +10,7 @@ const words: Record<string, string> = {
   Receipts: 'Lisiiti',
   Reports: 'Alipoota',
   Settings: 'Enteekateeka',
+  'Plans & Billing': 'Enteekateeka n’okusasula',
   'Sign out': 'Fuluma',
   'Add property': 'Yongera ekizimbe',
   'Add tenant': 'Yongera omupangisa',

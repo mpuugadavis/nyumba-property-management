@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { hash, today } from './ledger.mjs';
 import { passwordHash, verifyPassword } from './auth.mjs';
 import { seal, unseal } from '../cloud/backup-format.mjs';
+import { planAccess } from './plan-policy.mjs';
 const fail = (m, s = 400) => Object.assign(new Error(m), { status: s });
 // Browsers cap persistent cookies. Renew this cookie on every valid request;
 // the server session itself is bounded by the tenancy, not an elapsed timer.
@@ -68,6 +69,11 @@ export class TenantPortal {
     return this.ongoing(id, owner) || this.graceEnd(id, owner) > Date.now();
   }
   checkAccess(id, owner) {
+    if (!planAccess(this.db, owner).tenant_portal)
+      throw fail(
+        'The landlord’s current plan does not include the tenant portal. Contact your landlord for receipts.',
+        403,
+      );
     this.checkTenant(id, owner);
     if (!this.canAccess(id, owner))
       throw fail(
@@ -159,7 +165,7 @@ export class TenantPortal {
     });
   }
   ensureFirst(owner, record) {
-    if (!this.available()) return record;
+    if (!this.available() || !planAccess(this.db, owner).tenant_portal) return record;
     const p = this.db.owned('payments', record.payment_id, owner),
       rental = this.db.owned('tenancies', p.tenancy_id, owner);
     if (
@@ -172,6 +178,7 @@ export class TenantPortal {
     return this.decorate(owner, record);
   }
   decorate(owner, record) {
+    if (!planAccess(this.db, owner).tenant_portal) return record;
     const a = this.db.one(
       'SELECT * FROM tenant_accounts WHERE first_receipt_id=? AND owner_id=?',
       record.id,
@@ -209,7 +216,8 @@ export class TenantPortal {
       owner,
     );
     return {
-      available: this.available(),
+      available: this.available() && planAccess(this.db, owner).tenant_portal,
+      plan_enabled: planAccess(this.db, owner).tenant_portal,
       active_tenancy: this.ongoing(id, owner),
       portal_access: this.canAccess(id, owner),
       portal_until:
@@ -338,6 +346,7 @@ export class TenantPortal {
     if (s) this.db.run('DELETE FROM tenant_sessions WHERE token_hash=?', s.token_hash);
   }
   receipt(session, id) {
+    this.checkAccess(session.tenant_id, session.owner_id);
     const row = this.db.one(
       'SELECT r.id FROM receipts r JOIN payments p ON p.id=r.payment_id JOIN tenancies n ON n.id=p.tenancy_id WHERE r.id=? AND r.owner_id=? AND p.owner_id=? AND n.owner_id=? AND n.tenant_id=?',
       id,
@@ -356,6 +365,7 @@ export class TenantPortal {
     return r;
   }
   history(session, query = {}) {
+    this.checkAccess(session.tenant_id, session.owner_id);
     const page = Number(query.page || 1);
     if (!Number.isInteger(page) || page < 1 || page > 100000) throw fail('Invalid page');
     const bindings = [session.tenant_id, session.owner_id, session.owner_id, session.owner_id];
