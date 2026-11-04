@@ -1,5 +1,7 @@
 # Plus/Pro offline entry and sync — 4 November 2026
 
+Published source commit `4c74495` to the existing private GitHub repository and Cloudflare Worker version `bbcb0a6f-e906-4ef1-ba99-de132da297e7`. All 11 hosted checks passed after the automatic encrypted backup completed recovery verification. Live JavaScript, offline worker, local font and Android 0.8 download were checked against the tested build; the private offline API rejects unauthenticated access. Physical-phone acceptance remains outstanding.
+
 Added an opt-in encrypted device workspace for properties, rooms, tenant assignments, rent received and deposit entries. Public shell/local fonts are cached for offline launch. Ordered owner-scoped commands sync idempotently, pause on changed financial/room context and retain pending entries on errors. Official receipts are issued after server acceptance. Device passphrases, encrypted backup/restore and stale-tab revision checks protect pending data. Free accounts cannot bootstrap or create offline sync records. Android 0.8 (code 9) adds encrypted backup saving and JSON/CSV picking with the existing signing identity. All 114 automated tests and 46 Android policy checks pass; the production build and signed APK verify successfully. See OFFLINE.md for setup, operating boundaries and physical-phone acceptance steps.
 
 # Nyumba Free, Plus and Pro — 4 November 2026
