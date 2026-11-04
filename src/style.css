@@ -3229,3 +3229,196 @@ td strong {
     flex-direction: column;
   }
 }
+
+/* Shared billing navigation and focused plan workspace. */
+.cycle-switch {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 4px;
+  border: 1px solid var(--border, #dfe6df);
+  border-radius: 9px;
+  background: var(--paper, #fff);
+  gap: 4px;
+}
+.cycle-switch button {
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 17px;
+  background: transparent;
+  color: var(--muted, #657473);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.cycle-switch button[aria-pressed='true'] {
+  background: #0f766e;
+  color: white;
+}
+.billing-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 26px;
+  overflow-x: auto;
+}
+.billing-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  padding: 15px 17px;
+  white-space: nowrap;
+  font-size: 13px;
+  box-shadow: none;
+}
+.billing-tabs button[aria-pressed='true'] {
+  border-bottom-color: var(--teal);
+  color: var(--teal);
+  font-weight: 700;
+}
+.billing-tabs button:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -3px;
+}
+.billing-section[hidden] {
+  display: none !important;
+}
+.billing-page > .panel-heading {
+  padding: 0 0 12px;
+}
+.billing-page .billing-explore {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+}
+.billing-plan-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 20px 0 28px;
+}
+.billing-plan-toolbar p {
+  margin: 0;
+  line-height: 1.7;
+}
+.billing-pending-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b18c50;
+}
+.billing-current {
+  padding: 32px !important;
+  border-radius: 14px;
+}
+.billing-current #current-plan {
+  font-family: Manrope, sans-serif;
+  font-size: 30px;
+  letter-spacing: -0.8px;
+}
+.billing-current .billing-facts {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 25px 0;
+  gap: 24px;
+  margin: 25px 0;
+}
+.billing-current .billing-facts > div {
+  padding: 0 22px 0 0;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+.billing-current .billing-facts > div:last-child {
+  border: 0;
+}
+.billing-current .billing-facts span {
+  font-size: 11px;
+}
+.billing-current .billing-facts strong {
+  font-family: Manrope, sans-serif;
+  font-size: 27px;
+  letter-spacing: -0.6px;
+}
+.workspace-plan-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 600;
+}
+.workspace-welcome {
+  border-radius: 14px;
+  padding: 32px;
+  background:
+    linear-gradient(90deg, #102e35 0%, #102e35f2 51%, #102e3580 100%),
+    url('/assets/nyumba-community.webp') center 43% / cover;
+  min-height: 180px;
+  margin-bottom: 27px;
+}
+.workspace-welcome h1 {
+  color: #fff;
+}
+.workspace-welcome .eyebrow {
+  color: #b7d5c0;
+}
+.workspace-welcome .muted {
+  color: #c5d3ce;
+}
+.workspace-welcome .date-pill {
+  background: #ffffff14;
+  color: #e5eee7;
+  border-color: #ffffff25;
+}
+:root[data-theme='dark'] .pricing-card {
+  background: #152331;
+}
+:root[data-theme='dark'] .workspace-welcome h1 {
+  color: white;
+}
+@media (max-width: 700px) {
+  .billing-plan-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .billing-current {
+    padding: 23px !important;
+  }
+  .billing-current .billing-facts {
+    gap: 24px 16px;
+  }
+  .billing-current .billing-facts > div {
+    border-right: 0;
+    padding: 0;
+  }
+  .billing-tabs {
+    margin-inline: -5px;
+  }
+  .billing-tabs button {
+    padding: 14px 12px;
+    font-size: 12px;
+  }
+  .workspace-welcome {
+    padding: 25px;
+    align-items: flex-start;
+    gap: 24px;
+  }
+  .workspace-welcome h1 {
+    font-size: 28px;
+  }
+  .workspace-plan-link {
+    display: none;
+  }
+}

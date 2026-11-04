@@ -731,7 +731,7 @@ function App() {
     Reports: 'Clarity behind the numbers.',
     Notifications: 'Stay one step ahead.',
     Settings: 'Your Nyumba account.',
-    'Plans & Billing': 'A plan for your properties.',
+    'Plans & Billing': 'Plans & Billing',
     Administration: 'Your system, at a glance.',
     Deposits: 'Deposits, clearly accounted for.',
     'Opening balances / import': 'Bring your existing records with you.',
@@ -964,6 +964,10 @@ function App() {
             <strong>{page}</strong>
           </div>
           <div className="top-right">
+            <button className="workspace-plan-link" onClick={() => setPage('Plans & Billing')}>
+              <CreditCard size={14} />
+              {d.subscription.name}
+            </button>
             <span className="country">
               <span /> Uganda · UGX
             </span>
@@ -978,7 +982,7 @@ function App() {
           </div>
         </header>
         <main>
-          <div className="page-heading">
+          <div className={page === 'Overview' ? 'page-heading workspace-welcome' : 'page-heading'}>
             <div>
               <span className="eyebrow">
                 {page === 'Overview'
@@ -1003,7 +1007,12 @@ function App() {
                   {d.today}
                 </span>
               )}
-              {!['Administration', 'Deposits', 'Opening balances / import'].includes(page) && (
+              {![
+                'Administration',
+                'Deposits',
+                'Opening balances / import',
+                'Plans & Billing',
+              ].includes(page) && (
                 <button
                   className="primary"
                   onClick={() =>

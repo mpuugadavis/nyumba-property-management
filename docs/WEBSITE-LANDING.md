@@ -1,3 +1,9 @@
+# Website and workspace refresh — 4 November 2026
+
+Restructured the public page around the Ugandan community image, cash-recording capabilities, a dedicated offline guide, shared monthly/annual plan comparison and a distinct Lifetime offer, followed by app installation and common questions. Removed the blanket Internet required labels: Plus/Pro/Lifetime support prepared offline entry; sign-in, initial setup and syncing need a connection, and official receipts follow sync. Plan cards are shared with the authenticated billing interface. Plans & Billing now uses separate Current plan, Explore plans, SMS credits and Billing history views; the landlord dashboard has a branded welcome panel and a direct current-plan shortcut. Colors/fonts, account controls, pricing and financial rules are preserved.
+
+Validation used synthetic landlord records: desktop review, 390 px public/workspace overflow checks, mobile menu, billing section switching and annual-price switching. Website/APK routing and billing regression checks: 13 passed. No new dependencies, live payment actions or customer-record changes were introduced. The existing Android 0.8 loads the shared interface online.
+
 # Current app download — 4 November 2026
 
 The landing page now serves the verified Android 0.8.0 APK (code 9), adding encrypted offline-backup saving and JSON/CSV document picking with the same signing certificate and package. The 0.7 URLs remain available. The current version is still the shared website interface and opens directly to the app. Earlier design/release notes below describe the initial landing release.

@@ -13,8 +13,10 @@ import {
   Smartphone,
   Users,
   X,
+  WifiOff,
 } from 'lucide-react';
 import './landing.css';
+import { PlanCards } from './plan-cards';
 
 const APK = '/downloads/nyumba-android-v0.8.0.apk';
 const LOGIN = '/?view=login';
@@ -31,6 +33,7 @@ function Brand() {
 export function LandingPage() {
   const [menu, setMenu] = useState(false);
   const [catalog, setCatalog] = useState<any>(null);
+  const [cycle, setCycle] = useState('monthly');
   useEffect(() => {
     void fetch('/api/plans')
       .then((r) => (r.ok ? r.json() : null))
@@ -106,7 +109,7 @@ export function LandingPage() {
               </a>
             </div>
             <p className="site-download-note">
-              Android 7+ <span>·</span> Free to download <span>·</span> Internet required
+              Android 7+ <span>·</span> Free to download <span>·</span> Offline access on paid plans
             </p>
             <div className="site-hero-assurance">
               <ShieldCheck size={18} />
@@ -145,6 +148,29 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+        <div className="site-capabilities site-container">
+          <div>
+            <ReceiptText />
+            <span>
+              <strong>Made for cash rent</strong>
+              <small>Record what you have already received.</small>
+            </span>
+          </div>
+          <div>
+            <WifiOff />
+            <span>
+              <strong>Keep working offline</strong>
+              <small>Prepare once on Plus, Pro or Lifetime.</small>
+            </span>
+          </div>
+          <div>
+            <Smartphone />
+            <span>
+              <strong>One account, wherever you work</strong>
+              <small>Move between your phone and the website.</small>
+            </span>
+          </div>
+        </div>
         <section className="site-purpose" id="why-nyumba">
           <div className="site-container">
             <div className="site-section-heading">
@@ -184,7 +210,8 @@ export function LandingPage() {
                 <h3>Give tenants clarity.</h3>
                 <p>
                   A private tenant account lets each tenant check their own profile, rent records
-                  and receipts, using a setup code from their landlord.
+                  and receipts, using a setup code from their landlord. Included with Plus, Pro and
+                  Lifetime.
                 </p>
               </article>
             </div>
@@ -232,6 +259,87 @@ export function LandingPage() {
             </li>
           </ol>
         </section>
+        <section className="site-offline site-container" id="offline">
+          <div>
+            <span className="site-eyebrow">
+              <WifiOff size={17} /> BUILT FOR DAYS WITHOUT A CONNECTION
+            </span>
+            <h2>Your work doesn’t have to stop when the internet does.</h2>
+            <p>
+              On Plus, Pro and Lifetime, save new tenant, property, rent and deposit entries on your
+              device. Reconnect and unlock your workspace to sync them with your online records.
+            </p>
+            <a className="site-text-link" href="#plans">
+              Find your plan <ArrowRight size={16} />
+            </a>
+          </div>
+          <ol>
+            <li>
+              <span>01</span>
+              <div>
+                <h3>Prepare while connected</h3>
+                <p>
+                  In Settings, prepare offline access on a trusted device and choose your offline
+                  passphrase.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span>02</span>
+              <div>
+                <h3>Record without internet</h3>
+                <p>Unlock the workspace and enter records. They stay encrypted on that device.</p>
+              </div>
+            </li>
+            <li>
+              <span>03</span>
+              <div>
+                <h3>Reconnect. Sync. Issue receipts.</h3>
+                <p>
+                  Sync while unlocked. Official numbered receipts and PDF downloads become available
+                  after syncing.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section className="site-purpose" id="plans">
+          <div className="site-container">
+            <div className="site-section-heading">
+              <p className="site-eyebrow">ROOM TO GROW</p>
+              <h2>A plan for your properties.</h2>
+              <p>Start with Nyumba Free. Choose an ad-free paid plan as your rentals grow.</p>
+            </div>
+            <div className="site-plan-toolbar">
+              <p>Start with the essentials. Choose more room when you need it.</p>
+              <div className="cycle-switch" aria-label="Billing period">
+                {['monthly', 'annual'].map((value) => (
+                  <button
+                    key={value}
+                    aria-pressed={cycle === value}
+                    onClick={() => setCycle(value)}
+                  >
+                    {value === 'monthly' ? 'Monthly' : 'Annually'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {catalog ? (
+              <PlanCards
+                plans={catalog.plans}
+                cycle={cycle}
+                founding={catalog.founding}
+                standardPrice={catalog.lifetime_standard_price}
+              />
+            ) : (
+              <p>Sign in to explore current plans and pricing.</p>
+            )}
+            <p className="site-pricing-note">
+              SMS delivery and software checkout are awaiting activation. Rent is paid directly to
+              your landlord, outside Nyumba.
+            </p>
+          </div>
+        </section>
         <section className="site-app-section" id="get-the-app">
           <div className="site-app-inner site-container">
             <div className="site-app-copy">
@@ -251,7 +359,13 @@ export function LandingPage() {
                 </span>
                 <ArrowDownIcon />
               </a>
-              <p className="site-app-requirements">Android 7 or newer · Internet required</p>
+              <p className="site-app-requirements">
+                Android 7 or newer · Connect once to prepare offline access
+              </p>
+              <p className="site-app-offline-note">
+                Offline entry is included with Plus, Pro and Lifetime. Sign-in, first setup and
+                syncing use an internet connection.
+              </p>
               <a className="site-app-web" href={LOGIN}>
                 Prefer a browser? Open Nyumba online <ArrowUpRight size={15} />
               </a>
@@ -301,53 +415,6 @@ export function LandingPage() {
             </div>
           </div>
         </section>
-        <section className="site-purpose" id="plans">
-          <div className="site-container">
-            <div className="site-section-heading">
-              <p className="site-eyebrow">ROOM TO GROW</p>
-              <h2>A plan for your properties.</h2>
-              <p>Start with Nyumba Free. Choose an ad-free paid plan as your rentals grow.</p>
-            </div>
-            <div className="site-feature-grid">
-              {catalog?.plans.map((p: any) => (
-                <article key={p.name}>
-                  <h3>{p.name}</h3>
-                  <p>
-                    {p.unit_limit === null
-                      ? 'Unlimited rental units.'
-                      : `Up to ${p.unit_limit} active units.`}{' '}
-                    Tenant records, cash rent records and receipts.{' '}
-                    {p.tenant_portal
-                      ? 'Tenant portal, offline entry and syncing. Ad-free.'
-                      : 'Basic analysis with limited dashboard ads.'}{' '}
-                    {p.monthly_sms} included SMS reminders monthly.
-                  </p>
-                  <strong>
-                    {p.name === 'Nyumba Lifetime' && catalog.founding.remaining === 0
-                      ? catalog.founding.issued < 100
-                        ? 'Founding slots currently reserved'
-                        : catalog.lifetime_standard_price
-                          ? 'UGX ' +
-                            catalog.lifetime_standard_price.toLocaleString('en-UG') +
-                            ' · one time'
-                          : 'Founding allocation full'
-                      : p.price}
-                  </strong>
-                  {p.annual_price > 0 && (
-                    <p>UGX {p.annual_price.toLocaleString('en-UG')} annually</p>
-                  )}
-                  {p.name === 'Nyumba Lifetime' && (
-                    <p>
-                      One-time founding offer for the first 100 confirmed purchases. No recurring
-                      software subscription.
-                    </p>
-                  )}
-                </article>
-              ))}
-              {!catalog && <p>Sign in to explore Nyumba’s current plans and pricing.</p>}
-            </div>
-          </div>
-        </section>
         <section className="site-faq site-container" id="questions">
           <div>
             <p className="site-eyebrow">A FEW THINGS TO KNOW</p>
@@ -374,8 +441,19 @@ export function LandingPage() {
               <p>
                 Download the APK from this page on your Android phone, then open the downloaded
                 file. If your phone asks, allow your browser to install Nyumba. Install over your
-                existing Nyumba app to keep its saved sign-in settings. The app needs internet to
-                reach your online records.
+                existing Nyumba app to keep its saved sign-in settings. Connect for sign-in and
+                first setup. Plus, Pro and Lifetime include offline entry once you prepare the
+                device in Settings.
+              </p>
+            </details>
+            <details>
+              <summary>Can I use Nyumba without internet?</summary>
+              <p>
+                Yes, with Plus, Pro or Lifetime. While connected, go to Settings → Offline workspace
+                → Prepare offline access. Unlock it to enter records offline. Reconnect and keep the
+                workspace unlocked to sync. Official receipts are issued after syncing; ID uploads,
+                account changes and printing still need a connection. Nyumba Free uses the online
+                workspace.
               </p>
             </details>
             <details>

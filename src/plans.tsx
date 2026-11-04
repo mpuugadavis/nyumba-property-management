@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, RefreshCw, ShieldCheck, MessageSquare, ReceiptText } from 'lucide-react';
-import { t as tr } from './i18n';
+import { PlanCards } from './plan-cards';
 type Row = Record<string, any>;
 const money = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n);
 async function billing(path = '', body?: Row) {
@@ -31,7 +31,8 @@ export function PlansBilling({
     [notice, setNotice] = useState(''),
     [choice, setChoice] = useState<Row | null>(null),
     [cycle, setCycle] = useState('monthly'),
-    [key, setKey] = useState(crypto.randomUUID());
+    [key, setKey] = useState(crypto.randomUUID()),
+    [tab, setTab] = useState('current');
   async function load() {
     setData(await billing());
   }
@@ -55,6 +56,7 @@ export function PlansBilling({
     (c: Row) => c.status === 'reserved' && c.expires_at > Date.now(),
   );
   function choose(p: Row, kind: string) {
+    setTab('plans');
     setChoice({ ...p, kind });
     setKey(crypto.randomUUID());
     setNotice('');
@@ -90,7 +92,33 @@ export function PlansBilling({
         <p role="status">Loading Plans &amp; Billing…</p>
       ) : (
         <>
-          <section className="panel billing-section" aria-labelledby="current-plan">
+          <nav className="billing-tabs" aria-label="Billing sections">
+            {[
+              ['current', 'Current plan'],
+              ['plans', 'Explore plans'],
+              ['sms', 'SMS credits'],
+              ['history', 'Billing history'],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                aria-pressed={tab === id}
+                onClick={() => {
+                  setTab(id);
+                  setError('');
+                }}
+              >
+                {label}
+                {id === 'plans' && active && (
+                  <span className="billing-pending-dot" aria-label="Pending checkout" />
+                )}
+              </button>
+            ))}
+          </nav>
+          <section
+            className="panel billing-section billing-current"
+            hidden={tab !== 'current'}
+            aria-labelledby="current-plan"
+          >
             <span className="eyebrow">CURRENT PLAN</span>
             <div className="panel-heading">
               <h2 id="current-plan">{access.name}</h2>
@@ -153,104 +181,41 @@ export function PlansBilling({
                 Upgrade or archive unused units before adding more.
               </p>
             )}
-            <a className="link" href="#explore-nyumba-plans">
+            <button className="primary" onClick={() => setTab('plans')}>
               Explore plans
-            </a>
+            </button>
           </section>
-          <section className="panel billing-section" id="explore-nyumba-plans">
+          <section
+            className="panel billing-section billing-explore"
+            hidden={tab !== 'plans'}
+            id="explore-nyumba-plans"
+          >
             <span className="eyebrow">EXPLORE PLANS</span>
-            <h2>A plan for your properties.</h2>
-            <div className="billing-cycle">
-              <label>
-                Subscription billing{' '}
-                <select value={cycle} onChange={(e) => setCycle(e.target.value)}>
-                  <option value="monthly">Monthly</option>
-                  <option value="annual">Annually</option>
-                </select>
-              </label>
-            </div>
-            <div className="plan-grid">
-              {access.plans.map((p: Row) => {
-                const lifetime = p.name === 'Nyumba Lifetime',
-                  isFree = p.name === 'Nyumba Free';
-                const available =
-                  !lifetime ||
-                  data.founding.remaining > 0 ||
-                  (data.founding.issued === 100 && data.lifetime_standard_price);
-                return (
-                  <article
-                    className={'plan-card' + (access.name === p.name ? ' current' : '')}
-                    key={p.name}
+            <h2>Choose your Nyumba plan.</h2>
+            <div className="billing-plan-toolbar">
+              <p className="muted">Choose the space and flexibility your rentals need.</p>
+              <div className="cycle-switch" aria-label="Billing period">
+                {['monthly', 'annual'].map((value) => (
+                  <button
+                    key={value}
+                    aria-pressed={cycle === value}
+                    onClick={() => setCycle(value)}
                   >
-                    <h3>{p.name}</h3>
-                    <p>
-                      {p.unit_limit === null
-                        ? 'Unlimited rental units'
-                        : `Up to ${p.unit_limit} active units`}
-                    </p>
-                    <strong>
-                      {isFree
-                        ? 'UGX 0 · forever'
-                        : lifetime
-                          ? money(
-                              data.founding.remaining > 0
-                                ? p.one_time_price
-                                : data.lifetime_standard_price || p.one_time_price,
-                            ) + ' · one time'
-                          : money(cycle === 'annual' ? p.annual_price : p.monthly_price) +
-                            (cycle === 'annual' ? ' / year' : ' / month')}
-                    </strong>
-                    <ul>
-                      <li>Tenant records, cash rent records and receipts</li>
-                      <li>{p.monthly_sms} monthly SMS reminders</li>
-                      {p.tenant_portal && <li>Tenant portal</li>}
-                      {p.offline_enabled && <li>Offline entry and later syncing</li>}
-                      <li>{p.ad_free ? 'Ad-free' : 'Limited dashboard advertisements'}</li>
-                    </ul>
-                    {lifetime && (
-                      <p className="muted">
-                        {data.founding.remaining > 0
-                          ? `${data.founding.remaining} of 100 founding licenses currently available. Only confirmed payments count as purchases.`
-                          : data.founding.issued < 100
-                            ? 'Founding slots are temporarily reserved. Check again after pending checkouts finish or expire.'
-                            : data.lifetime_standard_price
-                              ? 'Standard Lifetime offer.'
-                              : 'Founding allocation is full. New Lifetime purchases are closed until standard pricing is set.'}
-                      </p>
-                    )}
-                    {access.name === p.name ? (
-                      <>
-                        <span className="eyebrow">CURRENT PLAN</span>
-                        {!isFree && !lifetime && (
-                          <p>
-                            <button
-                              className="secondary"
-                              disabled={busy || !!active}
-                              onClick={() => choose(p, 'subscription')}
-                            >
-                              {data.checkout_mode === 'test' ? 'Preview renewal' : 'Renew plan'}
-                            </button>
-                          </p>
-                        )}
-                      </>
-                    ) : (
-                      !isFree &&
-                      access.name !== 'Nyumba Lifetime' && (
-                        <button
-                          className="secondary"
-                          disabled={busy || !!active || !available}
-                          onClick={() => choose(p, lifetime ? 'lifetime' : 'subscription')}
-                        >
-                          {data.checkout_mode === 'test'
-                            ? 'Preview checkout'
-                            : 'Choose ' + p.name.replace('Nyumba ', '')}
-                        </button>
-                      )
-                    )}
-                  </article>
-                );
-              })}
+                    {value === 'monthly' ? 'Monthly' : 'Annually'}
+                  </button>
+                ))}
+              </div>
             </div>
+            <PlanCards
+              plans={access.plans}
+              cycle={cycle}
+              founding={data.founding}
+              standardPrice={data.lifetime_standard_price}
+              currentPlan={access.name}
+              onChoose={choose}
+              disabled={busy || !!active}
+              preview={data.checkout_mode === 'test'}
+            />
             {data.checkout_mode === 'test' && (
               <p className="notice">
                 Online billing is not connected yet. Checkout previews do not charge money or
@@ -394,7 +359,7 @@ export function PlansBilling({
               </p>
             )}
           </section>
-          <section className="panel billing-section">
+          <section className="panel billing-section" hidden={tab !== 'sms'}>
             <span className="eyebrow">SMS CREDITS</span>
             <h2>
               <MessageSquare size={20} /> Rent reminders
@@ -528,7 +493,7 @@ export function PlansBilling({
               ))
             )}
           </section>
-          <section className="panel billing-section">
+          <section className="panel billing-section" hidden={tab !== 'history'}>
             <span className="eyebrow">BILLING HISTORY</span>
             <h2>
               <ReceiptText size={20} /> Software purchases
