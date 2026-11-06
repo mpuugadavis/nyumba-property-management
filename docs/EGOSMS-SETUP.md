@@ -63,6 +63,26 @@ The adapter is automatically wired into both local and Cloudflare servers.
 
 ## Activation checks still required
 
+The verified administrator dashboard includes SMS demand and margin planning.
+It compares total unsuspended landlord allowances with the greater of trailing
+30-day accepted usage or the last seven days projected over 30 days, adds
+outstanding purchased commitments/pending purchased sends, and applies a 20%
+capacity buffer. Purchased commitments for suspended accounts are retained.
+The supplier unit cost defaults to an **estimate** of UGX 35 and is editable for
+each calculation; it is not a live tariff quote. Funding budget is before
+subtracting the existing provider wallet. Wallet balances are displayed as
+reported; currency/units must be confirmed with EgoSMS before comparison.
+
+The Balance API check uses the existing protected credentials, fixed HTTPS
+endpoint, bounded response/timeout and a one-minute cache. It sends no SMS.
+Only a verified administrator can view this report. Package and verified-sales
+margins are estimates before merchant fees, tax, refunds and operating costs;
+they are not payouts or spendable profit. Customer payments, automatic provider
+wallet funding and profit payouts remain disconnected. Public EgoSMS documentation
+describes sending, balance inquiry and delivery reports, with wallet funding
+through its Payments Center; automated funding requires a documented supplier
+agreement/API and a separate merchant-payment integration before implementation.
+
 Automated tests use synthetic responses and send no SMS. Before declaring live
 SMS ready: finish account/KYC, save secrets, confirm sender and balance, authorize
 one test to a number you control, then verify provider acceptance and actual

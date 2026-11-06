@@ -30,7 +30,7 @@ export function smsSegments(text) {
 }
 
 export function rentReminder(name, due) {
-  // Keep names readable and one GSM segment even for long names or pasted punctuation.
+  // Keep names readable; Billing accounts for messages spanning multiple segments.
   const recipient =
     String(name || '')
       .normalize('NFKD')
@@ -53,6 +53,51 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
     return null;
   return {
     name: 'EgoSMS',
+    async balance() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetcher(endpoint, {
+          method: 'POST',
+          redirect: 'error',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ method: 'Balance', userdata: { username, password } }),
+        });
+        if (!response.ok || !response.body) return { status: 'unavailable' };
+        const reader = response.body.getReader();
+        let content = '',
+          bytes = 0;
+        const decoder = new TextDecoder();
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            bytes += chunk.value.byteLength;
+            if (bytes > 16384) {
+              await reader.cancel();
+              return { status: 'unavailable' };
+            }
+            content += decoder.decode(chunk.value, { stream: true });
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        const result = JSON.parse(content + decoder.decode());
+        if (
+          result?.Status === 'OK' &&
+          typeof result.Balance === 'number' &&
+          Number.isFinite(result.Balance) &&
+          result.Balance >= 0
+        )
+          return { status: 'ok', balance: result.Balance, checked_at: new Date().toISOString() };
+        return { status: result?.Status === 'Failed' ? 'rejected' : 'unavailable' };
+      } catch {
+        return { status: 'unavailable' };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     async send({ to, text }) {
       // Segment accounting is reserved securely by Billing before this request.
       if (

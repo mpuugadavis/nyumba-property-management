@@ -10,6 +10,7 @@ import { planAccess, getPlans } from '../backend/plan-policy.mjs';
 import { createApp } from '../backend/server.mjs';
 import { TenantPortal } from '../backend/tenant-portal.mjs';
 import { TenantLifecycle } from '../backend/tenant-lifecycle.mjs';
+import { smsOperations } from '../backend/sms-operations.mjs';
 const provider = {
   name: 'fixture-payments',
   methods: ['Synthetic fixture'],
@@ -287,6 +288,56 @@ function dueTenant(db, id = 'a') {
     start_date: today(),
   }).id;
 }
+
+test('admin SMS demand covers allowances, purchased commitments and buffer without transferring money', async () => {
+  let checks = 0;
+  const { db, b } = fixture({
+    smsProvider: {
+      async send() {
+        return { status: 'sent', id: 'accepted' };
+      },
+      async balance() {
+        checks++;
+        return { status: 'ok', balance: 3500 };
+      },
+    },
+  });
+  try {
+    createApp(db, null, { env: {} }); // Initialize the existing administration schema.
+    plan(db, 'a', 'Nyumba Plus');
+    plan(db, 'b', 'Nyumba Pro');
+    const tenant = dueTenant(db);
+    const purchase = await b.checkout('a', request('sms', 'starter'));
+    verified(b, purchase);
+    await b.sendReminder('a', { tenant_id: tenant, request_key: randomUUID() });
+    const access = { isAdmin: () => false, isSuspended: () => false };
+    const report = await smsOperations(db, b, access, 35);
+    assert.equal(report.monthly_allowance, 45);
+    assert.equal(report.monthly_remaining, 44);
+    assert.equal(report.purchased_remaining, 20);
+    assert.equal(report.accepted_last30, 1);
+    assert.equal(report.capacity_target, 78);
+    assert.equal(report.estimated_wallet_budget, 2730);
+    assert.equal(report.wallet.balance, 3500);
+    assert.equal(report.automatic_supplier_funding, false);
+    assert.equal(report.verified_topup_revenue, 1000);
+    assert.equal(report.estimated_sales_margin, 300);
+    assert.equal(report.packages.find((p) => p.id === 'bulk').estimated_margin, 1500);
+    await smsOperations(db, b, access, 35);
+    assert.equal(checks, 1);
+    const limited = await smsOperations(
+      db,
+      b,
+      { isAdmin: () => false, isSuspended: (id) => id === 'b' },
+      35,
+    );
+    assert.equal(limited.monthly_allowance, 15);
+    assert.equal(JSON.stringify(report).includes('example.test'), false);
+    await assert.rejects(smsOperations(db, b, access, NaN), /estimated SMS cost/);
+  } finally {
+    db.db.close();
+  }
+});
 test('SMS packages, subscription-cycle allowances, multipart reservations and verified purchases remain owner scoped', async () => {
   let sends = 0;
   const { db, b } = fixture({

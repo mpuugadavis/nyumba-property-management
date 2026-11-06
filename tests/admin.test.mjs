@@ -63,6 +63,7 @@ test('admin HTTP routes deny guests and ordinary landlords and enforce session-b
     });
   try {
     assert.equal((await call('admin/overview')).status, 401);
+    assert.equal((await call('admin/sms')).status, 401);
     const register = async (email) => {
       const r = await call('register', '', {
         email,
@@ -76,8 +77,10 @@ test('admin HTTP routes deny guests and ordinary landlords and enforce session-b
     const admin = await register('admin@example.test'),
       other = await register('other@example.test');
     assert.equal((await call('admin/overview', other)).status, 403);
+    assert.equal((await call('admin/sms', other)).status, 403);
     assert.equal((await call('admin/challenge', other, {})).status, 403);
     assert.equal((await call('admin/overview', admin)).status, 403);
+    assert.equal((await call('admin/sms', admin)).status, 403);
     assert.equal((await call('admin/challenge', admin, {})).status, 200);
     const code = mail.at(-1).text.match(/\b\d{8}\b/)[0];
     const token = server.accounts.createSession(
@@ -88,6 +91,9 @@ test('admin HTTP routes deny guests and ordinary landlords and enforce session-b
     const response = await call('admin/overview', admin);
     assert.equal(response.status, 200);
     assert.equal((await response.json()).landlords, 1);
+    const sms = await call('admin/sms', admin);
+    assert.equal(sms.status, 200);
+    assert.equal((await sms.json()).automatic_supplier_funding, false);
     await call('logout', admin, {});
     assert.equal((await call('admin/overview', admin)).status, 401);
   } finally {

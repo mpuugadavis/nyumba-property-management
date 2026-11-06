@@ -1,3 +1,14 @@
+# Administrator SMS capacity and margins — 6 November 2026
+
+Added a verified-admin-only SMS demand panel, adjustable cost estimates, 20%
+capacity buffer, retained purchased-credit commitments, package/verified-sales
+margin estimates and a bounded/cached EgoSMS Balance API inquiry. Reused existing
+provider secrets, credit/subscription ledgers and administrator verification.
+All 22 focused provider/billing/admin tests passed. Customer collections,
+automatic supplier purchases and payouts remain disconnected: the owner has no
+merchant account/reseller agreement and public provider docs do not establish an
+automatic top-up/split-payment API. No money transfer or SMS test was performed.
+
 # SMS packages and billing-cycle balances — 6 November 2026
 
 Reused existing billing, verified-payment, SMS, subscription and audit components.

@@ -357,6 +357,164 @@ function LandlordDirectory({
     </section>
   );
 }
+function AdminSms() {
+  const [data, setData] = useState<Row | null>(null),
+    [cost, setCost] = useState('35'),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  async function load() {
+    setBusy(true);
+    setError('');
+    try {
+      setData(await request('admin/sms?unit_cost=' + encodeURIComponent(cost)));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  const cash = (value: number) => 'UGX ' + number(value);
+  return (
+    <section id="admin-sms" className="panel admin-section">
+      <div className="panel-heading">
+        <div>
+          <h2>SMS demand & margins</h2>
+          <p className="muted">System-wide capacity planning and supplier wallet monitoring.</p>
+        </div>
+      </div>
+      <form
+        className="business-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void load();
+        }}
+      >
+        <label>
+          Estimated supplier cost per SMS (UGX)
+          <input
+            type="number"
+            min="0.01"
+            max="100000"
+            step="0.01"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+            required
+          />
+        </label>
+        <button className="secondary" disabled={busy}>
+          {busy ? 'Checking…' : 'Calculate & refresh'}
+        </button>
+      </form>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {data && (
+        <>
+          <div className="billing-facts">
+            <div>
+              <span>Recommended SMS capacity</span>
+              <strong>{number(data.capacity_target)} SMS</strong>
+            </div>
+            <div>
+              <span>Estimated funding budget</span>
+              <strong>{cash(data.estimated_wallet_budget)}</strong>
+            </div>
+            <div>
+              <span>Monthly included commitments</span>
+              <strong>{number(data.monthly_allowance)} SMS</strong>
+            </div>
+            <div>
+              <span>Purchased credits still owed</span>
+              <strong>{number(data.purchased_remaining)} SMS</strong>
+            </div>
+            <div>
+              <span>Accepted in last 30 days</span>
+              <strong>{number(data.accepted_last30)} SMS</strong>
+            </div>
+            <div>
+              <span>Usage forecast for next 30 days</span>
+              <strong>{number(data.forecast_next30)} SMS</strong>
+            </div>
+          </div>
+          <p className="muted">
+            {number(data.active_landlords)} active landlord accounts ·{' '}
+            {number(data.current_tenants)} current tenant assignments · {number(data.reserved)}{' '}
+            reserved credits.
+          </p>
+          <p className="muted">
+            The target covers the larger of monthly allowances or recent usage projected over 30
+            days, plus outstanding purchased credits and their pending sends, with a 20% buffer. It
+            is a capacity estimate, not a purchase order. The budget is before subtracting your
+            existing supplier wallet. Confirm the current supplier rate before funding.
+          </p>
+          <p>
+            <strong>EgoSMS wallet: </strong>
+            {data.wallet.status === 'ok'
+              ? number(data.wallet.balance)
+              : data.wallet.status === 'rejected'
+                ? 'Connection rejected—check API credentials'
+                : data.wallet.status === 'not_configured'
+                  ? 'Not configured'
+                  : 'Unable to check right now'}
+          </p>
+          {data.wallet.status === 'ok' && (
+            <p className="muted">
+              Balance as reported by EgoSMS. Confirm its currency/units in your EgoSMS account
+              before comparing it with the estimated UGX budget. Checked{' '}
+              {date(data.wallet.checked_at)}.
+            </p>
+          )}
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Package</th>
+                  <th>SMS</th>
+                  <th>Customer price</th>
+                  <th>Estimated SMS cost</th>
+                  <th>Margin before fees</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.packages.map((p: Row) => (
+                  <tr key={p.id}>
+                    <td>{p.name}</td>
+                    <td>{number(p.credits)}</td>
+                    <td>{cash(p.price)}</td>
+                    <td>{cash(p.estimated_supplier_cost)}</td>
+                    <td className={p.estimated_margin < 0 ? 'error' : ''}>
+                      {cash(p.estimated_margin)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Verified top-up sales: <strong>{cash(data.verified_topup_revenue)}</strong> · Estimated
+            sales margin before fees: <strong>{cash(data.estimated_sales_margin)}</strong>
+          </p>
+          <p className="notice">
+            {data.payments_connected
+              ? 'Customer payment processing is connected.'
+              : 'Customer payments are not connected.'}{' '}
+            Automatic EgoSMS funding and margin payouts are not connected. No money is transferred
+            by this calculation. Margins exclude payment fees, taxes and other costs.
+          </p>
+          <a className="secondary" href="https://comms.egosms.co/" target="_blank" rel="noreferrer">
+            Open EgoSMS to fund wallet
+          </a>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => void } = {}) {
   const [status, setStatus] = useState<Row | null>(null),
     [data, setData] = useState<Row | null>(null);
@@ -575,6 +733,7 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
             <a href="#admin-health">Health & backups</a>
             <a href="#admin-accounts">Landlord accounts</a>
             <a href="#admin-subscriptions">Subscriptions</a>
+            <a href="#admin-sms">SMS demand</a>
             <a href="#admin-recovery">Account recovery</a>
             <a href="#admin-activity">Activity</a>
           </nav>
@@ -780,6 +939,7 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
           <div id="admin-subscriptions">
             <SubscriptionTracking />
           </div>
+          <AdminSms key={data.generated_at} />
           <details id="admin-recovery" className="panel admin-section" style={{ marginBottom: 24 }}>
             <summary>Administrator account recovery and email settings</summary>
             <AdminRecoverySettings />

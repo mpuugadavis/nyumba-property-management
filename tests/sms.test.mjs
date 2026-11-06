@@ -33,6 +33,33 @@ const message = {
   idempotencyKey: 'fixture',
 };
 
+test('EgoSMS wallet inquiry authenticates without sending SMS and redacts failed responses', async () => {
+  const sms = configuredSms(env, {
+    fetcher: async (url, options) => {
+      assert.equal(url, 'https://comms.egosms.co/api/v1/json/');
+      assert.equal(options.redirect, 'error');
+      assert.deepEqual(JSON.parse(options.body), {
+        method: 'Balance',
+        userdata: { username: 'fixture-user', password: 'fixture-secret' },
+      });
+      return Response.json({ Status: 'OK', Balance: 2700.5 });
+    },
+  });
+  const result = await sms.balance();
+  assert.equal(result.status, 'ok');
+  assert.equal(result.balance, 2700.5);
+  for (const reply of [
+    { Status: 'Failed', Message: 'fixture-secret' },
+    { Status: 'OK', Balance: -1 },
+    { Status: 'OK', Balance: '2700' },
+  ]) {
+    const failing = configuredSms(env, { fetcher: async () => Response.json(reply) });
+    const value = await failing.balance();
+    assert.notEqual(value.status, 'ok');
+    assert.equal(JSON.stringify(value).includes('fixture-secret'), false);
+  }
+});
+
 test('EgoSMS stays disabled with missing credentials or invalid configuration', () => {
   for (const patch of [
     { SMS_ENABLED: 'false' },

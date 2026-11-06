@@ -15,6 +15,7 @@ import { Subscriptions } from './subscriptions.mjs';
 import { OfflineRecords } from './offline.mjs';
 import { Billing } from './billing.mjs';
 import { configuredSms } from './sms.mjs';
+import { smsOperations } from './sms-operations.mjs';
 import { getPlans, billingConfig } from './plan-policy.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
@@ -438,7 +439,8 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(await tenantPortal.regenerate(session, portalRoute[1], body, ip));
       dateContext = { owner, path, body };
       if (path === '/api/billing' && req.method === 'GET') return reply(billing.overview(owner));
-      if (path === '/api/billing/sms' && req.method === 'GET') return reply(billing.smsBalance(owner));
+      if (path === '/api/billing/sms' && req.method === 'GET')
+        return reply(billing.smsBalance(owner));
       if (path === '/api/billing/checkouts' && req.method === 'POST') {
         accounts.limit('billing-checkout', ip, owner);
         return reply(await billing.checkout(owner, body), 201);
@@ -508,6 +510,20 @@ export function createApp(ledger, frontend, options = {}) {
       }
       if (path === '/api/admin/status' && req.method === 'GET')
         return reply(administration.status(session));
+      if (path === '/api/admin/sms' && req.method === 'GET') {
+        administration.requireVerified(session);
+        return reply(
+          await smsOperations(
+            ledger,
+            billing,
+            {
+              isAdmin: (id) => administration.isAdmin(id),
+              isSuspended: (id) => accounts.isSuspended(id),
+            },
+            Number(url.searchParams.get('unit_cost') || env.SMS_ESTIMATED_UNIT_COST_UGX || 35),
+          ),
+        );
+      }
       if (path === '/api/admin/billing/config' && req.method === 'POST') {
         await administration.requirePassword(session, body.password, ip);
         const result = ledger.transaction(() => {
