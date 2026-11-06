@@ -1,3 +1,7 @@
+# Monthly rent collections — published 6 November 2026
+
+Reports now provides a calendar-month selector and a prominent actual-rent-collected total, valid receipt count and distinct units with collections. Cash follows its received date, including advances; deposits, vacant-unit estimates and corrected originals are excluded. Current occupancy is explicitly separate from historical collection dates. Property/tenant filters and PDF/CSV exports remain available. All 126 tests and the production build pass. Source `dbe25ed`, Worker `24772fb9-d950-4286-afa7-59ab5859446a`. See MONTHLY-COLLECTIONS.md. No production financial entries were created or changed.
+
 # Shared interface cleanup — published 6 November 2026
 
 Cleaned landlord, tenant and administrator interfaces while retaining the existing brand and shared Android renderer. Corrected tenant-grid gaps, improved forms/cards/text contrast and phone layouts, simplified page headings and repeated actions, organized administrator section navigation, corrected offline-plan wording and kept the receipt watermark on one line. Source `e393b04`, Worker `ef2bb349-d3e5-47a8-bbab-2e26f4c8f43c`. The full suite passed 125 tests; seven final focused tests, production build and Cloud packaging passed. All 11 hosted checks and live frontend/APK/offline file comparisons passed. See VISUAL-REVIEW-2026-11-06.md for reviewed screens, limits and evidence, and READINESS-REVIEW-2026-11-06.md for remaining operational work. No new APK, paid service or customer-data change.
