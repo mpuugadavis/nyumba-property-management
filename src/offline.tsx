@@ -188,7 +188,7 @@ export function OfflineHub({ user, subscription, onSynced }: any) {
   }
   return (
     <section className={user ? 'panel admin-section offline-hub' : 'offline-shell offline-hub'}>
-      <span className="eyebrow">NYUMBA PLUS & PRO</span>
+      <span className="eyebrow">PLUS · PRO · LIFETIME</span>
       <h2>Offline workspace</h2>
       <p>
         Save entries on this device without internet, then sync them to your landlord account.

@@ -30,8 +30,12 @@ export function TenantDeletion({
     }
   }
   return (
-    <div className="tenant-deletion">
-      <button className="link" onClick={() => setOpen(!open)}>
+    <div className={open ? 'tenant-deletion is-open' : 'tenant-deletion'}>
+      <button
+        className={tenant.lifecycle === 'active' ? 'link danger-text' : 'link'}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {tenant.lifecycle === 'active'
           ? 'Delete tenant'
           : tenant.lifecycle === 'archived'

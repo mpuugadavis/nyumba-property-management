@@ -2371,6 +2371,7 @@ td strong {
 }
 .receipt::before {
   content: 'Nyumba';
+  white-space: nowrap;
   position: absolute;
   top: 38%;
   left: 50%;

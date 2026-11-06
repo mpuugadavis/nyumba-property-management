@@ -28,6 +28,7 @@ import {
   CreditCard,
 } from 'lucide-react';
 import './style.css';
+import './interface.css';
 import { LandingPage } from './landing';
 import { PlansBilling, SponsorPlacement } from './plans';
 import { OfflineHub } from './offline';
@@ -724,17 +725,29 @@ function App() {
     .sort((a, b) => a.due.localeCompare(b.due));
   const heading: Row = {
     Overview: 'Your properties, at a glance.',
-    Properties: 'Good places. Well managed.',
-    Tenants: 'The people who call it home.',
-    'Rent records': 'Every shilling accounted for.',
-    Receipts: 'A record you can rely on.',
-    Reports: 'Clarity behind the numbers.',
-    Notifications: 'Stay one step ahead.',
-    Settings: 'Your Nyumba account.',
+    Properties: 'Properties',
+    Tenants: 'Tenants',
+    'Rent records': 'Rent records',
+    Receipts: 'Receipts',
+    Reports: 'Reports',
+    Notifications: 'Notifications',
+    Settings: 'Settings',
     'Plans & Billing': 'Plans & Billing',
     Administration: 'Your system, at a glance.',
-    Deposits: 'Deposits, clearly accounted for.',
-    'Opening balances / import': 'Bring your existing records with you.',
+    Deposits: 'Deposits',
+    'Opening balances / import': 'Opening balances & imports',
+  };
+  const descriptions: Row = {
+    Properties: 'Manage your properties, units and monthly rent rates.',
+    Tenants: 'Keep tenant details, rental arrangements and balances together.',
+    'Rent records': 'Review cash received and the rental periods it covers.',
+    Receipts: 'Find, download and share your saved rent receipts.',
+    Reports: 'Review rent income, balances and tenant statements.',
+    Notifications: 'Review upcoming rent dates and items that need attention.',
+    Settings: 'Manage your account, appearance, printing and offline access.',
+    Deposits: 'Record deposits held, adjustments and amounts returned.',
+    'Opening balances / import': 'Bring existing tenants and balances into Nyumba.',
+    'Plans & Billing': 'Manage your plan, allowances and subscription history.',
   };
   const paymentRows = (rows: Row[]) => (
     <div className="table-wrap">
@@ -959,7 +972,7 @@ function App() {
             >
               <Menu size={20} />
             </button>
-            {tr('My properties')}
+            <span className="breadcrumb-root">{tr('My properties')}</span>
             <ChevronRight size={14} />
             <strong>{page}</strong>
           </div>
@@ -997,7 +1010,7 @@ function App() {
                   ? 'A little clarity for everything you’re building.'
                   : page === 'Administration'
                     ? 'Monitor landlord accounts, service health and performance.'
-                    : `Manage your ${page.toLowerCase()} with confidence.`}
+                    : descriptions[page]}
               </p>
             </div>
             <div className="heading-actions">
@@ -1007,12 +1020,7 @@ function App() {
                   {d.today}
                 </span>
               )}
-              {![
-                'Administration',
-                'Deposits',
-                'Opening balances / import',
-                'Plans & Billing',
-              ].includes(page) && (
+              {['Overview', 'Properties', 'Tenants', 'Rent records'].includes(page) && (
                 <button
                   className="primary"
                   onClick={() =>
@@ -1199,7 +1207,11 @@ function App() {
             <>
               <div className="section-toolbar">
                 <p>
-                  {d.properties.filter((p) => !p.deleted_at).length} properties ·{' '}
+                  {d.properties.filter((p) => !p.deleted_at).length}{' '}
+                  {d.properties.filter((p) => !p.deleted_at).length === 1
+                    ? 'property'
+                    : 'properties'}{' '}
+                  ·{' '}
                   {
                     d.units.filter(
                       (u) => !d.properties.find((p) => p.id === u.property_id)?.deleted_at,
@@ -1229,6 +1241,11 @@ function App() {
                       <div className="property-content">
                         <div className="entity-heading">
                           <h2>{p.name}</h2>
+                        </div>
+                        <p className="muted property-address">
+                          {p.address} · {p.district}
+                        </p>
+                        <div className="property-actions">
                           <button className="link" onClick={() => openEditor('properties', p)}>
                             {tr('Edit property')}
                           </button>
@@ -1242,7 +1259,7 @@ function App() {
                             Add numbered units
                           </button>
                           <button
-                            className="link"
+                            className="link danger-text"
                             onClick={() => {
                               open('Delete property');
                               setEditItem(p);
@@ -1254,9 +1271,6 @@ function App() {
                         {Boolean(p.archived) && (
                           <span className="badge warning">{tr('Archived')}</span>
                         )}
-                        <p className="muted">
-                          {p.address} · {p.district}
-                        </p>
                         <div className="unit-list">
                           {d.units
                             .filter((u) => u.property_id === p.id)
@@ -1313,7 +1327,16 @@ function App() {
           )}
           {page === 'Tenants' && (
             <>
-              <div className="heading-actions" style={{ flexWrap: 'wrap', marginBottom: 18 }}>
+              <div className="tenant-filters">
+                <label className="search">
+                  <Search size={17} />
+                  <input
+                    aria-label="Search tenants"
+                    placeholder="Search tenants…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
                 <label className="field" style={{ marginBottom: 0 }}>
                   Show tenants
                   <select
@@ -1337,22 +1360,6 @@ function App() {
                     <option value="balance">Highest balance first</option>
                   </select>
                 </label>
-              </div>
-              <div className="section-toolbar">
-                <label className="search">
-                  <Search size={17} />
-                  <input
-                    placeholder="Search tenants…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </label>
-                <button className="secondary" onClick={() => open('Assign tenancy')}>
-                  <Plus size={16} />
-                  {tr('Assign tenancy')}
-                </button>
-              </div>
-              <div className="tenant-grid">
                 <label className="check-field">
                   <input
                     type="checkbox"
@@ -1361,6 +1368,15 @@ function App() {
                   />
                   Include deleted tenants
                 </label>
+              </div>
+              <div className="section-toolbar tenant-list-toolbar">
+                <p>{tr('Tenant records')}</p>
+                <button className="secondary" onClick={() => open('Assign tenancy')}>
+                  <Plus size={16} />
+                  {tr('Assign tenancy')}
+                </button>
+              </div>
+              <div className="tenant-grid">
                 {d.tenants
                   .filter((t) => showDeletedTenants || t.lifecycle === 'active')
                   .filter(filter)
@@ -1384,9 +1400,13 @@ function App() {
                       .reduce((s, c) => s + c.balance, 0);
                     return (
                       <article className="panel tenant-card" key={t.id}>
-                        <span className="avatar">{t.name[0]}</span>
-                        <h2>{t.name}</h2>
-                        <p className="muted">{t.phone}</p>
+                        <div className="tenant-card-heading">
+                          <span className="avatar">{t.name[0]}</span>
+                          <div>
+                            <h2>{t.name}</h2>
+                            <p className="muted">{t.phone}</p>
+                          </div>
+                        </div>
                         <TenantDocuments
                           tenant={t}
                           request={api}
@@ -1504,9 +1524,6 @@ function App() {
               {metrics}
               <div className="section-toolbar">
                 <h2>Cash rent received</h2>
-                <button className="primary" onClick={() => open('Record rent received')}>
-                  Record cash received
-                </button>
                 <button
                   className="secondary"
                   onClick={() => {
@@ -1602,8 +1619,8 @@ function App() {
           )}
           {page === 'Settings' && (
             <>
-              <OfflineHub user={user} subscription={d.subscription} onSynced={refresh} />
               <Preferences />
+              <OfflineHub user={user} subscription={d.subscription} onSynced={refresh} />
               <AccountSettings
                 user={user}
                 request={api}
@@ -2209,12 +2226,9 @@ function App() {
                   {selectedRental && (
                     <p className="small muted">
                       {selectedRental.previous_period_end
-                        ? `Previous recorded period ends on ${selectedRental.previous_period_end}. The new period starts from that date.`
+                        ? `New coverage starts on ${selectedRental.previous_period_end}, when the previous period ends.`
                         : 'This is the first rent record for this room. The period starts on the payment date.'}{' '}
-                      Months and the end date are calculated from the amount and monthly rate. You
-                      can record rent before the current period ends. The new receipt covers the
-                      extension from the previous end date; the cash-received date remains the
-                      actual date paid.
+                      Enter the amount received. Nyumba calculates the end date from the rent rate.
                     </p>
                   )}
                   <div className={rentEdit ? 'form-grid' : ''}>
@@ -2284,9 +2298,8 @@ function App() {
                   </div>
                   <div className="info">
                     <FileText size={18} />
-                    Enter rent the tenant has already paid outside Nyumba. This only saves a record
-                    and receipt; it does not take or transfer money. The end date is when the next
-                    unpaid period begins.
+                    Record cash already received outside Nyumba. The payment date is the actual date
+                    you received it.
                   </div>
                   <Submit busy={busy} disabled={!selectedRental} label="Preview rent record" />
                 </fieldset>
@@ -2347,8 +2360,7 @@ function App() {
                   </div>
                 )}
                 <p className="small muted">
-                  The server checks balances again when you confirm. If saving fails, retry with the
-                  same details and request key.
+                  Check the amount, rental period and balance before saving.
                 </p>
                 <div className="form-actions">
                   {!pendingDraft?.submitted && (

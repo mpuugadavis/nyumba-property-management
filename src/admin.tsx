@@ -571,6 +571,13 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
               </div>
             </div>
           )}
+          <nav className="admin-jump-nav" aria-label="Administration sections">
+            <a href="#admin-health">Health & backups</a>
+            <a href="#admin-accounts">Landlord accounts</a>
+            <a href="#admin-subscriptions">Subscriptions</a>
+            <a href="#admin-recovery">Account recovery</a>
+            <a href="#admin-activity">Activity</a>
+          </nav>
           <div className="admin-stats">
             {[
               ['Landlord accounts', n(data.landlords), Users, 'Registered landlords'],
@@ -603,7 +610,7 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
               </section>
             ))}
           </div>
-          <div className="admin-columns">
+          <div className="admin-columns" id="admin-health">
             <section className="panel admin-section">
               <div className="panel-heading">
                 <h2>System health</h2>
@@ -770,19 +777,23 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
               </p>
             </section>
           </div>
-          <SubscriptionTracking />
-          <details className="panel admin-section" style={{ marginBottom: 24 }}>
+          <div id="admin-subscriptions">
+            <SubscriptionTracking />
+          </div>
+          <details id="admin-recovery" className="panel admin-section" style={{ marginBottom: 24 }}>
             <summary>Administrator account recovery and email settings</summary>
             <AdminRecoverySettings />
           </details>
-          <LandlordDirectory
-            onExpired={() => {
-              setData(null);
-              setError('Administrator verification expired. Request a new code to continue.');
-            }}
-            onChanged={refresh}
-          />
-          <section className="panel admin-section">
+          <div id="admin-accounts">
+            <LandlordDirectory
+              onExpired={() => {
+                setData(null);
+                setError('Administrator verification expired. Request a new code to continue.');
+              }}
+              onChanged={refresh}
+            />
+          </div>
+          <section className="panel admin-section" id="admin-activity">
             <div className="panel-heading">
               <h2>Administrator activity</h2>
             </div>

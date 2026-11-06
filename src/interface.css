@@ -1,0 +1,981 @@
+/* Shared interface refinements. Printed receipts retain their paper styles. */
+@media screen {
+  :root {
+    --surface: #fff;
+    --surface-soft: #f3f6f3;
+    --ink: #183338;
+    --muted: #5f7372;
+    --border: #dfe7e2;
+    --danger: #a52d35;
+    --shadow-soft: 0 2px 8px #102e3504;
+  }
+  :root[data-theme='dark'] {
+    --surface: #17282d;
+    --surface-soft: #1e3439;
+    --ink: #e4eeea;
+    --navy: #e4eeea;
+    --muted: #a2b7b5;
+    --border: #324a4e;
+    --canvas: #102126;
+    --teal: #7ad4c2;
+    --danger: #ffb4b4;
+    color-scheme: dark;
+  }
+  body {
+    line-height: 1.5;
+  }
+  textarea {
+    font: inherit;
+  }
+  .app-shell,
+  .tenant-shell,
+  .admin-only-shell,
+  .auth-shell {
+    color: var(--ink);
+    font-size: 14px;
+  }
+  .app-shell :is(.main-shell, main, .overview-grid, .panel, .section-toolbar, .heading-actions),
+  .tenant-main,
+  .tenant-main .panel {
+    min-width: 0;
+  }
+  .app-shell .panel,
+  .tenant-main .panel {
+    border-radius: 12px;
+    box-shadow: var(--shadow-soft);
+  }
+  .app-shell :is(.page-heading p, .section-toolbar p, .panel-heading p, .report-panel > p),
+  .tenant-main :is(p, .muted) {
+    font-size: 13px;
+  }
+  .app-shell .page-heading h1 {
+    line-height: 1.25;
+    letter-spacing: -0.8px;
+  }
+  .app-shell .page-heading .eyebrow {
+    font-size: 10px;
+    letter-spacing: 1.3px;
+  }
+  .app-shell :is(.primary, .secondary, .destructive),
+  .tenant-main :is(.primary, .secondary),
+  .auth-shell :is(.primary, .secondary) {
+    min-height: 44px;
+    font-size: 13px;
+    border-radius: 8px;
+    line-height: 1.4;
+  }
+  .app-shell .link,
+  .tenant-main .link,
+  .auth-shell .link {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .icon-button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .field {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  :is(.field, .business-form, .admin-access) :is(input, select, textarea) {
+    font-size: 14px;
+    line-height: 1.5;
+    border-color: var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 8px;
+  }
+  :is(.field, .business-form, .admin-access) :is(input, select):not([type='checkbox']) {
+    min-height: 46px;
+  }
+  :is(.field, .business-form, .admin-access) :is(input, select, textarea):focus-visible,
+  .search:focus-within {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px #0f766e0a;
+  }
+  .business-form {
+    font-size: 13px;
+  }
+  .business-form label {
+    color: var(--ink);
+  }
+  .business-form > :is(.primary, .secondary) {
+    justify-self: start;
+  }
+  .business-form .password-control {
+    width: 100%;
+  }
+  .business-form input[type='checkbox'] {
+    min-height: 0;
+    flex-shrink: 0;
+  }
+  .notice,
+  .error,
+  .info {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .notice > svg,
+  .error > svg,
+  .info > svg {
+    flex-shrink: 0;
+  }
+  .form-actions,
+  .actions,
+  .heading-actions,
+  .admin-row-actions {
+    flex-wrap: wrap;
+  }
+  .app-shell .sidebar {
+    padding: 24px 16px 0;
+    background: #102e35;
+    scrollbar-width: thin;
+  }
+  .sidebar .workspace {
+    margin: 16px 0 20px;
+    padding: 12px 0 18px;
+  }
+  .sidebar nav {
+    gap: 3px;
+  }
+  .sidebar nav button,
+  .sidebar-bottom > button {
+    min-height: 42px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+  .sidebar nav button svg,
+  .sidebar-bottom > button svg {
+    flex-shrink: 0;
+  }
+  .sidebar-bottom {
+    padding-top: 18px;
+  }
+  .sidebar .user {
+    margin-top: 14px;
+    padding: 16px 0;
+  }
+  .sidebar .user strong {
+    font-size: 12px;
+    color: #eef4f1;
+  }
+  .sidebar .brand {
+    font-size: 30px;
+  }
+  .sidebar .help-card {
+    margin-top: 16px;
+  }
+  .topbar .breadcrumb {
+    font-size: 12px;
+    min-width: 0;
+  }
+  .topbar .breadcrumb strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metric {
+    padding: 22px;
+    border-radius: 12px;
+  }
+  .metric-top {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .metric-value {
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(22px, 2.1vw, 30px);
+  }
+  .metric p {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .metric .link {
+    margin-top: 10px;
+  }
+  .panel-heading h2 {
+    font-size: 18px;
+  }
+  .panel-heading .link {
+    font-size: 12px;
+  }
+  .property-row-info strong {
+    font-size: 14px;
+  }
+  .property-row-info small,
+  .occupancy-mini strong {
+    font-size: 12px;
+  }
+  .portfolio-footer {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .due-card p,
+  .due-card button {
+    font-size: 13px;
+    color: #466348;
+  }
+  .due-card h2 {
+    font-size: 22px;
+  }
+  .table-wrap {
+    max-width: 100%;
+    scrollbar-width: thin;
+  }
+  .app-shell table,
+  .tenant-main table {
+    font-size: 13px;
+  }
+  .app-shell th,
+  .tenant-main th {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 14px 20px;
+  }
+  .app-shell td,
+  .tenant-main td {
+    padding: 17px 20px;
+    color: var(--ink);
+  }
+  .app-shell td strong,
+  .tenant-main td strong {
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .app-shell .subtext,
+  .tenant-main .subtext {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .badge {
+    font-size: 11px;
+    padding: 5px 9px;
+    line-height: 1.4;
+  }
+  .property-grid {
+    align-items: start;
+  }
+  .property-banner {
+    height: 100px;
+  }
+  .property-banner > svg {
+    width: 40px;
+    height: 40px;
+  }
+  .property-content .entity-heading h2 {
+    font-size: 20px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .property-content .property-address {
+    margin: 8px 0 18px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .property-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .property-actions .link {
+    min-height: 30px;
+  }
+  .danger-text,
+  .app-shell .link.danger-text {
+    color: var(--danger);
+  }
+  .unit-list {
+    margin: 0 0 18px;
+  }
+  .unit-list > div {
+    font-size: 12px;
+    padding: 18px 0;
+    gap: 12px;
+  }
+  .unit-list > div:first-child {
+    border-top: 0;
+  }
+  .unit-list small {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .tenant-filters {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(145px, 0.65fr));
+    align-items: end;
+    gap: 16px;
+    padding: 20px;
+    margin-bottom: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .tenant-filters .field {
+    margin: 0;
+  }
+  .tenant-filters .search {
+    min-height: 46px;
+    margin: 0;
+  }
+  .tenant-filters .search input {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    background: transparent;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .tenant-filters .check-field {
+    grid-column: 1/-1;
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .tenant-list-toolbar {
+    margin-bottom: 16px;
+  }
+  .tenant-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+  }
+  .tenant-card {
+    padding: 24px;
+  }
+  .tenant-card-heading {
+    display: flex;
+    gap: 13px;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .tenant-card-heading .avatar {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    font-size: 16px;
+  }
+  .tenant-card-heading > div {
+    min-width: 0;
+  }
+  .tenant-card-heading h2 {
+    font-size: 18px;
+    margin: 0 0 5px;
+    overflow-wrap: anywhere;
+  }
+  .tenant-card-heading p {
+    margin: 0;
+  }
+  .tenant-card p,
+  .tenancy-line {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .tenant-balance {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    padding: 16px;
+    border-radius: 8px;
+  }
+  .tenant-balance small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .tenant-balance strong {
+    font-size: 21px;
+  }
+  .tenancy-line {
+    padding: 16px 0;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+  .tenant-card > .entity-actions {
+    padding-top: 16px;
+    margin-top: 0;
+    gap: 12px 18px;
+  }
+  .entity-actions .link {
+    font-size: 12px;
+    min-height: 30px;
+  }
+  .tenant-card .tenant-landlord-access {
+    margin: 0;
+  }
+  .tenant-deletion.is-open {
+    flex-basis: 100%;
+  }
+  .tenant-deletion > .info {
+    margin-top: 12px;
+  }
+  .private-documents-content {
+    margin: 16px 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-soft);
+  }
+  .private-documents input[type='file'] {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .private-documents input[type='file']::file-selector-button {
+    font: inherit;
+    padding: 10px 12px;
+    margin-right: 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--ink);
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .private-documents-content > p {
+    margin-bottom: 16px;
+  }
+  .private-documents .field {
+    margin-top: 16px;
+  }
+  .empty {
+    padding: 48px 24px;
+  }
+  .empty p {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .empty h3 {
+    font-size: 18px;
+  }
+  .reminder {
+    align-items: flex-start;
+  }
+  .reminder p {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .main-footer {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 30px 0;
+  }
+  .modal {
+    border-radius: 16px;
+  }
+  .modal :is(h2, h3) {
+    line-height: 1.4;
+  }
+  .modal .field {
+    margin-bottom: 18px;
+  }
+  .modal .form-actions {
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+  }
+  .selected-rental small {
+    font-size: 12px;
+  }
+  .period-choice {
+    font-size: 12px;
+  }
+  .unpaid-periods h3 {
+    font-size: 14px;
+  }
+  .auth-form {
+    max-width: 620px;
+    padding-block: 44px;
+  }
+  .auth-story {
+    background: #102e35;
+  }
+  .auth-form > .eyebrow {
+    line-height: 1.8;
+  }
+  .auth-form .field {
+    font-size: 13px;
+  }
+  .auth-form .field input {
+    min-height: 48px;
+  }
+  .auth-form .wide {
+    margin-top: 6px;
+  }
+  .auth-form form + .link {
+    margin-top: 18px;
+    align-self: flex-start;
+  }
+  .auth-form .verification-request {
+    margin: 16px 0;
+  }
+  .auth-form > .small {
+    font-size: 13px;
+  }
+  .auth-website-link {
+    font-size: 12px;
+    margin-bottom: 26px;
+  }
+  .tenant-role-switch {
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-soft);
+    margin: 12px 0 28px;
+  }
+  .tenant-role-switch button {
+    border: 0;
+    box-shadow: none;
+    min-height: 40px;
+  }
+  .tenant-role-switch .secondary {
+    background: transparent;
+    color: var(--muted);
+  }
+  .tenant-main .section-heading {
+    align-items: flex-start;
+  }
+  .tenant-summary .panel {
+    border-top: 3px solid #0f766e;
+  }
+  .tenant-summary h2 {
+    font-variant-numeric: tabular-nums;
+  }
+  .tenant-section {
+    padding: 28px;
+  }
+  .tenant-receipts article h3 {
+    font-size: 22px;
+  }
+  .tenant-receipts article .secondary {
+    flex-shrink: 0;
+  }
+  .admin-section {
+    overflow-wrap: anywhere;
+  }
+  .admin-section > p,
+  .admin-toolbar,
+  .admin-count {
+    font-size: 13px;
+  }
+  .admin-stat strong {
+    color: var(--ink);
+  }
+  .admin-stat > span {
+    font-size: 13px;
+  }
+  .admin-stat small,
+  .admin-measures,
+  .admin-section label {
+    font-size: 13px;
+  }
+  .admin-measures div {
+    align-items: baseline;
+  }
+  .admin-measures dt {
+    color: var(--muted);
+  }
+  .admin-measures dd {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .admin-section h3 {
+    margin-top: 24px;
+  }
+  .admin-section h3:first-child {
+    margin-top: 0;
+  }
+  .report-filters {
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .report-downloads {
+    margin-top: 20px;
+  }
+  .report-panel h3 {
+    font-size: 15px;
+  }
+  .reconciliation > div {
+    font-size: 13px;
+  }
+  .occupancy-report span {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  :root[data-theme='dark']
+    :is(.metric, .panel, .modal, .topbar, .search, .tenant-card, .auth-form) {
+    color: var(--ink);
+    background-color: var(--surface);
+    border-color: var(--border);
+  }
+  :root[data-theme='dark'] .auth-shell {
+    background: var(--surface);
+  }
+  :root[data-theme='dark']
+    :is(.breadcrumb strong, .tenant-brand, .field, .business-form label, .admin-stat strong) {
+    color: var(--ink);
+  }
+  :root[data-theme='dark'] :is(.primary, .destructive) {
+    background: #0f766e;
+    color: white;
+  }
+  :root[data-theme='dark'] .destructive {
+    background: #a52d35;
+  }
+  :root[data-theme='dark'] :is(.secondary, .icon-button) {
+    color: var(--ink);
+  }
+  :root[data-theme='dark']
+    :is(
+      th,
+      .portfolio-footer,
+      .occupancy-report > div,
+      .tenant-access-details,
+      .period-choice,
+      .import-step,
+      .import-upload-area
+    ) {
+    background: var(--surface-soft);
+    color: var(--ink);
+    border-color: var(--border);
+  }
+  :root[data-theme='dark'] :is(.notice, .info, .selected-rental, .unpaid-periods) {
+    background: #1e3c37;
+    border-color: #365c51;
+    color: #c4e5d5;
+  }
+  :root[data-theme='dark'] .error {
+    background: #42292e;
+    border-color: #75424b;
+    color: #ffd0d0;
+  }
+  :root[data-theme='dark'] :is(.badge, .badge.success) {
+    background: #24483e;
+    color: #c3e8d1;
+  }
+  :root[data-theme='dark'] .badge.warning {
+    background: #493d25;
+    color: #f0d9a4;
+  }
+  :root[data-theme='dark'] .badge.danger {
+    background: #482b33;
+    color: #ffd0d0;
+  }
+  :root[data-theme='dark'] .due-card {
+    background: #213b33;
+    border-color: #37574a;
+  }
+  :root[data-theme='dark'] .due-card :is(h2, p, button) {
+    color: #d8eadb;
+  }
+  :root[data-theme='dark'] .due-decoration {
+    color: #345343;
+  }
+  :root[data-theme='dark'] .receipt {
+    color-scheme: light;
+  }
+  :root[data-theme='dark'] .billing-page .pricing-card {
+    background: var(--surface);
+  }
+  :root[data-theme='dark'] .public-site {
+    color-scheme: light;
+  }
+  :root[data-theme='dark'] .public-site main {
+    background: var(--site-paper);
+    color: var(--site-ink);
+  }
+  :root[data-theme='dark'] .public-site :is(h1, h2, h3) {
+    color: inherit;
+  }
+  :root[data-theme='dark'] .public-site .pricing-card {
+    background: var(--paper);
+  }
+  .admin-only-shell table {
+    font-size: 13px;
+  }
+  .admin-only-shell th {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .admin-only-shell td,
+  .admin-only-shell td strong {
+    color: var(--ink);
+    font-size: 13px;
+  }
+  .admin-only-shell .topbar {
+    background: #102e35;
+    color: #eef4f1;
+  }
+  .admin-only-shell .topbar > strong {
+    font-family: Manrope, sans-serif;
+    font-size: 18px;
+  }
+  .admin-only-shell .topbar .secondary {
+    background: #ffffff0d;
+    border-color: #ffffff35;
+    color: white;
+  }
+  .admin-only-shell .admin-section {
+    border-radius: 12px;
+  }
+  .admin-section summary,
+  .admin-access summary {
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .admin-section :is(input, select, textarea),
+  .admin-access :is(input, select) {
+    font: inherit;
+    max-width: 100%;
+  }
+  .admin-section > label {
+    display: grid;
+    gap: 8px;
+    margin: 20px 0 12px;
+  }
+  .admin-section > label > input {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .admin-section > .secondary + h3 {
+    border-top: 1px solid var(--border);
+    padding-top: 24px;
+  }
+  .admin-jump-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 24px;
+  }
+  .admin-jump-nav a {
+    padding: 10px 16px;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 8px;
+    color: var(--ink);
+  }
+  .admin-jump-nav a:hover {
+    background: var(--surface-soft);
+  }
+  .admin-dashboard [id] {
+    scroll-margin-top: 24px;
+  }
+  @media (max-height: 900px) {
+    .sidebar .help-card {
+      padding: 6px 12px;
+      margin-top: 8px;
+      border: 0;
+      background: none;
+    }
+    .sidebar .help-card > :not(button) {
+      display: none;
+    }
+    .sidebar .help-card button {
+      min-height: 32px;
+      font-size: 12px;
+    }
+  }
+  @media (min-width: 1600px) {
+    .tenant-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 1150px) {
+    .property-grid {
+      grid-template-columns: 1fr;
+    }
+    .tenant-filters {
+      grid-template-columns: 1fr 1fr;
+    }
+    .tenant-filters .search {
+      grid-column: 1/-1;
+    }
+  }
+  @media (max-width: 700px) {
+    .app-shell .main-shell {
+      width: 100%;
+      margin-left: 0;
+    }
+    .app-shell main {
+      padding-inline: 20px;
+    }
+    .app-shell .page-heading {
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+    .app-shell .page-heading h1 {
+      font-size: 27px;
+    }
+    .app-shell .page-heading p {
+      font-size: 13px;
+    }
+    .app-shell .page-heading:not(.workspace-welcome) > .heading-actions {
+      width: 100%;
+    }
+    .app-shell .page-heading:not(.workspace-welcome) > .heading-actions .primary {
+      width: 100%;
+    }
+    .app-shell .topbar {
+      padding-inline: 20px;
+      gap: 12px;
+    }
+    .topbar .breadcrumb {
+      gap: 8px;
+    }
+    .topbar .breadcrumb-root,
+    .topbar .breadcrumb > svg {
+      display: none;
+    }
+    .topbar .top-right {
+      gap: 10px;
+    }
+    .country {
+      display: none;
+    }
+    .metric {
+      padding: 18px;
+    }
+    .metric-value {
+      font-size: 23px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .metric-top {
+      align-items: flex-start;
+      line-height: 1.5;
+    }
+    .metric-top .metric-icon {
+      width: 28px;
+      height: 28px;
+    }
+    .metrics {
+      gap: 12px;
+    }
+    .panel-heading {
+      padding: 20px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .section-toolbar {
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .section-toolbar > div {
+      flex-wrap: wrap;
+    }
+    .tenant-filters {
+      padding: 16px;
+      gap: 14px;
+    }
+    .tenant-filters .field {
+      min-width: 0;
+    }
+    .tenant-filters select {
+      width: 100%;
+    }
+    .tenant-grid {
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    .billing-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      border: 0;
+      overflow: visible;
+      margin: 0 0 24px;
+    }
+    .billing-tabs button {
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      font-size: 12px;
+    }
+    .billing-tabs button[aria-pressed='true'] {
+      background: var(--surface-soft);
+      border-color: var(--teal);
+    }
+    .tenant-card,
+    .property-content {
+      padding: 20px;
+    }
+    .unit-list > div {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .unit-list > div > :nth-child(2) {
+      text-align: right;
+    }
+    .unit-list > div > .badge {
+      justify-self: start;
+    }
+    .unit-list > div > .link {
+      justify-self: end;
+    }
+    .property-actions {
+      gap: 8px 16px;
+    }
+    .modal-backdrop {
+      padding: 16px 12px;
+    }
+    .modal {
+      padding: 22px 20px;
+      max-height: calc(100dvh - 32px);
+    }
+    .modal .form-actions > button {
+      flex: 1;
+    }
+    :is(.field, .business-form, .admin-access) :is(input, select, textarea):not([type='checkbox']) {
+      font-size: 16px;
+    }
+    .auth-form {
+      padding: 32px 24px 40px;
+    }
+    .auth-form h2 {
+      font-size: 28px;
+    }
+    .auth-form .mobile-brand {
+      margin-bottom: 24px;
+    }
+    .auth-form .eyebrow {
+      font-size: 9px;
+      letter-spacing: 1.2px;
+    }
+    .tenant-section {
+      padding: 20px;
+    }
+    .tenant-main .section-heading {
+      flex-wrap: wrap;
+    }
+    .tenant-receipts article .secondary {
+      width: 100%;
+    }
+    .admin-section,
+    .report-panel {
+      padding: 20px;
+    }
+    .main-footer {
+      flex-wrap: wrap;
+      line-height: 1.8;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}

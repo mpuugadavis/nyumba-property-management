@@ -189,7 +189,9 @@ export function Preferences() {
   };
   return (
     <section className="panel report-panel preferences">
-      <h2>{t('Settings')}</h2>
+      <h2>
+        {t('Language')} &amp; {t('Appearance')}
+      </h2>
       <div className="form-grid">
         <label className="field">
           {t('Language')}
@@ -264,16 +266,9 @@ export function ReceiptDelivery({ receipt }: any) {
       >
         {busy ? t('Preparing PDF…') : t('Share PDF on WhatsApp')}
       </button>
-      <a
-        className="secondary"
-        href={'/api/receipts/' + receipt.id + '/pdf'}
-        download={receipt.number + '.pdf'}
-      >
-        {t('Download PDF')}
-      </a>
       <p className="small muted">
-        If WhatsApp does not appear in your device’s share options, download the PDF and attach it
-        manually. Nyumba cannot select the recipient or confirm delivery.
+        If sharing is unavailable, use Download PDF above and attach it in WhatsApp. Check the
+        tenant’s chat to confirm delivery.
       </p>
       {message && <p role="status">{message}</p>}
     </section>
@@ -305,7 +300,7 @@ export function TenantDocuments({ tenant, request, available, canUpload = true }
         {t('Private documents')}
       </button>
       {open && (
-        <div>
+        <div className="private-documents-content">
           <p className="small muted">
             Collect identification only with the tenant’s permission for tenancy verification. It
             never appears on receipts.
@@ -369,6 +364,7 @@ export function TenantDocuments({ tenant, request, available, canUpload = true }
                   </label>
                   <input
                     name="document"
+                    aria-label="Choose private document"
                     type="file"
                     accept="image/jpeg,image/png,application/pdf"
                     required
