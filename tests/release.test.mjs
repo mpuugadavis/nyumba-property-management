@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Ledger, addMonths, today } from '../backend/ledger.mjs';
+import { BusinessRecords } from '../backend/business.mjs';
 
 function setup() {
   const l = new Ledger();
@@ -213,12 +214,69 @@ test('reports use actual receipt dates, preserve corrected originals and isolate
     tenant_id: s.tenant,
   });
   assert.equal(report.summary.cash, 150000);
+  assert.deepEqual(report.collection, { records: 1, units: 1 });
   assert.equal(report.payments.length, 2);
   assert.equal(report.by_day[0].amount, 150000);
   assert.equal(report.by_property[0].amount, 150000);
   assert.throws(() => s.l.report(s.owner, { property_id: 'foreign' }), /not found/);
   s.l.db.close();
 });
+test('monthly cash collection preserves receipts after vacancy, excludes deposits and counts advances only when received', () => {
+  const s = atDate('2026-01-01', setup);
+  try {
+    atDate('2026-01-01', () => {
+      s.l.create(s.owner, 'units', { property_id: s.property, number: 'A2', rent: 300000 });
+      pay(s, 300000);
+      new BusinessRecords(s.l).recordDeposit(s.owner, {
+        tenancy_id: s.tenancy,
+        kind: 'received',
+        amount: 100000,
+        event_date: today(),
+        notes: 'Security deposit held separately from rent',
+        request_key: 'monthly-deposit',
+      });
+      s.l.endTenancy(s.owner, s.tenancy, '2026-01-15');
+    });
+    atDate('2026-02-02', () => {
+      const tenant = s.l.create(s.owner, 'tenants', { name: 'Next tenant', phone: 'test' }).id;
+      const tenancy = s.l.create(s.owner, 'tenancies', {
+        tenant_id: tenant,
+        unit_id: s.unit,
+        start_date: '2026-02-01',
+        rent: 300000,
+        frequency: 1,
+      }).id;
+      s.l.pay(s.owner, {
+        tenancy_id: tenancy,
+        amount: 900000,
+        payment_date: today(),
+        period_start: '2026-02-01',
+        period_end: '2026-05-01',
+        request_key: 'three-month-advance',
+      });
+    });
+    atDate('2026-03-15', () => {
+      const jan = s.l.report(s.owner, { from: '2026-01-01', to: '2026-01-31' });
+      const feb = s.l.report(s.owner, {
+        from: '2026-02-01',
+        to: '2026-02-28',
+        property_id: s.property,
+      });
+      const march = s.l.report(s.owner, { from: '2026-03-01', to: '2026-03-31' });
+      assert.equal(jan.summary.cash, 300000);
+      assert.deepEqual(jan.collection, { records: 1, units: 1 });
+      assert.equal(feb.summary.cash, 900000);
+      assert.deepEqual(feb.collection, { records: 1, units: 1 });
+      assert.equal(march.summary.cash, 0);
+      assert.deepEqual(march.collection, { records: 0, units: 0 });
+      assert.deepEqual(feb.by_month, [{ period: '2026-02', amount: 900000 }]);
+      assert.equal(jan.payments[0].snapshot.tenant_name, 'Synthetic Tenant');
+    });
+  } finally {
+    s.l.db.close();
+  }
+});
+
 test('reminder events are persistent, idempotent and in-app only', () => {
   const s = setup();
   const next = addMonths(today(), 1);

@@ -205,7 +205,17 @@ export async function reportPdf(report, title = 'Nyumba rent report') {
     .text(`Period: ${report.from || 'All dates'} to ${report.to || 'Today'}`)
     .moveDown();
   for (const [key, value] of Object.entries(report.summary || {}))
-    document.text(`${key.replaceAll('_', ' ')}: ${money(value)}`).moveDown(0.35);
+    document
+      .text(
+        `${key === 'cash' ? 'Rent collected by payment date' : key.replaceAll('_', ' ')}: ${money(value)}`,
+      )
+      .moveDown(0.35);
+  if (report.collection)
+    document
+      .text(
+        `Rent records: ${report.collection.records} | Units with collections: ${report.collection.units}`,
+      )
+      .moveDown();
   document.moveDown().font('Helvetica-Bold').text('Manually recorded rent received').moveDown();
   for (const payment of report.payments || []) {
     const snapshot = payment.snapshot || payment;

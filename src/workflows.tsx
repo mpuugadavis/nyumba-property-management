@@ -301,9 +301,17 @@ function Input({ label, name, value, type = 'text', required = true, ...rest }: 
 }
 
 export function Reports({ portfolio, request, initialTenant = '', onTenantClear }: any) {
+  const monthRange = (month: string) => {
+    const [year, number] = month.split('-').map(Number);
+    return {
+      from: month + '-01',
+      to: new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10),
+    };
+  };
   const [period, setPeriod] = useState('month');
+  const [month, setMonth] = useState(portfolio.today.slice(0, 7));
   const [from, setFrom] = useState(portfolio.today.slice(0, 7) + '-01');
-  const [to, setTo] = useState(portfolio.today);
+  const [to, setTo] = useState(monthRange(portfolio.today.slice(0, 7)).to);
   const [property, setProperty] = useState('');
   const [tenant, setTenant] = useState(initialTenant);
   const [report, setReport] = useState<Row | null>(null);
@@ -347,8 +355,9 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
       setFrom(portfolio.today);
       setTo(portfolio.today);
     } else if (value === 'month') {
-      setFrom(portfolio.today.slice(0, 7) + '-01');
-      setTo(portfolio.today);
+      const range = monthRange(month);
+      setFrom(range.from);
+      setTo(range.to);
     } else if (value === 'year') {
       setFrom(portfolio.today.slice(0, 4) + '-01-01');
       setTo(portfolio.today);
@@ -362,38 +371,60 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
           <p>Recorded rent and rental periods · Uganda time</p>
         </div>
       </div>
-      <div className="report-filters">
+      <div className={period === 'month' ? 'report-filters monthly-filters' : 'report-filters'}>
         <label className="field">
           Period
           <select value={period} onChange={(e) => shortcut(e.target.value)}>
             <option value="day">{tr('Today')}</option>
-            <option value="month">{tr('This month')}</option>
+            <option value="month">Monthly report</option>
             <option value="year">{tr('This year')}</option>
             <option value="custom">{tr('Custom dates')}</option>
           </select>
         </label>
-        <label className="field">
-          From
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setPeriod('custom');
-              setFrom(e.target.value);
-            }}
-          />
-        </label>
-        <label className="field">
-          To
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => {
-              setPeriod('custom');
-              setTo(e.target.value);
-            }}
-          />
-        </label>
+        {period === 'month' && (
+          <label className="field">
+            Collection month
+            <input
+              type="month"
+              value={month}
+              max={portfolio.today.slice(0, 7)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;
+                setMonth(value);
+                const range = monthRange(value);
+                setFrom(range.from);
+                setTo(range.to);
+              }}
+            />
+          </label>
+        )}
+        {period !== 'month' && (
+          <>
+            <label className="field">
+              From
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  setPeriod('custom');
+                  setFrom(e.target.value);
+                }}
+              />
+            </label>
+            <label className="field">
+              To
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => {
+                  setPeriod('custom');
+                  setTo(e.target.value);
+                }}
+              />
+            </label>
+          </>
+        )}
         <label className="field">
           {tr('Property')}
           <select value={property} onChange={(e) => setProperty(e.target.value)}>
@@ -463,9 +494,29 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
       )}
       {report && !loading && (
         <>
+          <section className="collection-summary" aria-label="Rent collected in selected period">
+            <div className="collection-total">
+              <span className="eyebrow">RENT COLLECTED</span>
+              <strong>{cash(report.summary.cash)}</strong>
+              <p>
+                {report.from} to {report.to}
+              </p>
+            </div>
+            <div>
+              <span>Rent records</span>
+              <strong>{report.collection.records}</strong>
+            </div>
+            <div>
+              <span>Units with collections</span>
+              <strong>{report.collection.units}</strong>
+            </div>
+          </section>
+          <p className="small muted">
+            Based on the date cash was received. Vacant rooms add no assumed income. Deposits are
+            separate. Advance rent counts in the month received, even when it covers later months.
+          </p>
           <div className="reconciliation">
             {[
-              ['Rent received', report.summary?.cash],
               ['Billed rent', report.summary?.billed],
               ['Outstanding rent', report.summary?.balance],
               ['Overdue rent', report.summary?.overdue],
@@ -506,6 +557,9 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
           {report.occupancy && (
             <>
               <h3>{tr('Current occupancy')}</h3>
+              <p className="small muted">
+                Occupancy today; it may differ from the selected collection period.
+              </p>
               <div className="occupancy-report">
                 {[
                   ['Total units', report.occupancy.total],

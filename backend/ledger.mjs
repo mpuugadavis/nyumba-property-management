@@ -1324,6 +1324,10 @@ export class Ledger {
       },
       payments,
       charges,
+      collection: {
+        records: valid.length,
+        units: new Set(valid.map((p) => tenancies.find((t) => t.id === p.tenancy_id).unit_id)).size,
+      },
       by_day: buckets(10),
       by_month: buckets(7),
       by_year: buckets(4),
