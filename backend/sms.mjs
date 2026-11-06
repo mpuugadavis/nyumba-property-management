@@ -4,6 +4,31 @@ const endpoints = {
   sandbox: 'https://comms-test.pahappa.net/api/v1/json/',
 };
 
+export function smsSegments(text) {
+  if (typeof text !== 'string' || !text.length || text.length > 1600)
+    throw new Error('Use a message of 1 to 1600 characters');
+  const basic =
+    '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+  const extra = '^{}\\[~]|€\f';
+  let units = 0,
+    gsm = true;
+  for (const char of text) {
+    if (basic.includes(char)) units++;
+    else if (extra.includes(char)) units += 2;
+    else {
+      gsm = false;
+      break;
+    }
+  }
+  return gsm
+    ? units <= 160
+      ? 1
+      : Math.ceil(units / 153)
+    : text.length <= 70
+      ? 1
+      : Math.ceil(text.length / 67);
+}
+
 export function rentReminder(name, due) {
   // Keep names readable and one GSM segment even for long names or pasted punctuation.
   const recipient =
@@ -13,7 +38,7 @@ export function rentReminder(name, due) {
       .replace(/[^A-Za-z0-9 '\-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 32)
+      .slice(0, 120)
       .trim() || 'tenant';
   return `Hello ${recipient}, UGX ${due.toLocaleString('en-UG')} rent is due. Please contact your landlord for payment arrangements. Nyumba.`;
 }
@@ -29,13 +54,12 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
   return {
     name: 'EgoSMS',
     async send({ to, text }) {
-      // Nyumba reminders use a single GSM segment, to Ugandan mobile numbers only.
+      // Segment accounting is reserved securely by Billing before this request.
       if (
         !/^\+2567\d{8}$/.test(to) ||
         typeof text !== 'string' ||
         !text.length ||
-        text.length > 160 ||
-        !/^[A-Za-z0-9 .,;:!?()'"+\/-]+$/.test(text)
+        text.length > 1600
       )
         return { status: 'failed' };
       const controller = new AbortController();

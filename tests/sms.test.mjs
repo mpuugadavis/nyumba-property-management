@@ -1,17 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { configuredSms, rentReminder } from '../backend/sms.mjs';
+import { configuredSms, rentReminder, smsSegments } from '../backend/sms.mjs';
 
-test('personalized reminders fit a single GSM segment with long names and large balances', () => {
+test('personalized reminders retain names and count GSM and Unicode segments correctly', () => {
   assert.match(
     rentReminder('Mukasa Davis', 60000),
     /^Hello Mukasa Davis, UGX 60,000 rent is due\./,
   );
   for (const name of ['A'.repeat(500), 'José\n<script>🙂</script>', '', '山田']) {
     const body = rentReminder(name, Number.MAX_SAFE_INTEGER);
-    assert.ok(body.length <= 160);
+    assert.ok(smsSegments(body) <= 2);
     assert.match(body, /^[A-Za-z0-9 .,;:!?()'"+\/-]+$/);
   }
+  assert.equal(smsSegments('a'.repeat(160)), 1);
+  assert.equal(smsSegments('a'.repeat(161)), 2);
+  assert.equal(smsSegments('^'.repeat(81)), 2);
+  assert.equal(smsSegments('🙂'.repeat(35)), 1);
+  assert.equal(smsSegments('🙂'.repeat(36)), 2);
 });
 
 const env = {
@@ -94,13 +99,7 @@ test('EgoSMS validates local single-segment messages before contacting provider'
       assert.fail('must not send');
     },
   });
-  for (const patch of [
-    { to: '+254700000001' },
-    { text: '' },
-    { text: 'x'.repeat(161) },
-    { text: 'Emoji 🙂' },
-    { text: '^'.repeat(100) },
-  ])
+  for (const patch of [{ to: '+254700000001' }, { text: '' }, { text: 'x'.repeat(1601) }])
     assert.deepEqual(await sms.send({ ...message, ...patch }), { status: 'failed' });
 });
 

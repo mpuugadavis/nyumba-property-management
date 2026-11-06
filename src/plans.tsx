@@ -364,14 +364,7 @@ export function PlansBilling({
             <h2>
               <MessageSquare size={20} /> Rent reminders
             </h2>
-            <p>
-              {sms.included_remaining} included SMS remaining · {sms.purchased_balance} purchased
-              credits
-            </p>
-            <p className="muted">
-              Monthly credits reset on the first day of each month in Uganda and do not roll over.
-              Next reset: {sms.cycle_ends}. Purchased credits are used after included credits.
-            </p>
+            <SmsBalance sms={sms} />
             {sms.purchased_debt > 0 && (
               <p className="error">
                 Refunded credits were already used. Contact support before sending more SMS.
@@ -428,10 +421,13 @@ export function PlansBilling({
                   </select>
                 </label>
                 <label className="check-field">
-                  <input type="checkbox" required /> Send this tenant one SMS with their name and
-                  rent due, using my available credits.
+                  <input type="checkbox" required /> Send this tenant a reminder with their name and
+                  rent due. Each SMS segment uses one available credit.
                 </label>
-                <button className="primary" disabled={busy || !!sms.purchased_debt}>
+                <button
+                  className="primary"
+                  disabled={busy || !!sms.purchased_debt || !sms.total_available}
+                >
                   Send reminder
                 </button>
               </form>
@@ -445,17 +441,27 @@ export function PlansBilling({
                   </strong>
                   <button
                     className="secondary"
-                    disabled={busy || !!active}
+                    disabled={busy || !!active || data.checkout_mode !== 'live'}
                     onClick={() => choose({ ...p, name: p.id }, 'sms')}
                   >
-                    Choose SMS top-up
+                    Purchase
                   </button>
                 </div>
               ))}
+            {data.checkout_mode !== 'live' && (
+              <p className="notice">
+                Payments are not connected. SMS purchases are currently unavailable; no money will
+                be charged or credits added.
+              </p>
+            )}
             {!data.sms_packages.some((p: Row) => p.active) && (
               <p>SMS top-up prices will be announced. Purchases are not available yet.</p>
             )}
             <h3>SMS history</h3>
+            <p className="muted">
+              Long messages use one credit per SMS segment. Unconfirmed sends reserve credits until
+              their outcome is known; only accepted messages count as used.
+            </p>
             {!sms.history.length ? (
               <p className="muted">No SMS usage yet.</p>
             ) : (
@@ -477,9 +483,7 @@ export function PlansBilling({
                         <td>
                           {s.status === 'failed'
                             ? 'Released'
-                            : s.included
-                              ? 'Included'
-                              : 'Purchased'}
+                            : `${s.included} included · ${s.purchased} purchased`}
                         </td>
                         <td>{s.status}</td>
                       </tr>
@@ -498,6 +502,29 @@ export function PlansBilling({
                 </p>
               ))
             )}
+            <h3>Recent credit transactions</h3>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Transaction</th>
+                    <th>Credits</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sms.transactions.map((t: Row) => (
+                    <tr key={t.id}>
+                      <td>{t.created_at.slice(0, 10)}</td>
+                      <td>{t.type}</td>
+                      <td>{t.credits ?? '—'}</td>
+                      <td>{t.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
           <section className="panel billing-section" hidden={tab !== 'history'}>
             <span className="eyebrow">BILLING HISTORY</span>
@@ -571,6 +598,90 @@ export function PlansBilling({
         </>
       )}
     </div>
+  );
+}
+
+function SmsBalance({ sms }: { sms: Row }) {
+  return (
+    <>
+      <div className="billing-facts">
+        <div>
+          <span>Total available</span>
+          <strong>{sms.total_available} SMS</strong>
+        </div>
+        <div>
+          <span>Monthly allowance</span>
+          <strong>{sms.monthly_allowance}</strong>
+        </div>
+        <div>
+          <span>Used this cycle</span>
+          <strong>{sms.monthly_used}</strong>
+        </div>
+        <div>
+          <span>Monthly remaining</span>
+          <strong>{sms.included_remaining}</strong>
+        </div>
+        <div>
+          <span>Purchased remaining</span>
+          <strong>{sms.purchased_balance}</strong>
+        </div>
+        <div>
+          <span>Next reset</span>
+          <strong>{sms.cycle_ends}</strong>
+        </div>
+      </div>
+      <progress
+        aria-label="Monthly included SMS usage"
+        max={sms.monthly_allowance || 1}
+        value={Math.min(sms.included_used, sms.monthly_allowance)}
+        style={{ width: '100%', accentColor: 'var(--teal, #0c7874)' }}
+      />
+      <p className="muted">
+        Monthly credits follow your billing date and expire at the next reset. Purchased credits do
+        not expire. Monthly credits are used first.
+      </p>
+      {sms.reserved > 0 && (
+        <p className="notice">{sms.reserved} credits reserved for unconfirmed sends.</p>
+      )}
+      {sms.total_available === 0 ? (
+        <p className="error" role="status">
+          No SMS credits available. Add credits to send reminders.
+        </p>
+      ) : sms.monthly_allowance > 0 && sms.included_remaining <= 5 ? (
+        <p className="notice" role="status">
+          Only {sms.included_remaining} included SMS credits remain this cycle.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+export function DashboardSms({ onManage }: { onManage: () => void }) {
+  const [sms, setSms] = useState<Row | null>(null);
+  useEffect(() => {
+    let active = true;
+    billing('/sms')
+      .then((data) => {
+        if (active) setSms(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (!sms) return null;
+  return (
+    <section className="panel billing-section" aria-label="SMS credits">
+      <div className="panel-heading">
+        <h2>
+          <MessageSquare size={20} /> SMS Credits
+        </h2>
+        <button className="link" onClick={onManage}>
+          Manage credits
+        </button>
+      </div>
+      <SmsBalance sms={sms} />
+    </section>
   );
 }
 export function SponsorPlacement({ subscription }: { subscription: any }) {

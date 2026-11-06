@@ -6,7 +6,13 @@ export const defaultBillingConfig = Object.freeze({
   founding_price: 300000,
   founding_limit: 100,
   lifetime_standard_price: null,
-  sms_packages: [],
+  sms_packages: [
+    { id: 'starter', name: 'Starter', credits: 20, price: 1000, active: true },
+    { id: 'basic', name: 'Basic', credits: 50, price: 2500, active: true },
+    { id: 'standard', name: 'Standard', credits: 100, price: 4500, active: true },
+    { id: 'business', name: 'Business', credits: 250, price: 10000, active: true },
+    { id: 'bulk', name: 'Bulk', credits: 500, price: 19000, active: true },
+  ],
   advertisement: null,
 });
 export function billingConfig(db) {
@@ -125,6 +131,13 @@ export function planAccess(db, owner, now = localDay()) {
     advertisement: !plan.ad_free ? ad : null,
     offline_until: license ? null : paid ? grace : null,
     subscription_end: !license && paid ? row.end_date : null,
+    sms_cycle_anchor: license
+      ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(
+          new Date(license.purchased_at),
+        )
+      : paid
+        ? row.start_date
+        : null,
     in_grace: !!(!license && paid && row.end_date <= now),
     status: license || paid ? 'active' : 'free',
     founding_customer: !!license?.founding,

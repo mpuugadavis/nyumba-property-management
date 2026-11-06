@@ -2,8 +2,16 @@
 
 Nyumba uses a server-only EgoSMS adapter for landlord-initiated rent reminders.
 It does not collect rent or automatically send scheduled messages. Existing plan
-allowances and per-landlord credit limits apply. SMS top-up purchases remain
-unavailable until separately configured.
+allowances and per-landlord credit limits apply. Starter (20/UGX 1,000), Basic
+(50/2,500), Standard (100/4,500), Business (250/10,000) and Bulk (500/19,000)
+packages are listed. Purchases remain unavailable until verified online payments
+are connected; only server-verified live payments add non-expiring credits.
+Included allowances follow the monthly anniversary of the subscription start
+(including annual plans) or Lifetime purchase date in Uganda. Date-derived windows
+renew without requiring login or a scheduled reset, preserving month-end anchors.
+Reservations, accepted usage, purchases, refunds, allowance expiry and allowance
+adjustments reuse the existing billing, SMS and audit history. Unknown outcomes
+hold credits separately from accepted usage and are never automatically resent.
 
 ## Account and credentials
 
@@ -35,9 +43,11 @@ The adapter is automatically wired into both local and Cloudflare servers.
 
 ## Delivery and safeguards
 
-- One Ugandan recipient and one GSM-compatible segment per reminder, personalized
-  with the tenant's name (up to 32 characters) and posted rent due. Names are
+- One Ugandan recipient per reminder, personalized
+  with the tenant's name (up to 120 characters) and posted rent due. Names are
   converted to SMS-compatible characters; room and identification details are omitted.
+  Longer messages reserve and use multiple credits according to GSM-7 (including
+  extension characters) or UTF-16 segment lengths.
 - Credentials travel in HTTPS request bodies to a fixed provider endpoint only.
 - No retries: EgoSMS documents no idempotency key. Nyumba reserves credits before
   sending and keeps uncertain attempts reserved. Replaying the same request does

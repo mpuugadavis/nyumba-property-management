@@ -30,7 +30,7 @@ import {
 import './style.css';
 import './interface.css';
 import { LandingPage } from './landing';
-import { PlansBilling, SponsorPlacement } from './plans';
+import { PlansBilling, SponsorPlacement, DashboardSms } from './plans';
 import { OfflineHub } from './offline';
 import { isNyumbaAndroid, shouldShowLanding } from './site-entry';
 import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
@@ -1088,6 +1088,7 @@ function App() {
           {page === 'Overview' && (
             <>
               {metrics}
+              <DashboardSms onManage={() => setPage('Plans & Billing')} />
               <div className="overview-grid">
                 <section className="panel portfolio-panel">
                   <div className="panel-heading">

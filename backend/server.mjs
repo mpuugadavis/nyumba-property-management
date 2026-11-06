@@ -438,6 +438,7 @@ export function createApp(ledger, frontend, options = {}) {
         return reply(await tenantPortal.regenerate(session, portalRoute[1], body, ip));
       dateContext = { owner, path, body };
       if (path === '/api/billing' && req.method === 'GET') return reply(billing.overview(owner));
+      if (path === '/api/billing/sms' && req.method === 'GET') return reply(billing.smsBalance(owner));
       if (path === '/api/billing/checkouts' && req.method === 'POST') {
         accounts.limit('billing-checkout', ip, owner);
         return reply(await billing.checkout(owner, body), 201);

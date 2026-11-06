@@ -1,3 +1,16 @@
+# SMS packages and billing-cycle balances — 6 November 2026
+
+Reused existing billing, verified-payment, SMS, subscription and audit components.
+Added the five requested top-up packages, shared dashboard/billing balance cards,
+usage progress, low/empty warnings, billing-anniversary reset windows, accepted
+versus reserved usage, multipart segment accounting and credit transaction history.
+Purchased credits never expire; unconfirmed sends remain reserved. Additive tables
+preserve legacy SMS rows. A one-time migration seeds packages when an older saved
+configuration is empty. Existing EgoSMS credentials are unchanged. Online payment
+purchases remain explicitly unavailable; no simulated successful purchase or real
+SMS was made. All 21 focused billing/SMS/plan tests and the production build passed.
+Live provider balance and actual handset delivery still require a controlled test.
+
 # EgoSMS reminders — published 6 November 2026
 
 Published source `f80c66a` with a server-only EgoSMS adapter, personalized tenant

@@ -1,10 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { hash, today, addMonths, text } from './ledger.mjs';
 import { billingConfig, planAccess, defaultBillingConfig } from './plan-policy.mjs';
-import { rentReminder } from './sms.mjs';
+import { rentReminder, smsSegments } from './sms.mjs';
 const fail = (m, s = 400) => Object.assign(new Error(m), { status: s });
 export const BILLING_TERMS = 'nyumba-billing-v1';
 const stamp = () => new Date().toISOString();
+export function smsCycle(anchor, now = today()) {
+  anchor ||= now.slice(0, 7) + '-01';
+  let months =
+    (Number(now.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 +
+    Number(now.slice(5, 7)) -
+    Number(anchor.slice(5, 7));
+  if (addMonths(anchor, months) > now) months--;
+  return { start: addMonths(anchor, months), end: addMonths(anchor, months + 1) };
+}
 const integer = (v, label, max = 1e9) => {
   if (!Number.isSafeInteger(v) || v < 1 || v > max) throw fail(`Invalid ${label}`);
   return v;
@@ -14,6 +23,18 @@ const integer = (v, label, max = 1e9) => {
 export class Billing {
   constructor(db, { paymentProvider = null, smsProvider = null, testActions = false } = {}) {
     Object.assign(this, { db, paymentProvider, smsProvider, testActions });
+    db.transaction(() => {
+      if (db.one('SELECT version FROM schema_migrations WHERE version=4')) return;
+      const saved = db.one('SELECT settings FROM billing_config WHERE id=1');
+      if (saved) {
+        const config = JSON.parse(saved.settings);
+        if (!config.sms_packages?.length) {
+          config.sms_packages = defaultBillingConfig.sms_packages;
+          db.run('UPDATE billing_config SET settings=? WHERE id=1', JSON.stringify(config));
+        }
+      }
+      db.run("INSERT INTO schema_migrations VALUES(4,datetime('now'))");
+    });
   }
   expire(mode) {
     this.db.run(
@@ -39,38 +60,152 @@ export class Billing {
   mode() {
     return this.paymentProvider ? 'live' : 'test';
   }
-  smsBalance(owner) {
-    const cycle = today().slice(0, 7),
-      access = planAccess(this.db, owner);
-    const included = this.db.one(
-      "SELECT COALESCE(SUM(included),0) n FROM sms_usage WHERE owner_id=? AND cycle=? AND status<>'failed'",
+  smsBalance(owner, now = today()) {
+    const access = planAccess(this.db, owner, now);
+    const period = smsCycle(access.sms_cycle_anchor, now),
+      cycle = period.start;
+    // Derived calendar windows reset even if nobody logs in or a scheduled job is missed.
+    const boundary = (day) => new Date(Date.parse(day + 'T00:00:00Z') - 3 * 3600000).toISOString();
+    this.db.transaction(() => {
+      const prior = this.db.one(
+        'SELECT credits FROM sms_allowances WHERE owner_id=? AND cycle=?',
+        owner,
+        cycle,
+      );
+      this.db.run(
+        'INSERT INTO sms_allowances VALUES(?,?,?,?,?) ON CONFLICT(owner_id,cycle) DO UPDATE SET credits=MAX(credits,excluded.credits)',
+        owner,
+        cycle,
+        period.end,
+        access.monthly_sms,
+        stamp(),
+      );
+      if (prior && prior.credits < access.monthly_sms)
+        this.db.audit(owner, 'sms.allowance_adjusted', cycle, {
+          from: prior.credits,
+          to: access.monthly_sms,
+        });
+    });
+    const usage = this.db.all(
+      'SELECT u.*,COALESCE(s.included,u.included) included_count,COALESCE(s.purchased,u.purchased) purchased_count FROM sms_usage u LEFT JOIN sms_segments s ON s.usage_id=u.id WHERE u.owner_id=? ORDER BY u.created_at,u.id',
       owner,
-      cycle,
-    ).n;
-    const spent = this.db.one(
-      "SELECT COALESCE(SUM(purchased),0) n FROM sms_usage WHERE owner_id=? AND status<>'failed'",
-      owner,
-    ).n;
+    );
+    const current = usage.filter(
+      (u) => u.created_at >= boundary(cycle) && u.created_at < boundary(period.end),
+    );
+    const included = current
+      .filter((u) => u.status !== 'failed')
+      .reduce((sum, u) => sum + u.included_count, 0);
+    const accepted = current
+      .filter((u) => u.status === 'sent')
+      .reduce((sum, u) => sum + u.included_count, 0);
+    const spent = usage
+      .filter((u) => u.status !== 'failed')
+      .reduce((sum, u) => sum + u.purchased_count, 0);
+    const reserved =
+      current
+        .filter((u) => !['sent', 'failed'].includes(u.status))
+        .reduce((sum, u) => sum + u.included_count, 0) +
+      usage
+        .filter((u) => !['sent', 'failed'].includes(u.status))
+        .reduce((sum, u) => sum + u.purchased_count, 0);
     const bought = this.db.one(
       "SELECT COALESCE(SUM(c.credits),0) n FROM sms_credits c JOIN billing_transactions t ON t.id=c.transaction_id WHERE c.owner_id=? AND c.mode='live' AND t.status='paid'",
       owner,
     ).n;
+    const credits = this.db.all(
+      "SELECT c.id,c.credits,c.created_at,t.status,b.updated_at FROM sms_credits c JOIN billing_transactions t ON t.id=c.transaction_id JOIN billing_checkouts b ON b.id=t.checkout_id WHERE c.owner_id=? AND c.mode='live' ORDER BY c.created_at DESC LIMIT 50",
+      owner,
+    );
     return {
       monthly_allowance: access.monthly_sms,
+      included_used: accepted,
+      monthly_used: current
+        .filter((u) => u.status === 'sent')
+        .reduce((sum, u) => sum + u.included_count + u.purchased_count, 0),
+      reserved,
       included_remaining: Math.max(0, access.monthly_sms - included),
       purchased_balance: Math.max(0, bought - spent),
       purchased_debt: Math.max(0, spent - bought),
       cycle,
-      cycle_ends: addMonths(cycle + '-01', 1),
+      total_available: Math.max(0, access.monthly_sms - included) + Math.max(0, bought - spent),
+      cycle_ends: period.end,
       provider_available: !!this.smsProvider,
       history: this.db.all(
-        'SELECT id,cycle,included,purchased,recipient,status,created_at FROM sms_usage WHERE owner_id=? ORDER BY created_at DESC,id LIMIT 50',
+        'SELECT u.id,u.cycle,COALESCE(s.included,u.included) included,COALESCE(s.purchased,u.purchased) purchased,u.recipient,u.status,u.created_at FROM sms_usage u LEFT JOIN sms_segments s ON s.usage_id=u.id WHERE u.owner_id=? ORDER BY u.created_at DESC,u.id LIMIT 50',
         owner,
       ),
-      credits: this.db.all(
-        "SELECT c.id,c.credits,c.created_at,t.status FROM sms_credits c JOIN billing_transactions t ON t.id=c.transaction_id WHERE c.owner_id=? AND c.mode='live' ORDER BY c.created_at DESC LIMIT 50",
-        owner,
-      ),
+      credits,
+      transactions: [
+        ...this.db
+          .all(
+            "SELECT id,details,created_at FROM audit_log WHERE owner_id=? AND action='sms.allowance_adjusted' ORDER BY created_at DESC LIMIT 50",
+            owner,
+          )
+          .map((a) => ({
+            id: a.id,
+            type: 'Allowance adjustment',
+            credits: null,
+            created_at: a.created_at,
+            detail: `Allowance changed from ${JSON.parse(a.details).from} to ${JSON.parse(a.details).to}`,
+          })),
+        ...this.db
+          .all('SELECT * FROM sms_allowances WHERE owner_id=? ORDER BY cycle DESC LIMIT 50', owner)
+          .flatMap((a) => [
+            {
+              id: 'allowance-' + a.cycle,
+              type: 'Monthly allowance',
+              credits: a.credits,
+              created_at: a.cycle,
+              detail: 'Expires ' + a.ends_on,
+            },
+            ...(a.ends_on <= now
+              ? [
+                  {
+                    id: 'expiry-' + a.cycle,
+                    type: 'Allowance expired',
+                    credits: null,
+                    created_at: a.ends_on,
+                    detail: 'Unused included credits expired',
+                  },
+                ]
+              : []),
+          ]),
+        ...usage.slice(-100).map((u) => ({
+          id: u.id,
+          type:
+            u.status === 'sent'
+              ? 'SMS deduction'
+              : u.status === 'failed'
+                ? 'Reservation released'
+                : 'Credits reserved',
+          credits: u.status === 'failed' ? 0 : -(u.included_count + u.purchased_count),
+          created_at: u.updated_at,
+          detail: u.status,
+        })),
+        ...credits.flatMap((c) => [
+          {
+            id: c.id,
+            type: 'Verified purchase',
+            credits: c.credits,
+            created_at: c.created_at,
+            detail: 'Purchased credits',
+          },
+          ...(['refunded', 'disputed'].includes(c.status)
+            ? [
+                {
+                  id: c.id + '-refund',
+                  type: 'Purchase ' + c.status,
+                  credits: -c.credits,
+                  created_at: c.updated_at,
+                  detail: c.status,
+                },
+              ]
+            : []),
+        ]),
+      ]
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 50),
     };
   }
   overview(owner) {
@@ -211,6 +346,8 @@ export class Billing {
             409,
           );
       } else if (kind === 'sms') {
+        if (mode !== 'live' && !this.testActions)
+          throw fail('SMS purchases are unavailable until online payments are connected.', 503);
         const pack = config.sms_packages.find((p) => p.id === packageName && p.active);
         if (!pack) throw fail('SMS top-up packages are not available yet', 409);
         amount = pack.price;
@@ -627,14 +764,19 @@ export class Billing {
       const balance = this.smsBalance(owner);
       if (balance.purchased_debt)
         throw fail('Resolve refunded SMS credits before sending more reminders', 409);
-      if (!balance.included_remaining && !balance.purchased_balance)
-        throw fail('No SMS credits remain', 409);
       const id = randomUUID(),
         now = stamp(),
         recipient = tenant.phone.startsWith('0') ? '+256' + tenant.phone.slice(1) : tenant.phone;
       // The landlord explicitly chooses this tenant; personalize without room or ID details.
       const message = rentReminder(tenant.name, due);
-      if (message.length > 160) throw fail('Reminder exceeds one SMS');
+      const segments = smsSegments(message);
+      if (balance.total_available < segments)
+        throw fail(
+          `This message requires ${segments} SMS credits. Insufficient credits remain.`,
+          409,
+        );
+      const included = Math.min(segments, balance.included_remaining),
+        purchased = segments - included;
       this.db.run(
         'INSERT INTO sms_usage VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
         id,
@@ -642,8 +784,8 @@ export class Billing {
         key,
         fingerprint,
         balance.cycle,
-        balance.included_remaining ? 1 : 0,
-        balance.included_remaining ? 0 : 1,
+        included ? 1 : 0,
+        included ? 0 : 1,
         recipient,
         message,
         'queued',
@@ -651,6 +793,7 @@ export class Billing {
         now,
         now,
       );
+      this.db.run('INSERT INTO sms_segments VALUES(?,?,?)', id, included, purchased);
       return this.db.one('SELECT * FROM sms_usage WHERE id=?', id);
     });
     if (entry.status !== 'queued') return { id: entry.id, status: entry.status };

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Ledger, today, addMonths } from '../backend/ledger.mjs';
-import { Billing, BILLING_TERMS } from '../backend/billing.mjs';
+import { Billing, BILLING_TERMS, smsCycle } from '../backend/billing.mjs';
 import { planAccess, getPlans } from '../backend/plan-policy.mjs';
 import { createApp } from '../backend/server.mjs';
 import { TenantPortal } from '../backend/tenant-portal.mjs';
@@ -287,6 +287,109 @@ function dueTenant(db, id = 'a') {
     start_date: today(),
   }).id;
 }
+test('SMS packages, subscription-cycle allowances, multipart reservations and verified purchases remain owner scoped', async () => {
+  let sends = 0;
+  const { db, b } = fixture({
+    smsProvider: {
+      async send() {
+        sends++;
+        return { status: 'sent', id: 'segment-' + sends };
+      },
+    },
+  });
+  try {
+    assert.deepEqual(
+      b.overview('a').sms_packages.map((p) => [p.name, p.credits, p.price]),
+      [
+        ['Starter', 20, 1000],
+        ['Basic', 50, 2500],
+        ['Standard', 100, 4500],
+        ['Business', 250, 10000],
+        ['Bulk', 500, 19000],
+      ],
+    );
+    assert.equal(b.smsBalance('a').monthly_allowance, 0);
+    plan(db, 'a', 'Nyumba Pro');
+    assert.equal(b.smsBalance('a').monthly_allowance, 30);
+    plan(db, 'a', 'Nyumba Plus');
+    assert.equal(b.smsBalance('a').monthly_allowance, 15);
+    const tenant = dueTenant(db);
+    const purchase = await b.checkout('a', request('sms', 'starter'));
+    assert.equal(b.smsBalance('a').purchased_balance, 0);
+    verified(b, purchase);
+    verified(b, purchase);
+    assert.equal(b.smsBalance('a').purchased_balance, 20);
+    assert.equal(b.smsBalance('b').purchased_balance, 0);
+    await assert.rejects(b.sendReminder('b', { tenant_id: tenant, request_key: randomUUID() }));
+    for (let i = 0; i < 14; i++)
+      await b.sendReminder('a', { tenant_id: tenant, request_key: randomUUID() });
+    db.run('UPDATE tenants SET name=? WHERE id=?', 'A'.repeat(110), tenant);
+    const key = randomUUID();
+    await Promise.all([
+      b.sendReminder('a', { tenant_id: tenant, request_key: key }),
+      b.sendReminder('a', { tenant_id: tenant, request_key: key }),
+    ]);
+    const balance = b.smsBalance('a');
+    assert.equal(sends, 15);
+    assert.equal(balance.included_used, 15);
+    assert.equal(balance.monthly_used, 16);
+    assert.equal(balance.included_remaining, 0);
+    assert.equal(balance.purchased_balance, 19);
+    assert.equal(balance.total_available, 19);
+    assert.ok(balance.history.some((u) => u.included === 1 && u.purchased === 1));
+    b.smsProvider = {
+      async send() {
+        return { status: 'unknown' };
+      },
+    };
+    const uncertain = randomUUID();
+    await b.sendReminder('a', { tenant_id: tenant, request_key: uncertain });
+    await b.sendReminder('a', { tenant_id: tenant, request_key: uncertain });
+    assert.equal(b.smsBalance('a').reserved, 2);
+    assert.equal(b.smsBalance('a').purchased_balance, 17);
+    assert.equal(b.smsBalance('a').included_used, 15);
+    b.smsProvider = {
+      async send() {
+        return { status: 'failed' };
+      },
+    };
+    await b.sendReminder('a', { tenant_id: tenant, request_key: randomUUID() });
+    assert.equal(b.smsBalance('a').purchased_balance, 17);
+    db.run(
+      'UPDATE landlord_subscriptions SET end_date=? WHERE owner_id=?',
+      addMonths(today(), 12),
+      'a',
+    );
+    const renewed = b.smsBalance('a', addMonths(today(), 1));
+    assert.equal(renewed.included_remaining, 15);
+    assert.equal(renewed.purchased_balance, 17);
+    assert.equal(renewed.cycle, addMonths(today(), 1));
+    b.smsBalance('a', addMonths(today(), 1));
+    assert.equal(
+      db.one(
+        'SELECT COUNT(*) n FROM sms_allowances WHERE owner_id=? AND cycle=?',
+        'a',
+        renewed.cycle,
+      ).n,
+      1,
+    );
+    assert.deepEqual(smsCycle('2026-01-31', '2026-02-28'), {
+      start: '2026-02-28',
+      end: '2026-03-31',
+    });
+    assert.deepEqual(smsCycle('2026-01-31', '2026-03-01'), {
+      start: '2026-02-28',
+      end: '2026-03-31',
+    });
+    const lifetime = await b.checkout('b', request());
+    verified(b, lifetime);
+    assert.equal(b.smsBalance('b').monthly_allowance, 30);
+    const unavailable = new Billing(db);
+    await assert.rejects(unavailable.checkout('a', request('sms', 'starter')), /unavailable/);
+  } finally {
+    db.db.close();
+  }
+});
 test('SMS ledger spends included first, keeps purchased separate, resets monthly, releases definite failures and deduplicates concurrent sends', async () => {
   let sends = 0;
   const { db, b } = fixture({
@@ -338,7 +441,9 @@ test('SMS ledger spends included first, keeps purchased separate, resets monthly
     await b.sendReminder('a', { tenant_id: tenant, request_key: uncertain });
     await b.sendReminder('a', { tenant_id: tenant, request_key: uncertain });
     assert.equal(b.smsBalance('a').purchased_balance, 3);
-    db.run("UPDATE sms_usage SET cycle='2000-01' WHERE included=1");
+    db.run(
+      "UPDATE sms_usage SET cycle='2000-01',created_at='2000-01-01T00:00:00.000Z' WHERE included=1",
+    );
     assert.equal(b.smsBalance('a').included_remaining, 15);
     assert.equal(b.smsBalance('a').purchased_balance, 3);
     verified(b, c, 'refunded');
