@@ -1,3 +1,17 @@
+# EgoSMS reminders — published 6 November 2026
+
+Published source `f80c66a` with a server-only EgoSMS adapter, personalized tenant
+names, one-segment Ugandan reminders, bounded timeouts/responses and explicit
+acceptance/rejection/uncertain-send handling. All 132 tests and the production
+build passed. All 11 hosted checks passed after publication; live frontend,
+Android download and offline assets match the tested build. Sender settings were
+published in Worker `e4871363-1ead-4ed0-89ce-916236ed8a13` with `EgoSMS`, live
+environment and sending enabled subject to both required secrets being present.
+No real SMS has been sent. API password storage and a controlled handset test
+remain pending; API acceptance is not handset delivery. No automatic delivery
+webhook, scheduled reminders, paid plan or SMS package activation was added.
+See EGOSMS-SETUP.md for configuration and operating safeguards.
+
 # Monthly rent collections — published 6 November 2026
 
 Reports now provides a calendar-month selector and a prominent actual-rent-collected total, valid receipt count and distinct units with collections. Cash follows its received date, including advances; deposits, vacant-unit estimates and corrected originals are excluded. Current occupancy is explicitly separate from historical collection dates. Property/tenant filters and PDF/CSV exports remain available. All 126 tests and the production build pass. Source `dbe25ed`, Worker `24772fb9-d950-4286-afa7-59ab5859446a`. See MONTHLY-COLLECTIONS.md. No production financial entries were created or changed.
