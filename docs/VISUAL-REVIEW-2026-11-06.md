@@ -25,3 +25,7 @@ Desktop screenshots and phone checks used the supported browser tools. At 360 px
 The full regression suite passed 125 tests after the main cleanup. The final targeted tenant/lifecycle/site-entry tests and production build passed after the last copy/control refinements. Cloud packaging was checked before publication. Native integration is unchanged; earlier physical-device/printer acceptance requirements remain.
 
 This work does not activate subscription payments, SMS, advertising or paid hosting, and does not resolve operational follow-ups in READINESS-REVIEW-2026-11-06.md.
+
+## Publication
+
+Source `e393b04` was pushed to the existing private GitHub main branch and deployed to the existing Cloudflare service as Worker version `ef2bb349-d3e5-47a8-bbab-2e26f4c8f43c`. All 11 post-deployment hosted checks passed at 10:36 Uganda time, including recent verified backup. Live frontend `/assets/index-DI3o8yrW.js` matches the tested build; APK 0.8.0, offline worker and font hashes match their release files. Public live sign-in was checked without submitting credentials. No customer records were changed.
