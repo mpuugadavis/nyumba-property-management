@@ -7,8 +7,12 @@ build passed. All 11 hosted checks passed after publication; live frontend,
 Android download and offline assets match the tested build. Sender settings were
 published in Worker `e4871363-1ead-4ed0-89ce-916236ed8a13` with `EgoSMS`, live
 environment and sending enabled subject to both required secrets being present.
-No real SMS has been sent. API password storage and a controlled handset test
-remain pending; API acceptance is not handset delivery. No automatic delivery
+Both API credentials were subsequently verified present as encrypted secrets in
+active Worker `33fc314f-f6b3-419e-9ef4-38d3b10ed9db`; the live provider, sender and
+enable settings were verified together after the dashboard update. All 11 hosted
+checks passed again. No real SMS has been sent. Credential acceptance, provider
+balance and a controlled handset test remain unverified; API acceptance is not
+handset delivery. No automatic delivery
 webhook, scheduled reminders, paid plan or SMS package activation was added.
 See EGOSMS-SETUP.md for configuration and operating safeguards.
 
