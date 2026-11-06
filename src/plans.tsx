@@ -396,7 +396,13 @@ export function PlansBilling({
                       request_key:
                         form.dataset.requestKey || (form.dataset.requestKey = crypto.randomUUID()),
                     });
-                    setNotice('SMS reminder status: ' + result.status);
+                    setNotice(
+                      result.status === 'sent'
+                        ? 'Your reminder was accepted by the SMS provider. This does not confirm delivery to the phone.'
+                        : result.status === 'failed'
+                          ? 'The reminder was not accepted. Your SMS credit remains available.'
+                          : 'The SMS outcome is awaiting confirmation. Do not send it again; contact support if it remains unresolved.',
+                    );
                     if (['sent', 'failed'].includes(result.status)) delete form.dataset.requestKey;
                     await load();
                   });
@@ -422,8 +428,8 @@ export function PlansBilling({
                   </select>
                 </label>
                 <label className="check-field">
-                  <input type="checkbox" required /> Send one rent reminder SMS using my available
-                  credits.
+                  <input type="checkbox" required /> Send this tenant one SMS with their name and
+                  rent due, using my available credits.
                 </label>
                 <button className="primary" disabled={busy || !!sms.purchased_debt}>
                   Send reminder

@@ -1,0 +1,93 @@
+// Server-only EgoSMS adapter. Credentials must never be included in client config or logs.
+const endpoints = {
+  live: 'https://comms.egosms.co/api/v1/json/',
+  sandbox: 'https://comms-test.pahappa.net/api/v1/json/',
+};
+
+export function rentReminder(name, due) {
+  // Keep names readable and one GSM segment even for long names or pasted punctuation.
+  const recipient =
+    String(name || '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9 '\-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 32)
+      .trim() || 'tenant';
+  return `Hello ${recipient}, UGX ${due.toLocaleString('en-UG')} rent is due. Please contact your landlord for payment arrangements. Nyumba.`;
+}
+
+export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 15000 } = {}) {
+  if (env.SMS_ENABLED !== 'true' || env.SMS_PROVIDER !== 'egosms') return null;
+  const username = env.EGOSMS_API_USERNAME?.trim();
+  const password = env.EGOSMS_API_PASSWORD;
+  const sender = env.EGOSMS_SENDER_ID?.trim();
+  const endpoint = endpoints[env.EGOSMS_ENVIRONMENT || 'live'];
+  if (!username || !password || !sender || !/^[A-Za-z0-9 ]{1,11}$/.test(sender) || !endpoint)
+    return null;
+  return {
+    name: 'EgoSMS',
+    async send({ to, text }) {
+      // Nyumba reminders use a single GSM segment, to Ugandan mobile numbers only.
+      if (
+        !/^\+2567\d{8}$/.test(to) ||
+        typeof text !== 'string' ||
+        !text.length ||
+        text.length > 160 ||
+        !/^[A-Za-z0-9 .,;:!?()'"+\/-]+$/.test(text)
+      )
+        return { status: 'failed' };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        // EgoSMS has no documented idempotency support. Never retry here.
+        const response = await fetcher(endpoint, {
+          method: 'POST',
+          redirect: 'error',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            method: 'SendSms',
+            userdata: { username, password },
+            msgdata: [{ number: to.slice(1), message: text, senderid: sender, priority: 1 }],
+          }),
+        });
+        if (!response.ok || !response.body) return { status: 'unknown' };
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let content = '',
+          bytes = 0;
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            bytes += chunk.value.byteLength;
+            if (bytes > 16384) {
+              await reader.cancel();
+              return { status: 'unknown' };
+            }
+            content += decoder.decode(chunk.value, { stream: true });
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        const result = JSON.parse(content + decoder.decode());
+        if (result?.Status === 'Failed') return { status: 'failed' };
+        if (
+          result?.Status === 'OK' &&
+          typeof result.MsgFollowUpUniqueCode === 'string' &&
+          /^[A-Za-z0-9_-]{1,200}$/.test(result.MsgFollowUpUniqueCode)
+        )
+          // 'sent' is provider acceptance, not confirmation of handset delivery.
+          return { status: 'sent', id: result.MsgFollowUpUniqueCode };
+        return { status: 'unknown' };
+      } catch {
+        // No raw provider responses/errors: they may contain credentials or tenant data.
+        return { status: 'unknown' };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}

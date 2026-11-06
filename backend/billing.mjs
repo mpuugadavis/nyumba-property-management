@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { hash, today, addMonths, text } from './ledger.mjs';
 import { billingConfig, planAccess, defaultBillingConfig } from './plan-policy.mjs';
+import { rentReminder } from './sms.mjs';
 const fail = (m, s = 400) => Object.assign(new Error(m), { status: s });
 export const BILLING_TERMS = 'nyumba-billing-v1';
 const stamp = () => new Date().toISOString();
@@ -631,8 +632,8 @@ export class Billing {
       const id = randomUUID(),
         now = stamp(),
         recipient = tenant.phone.startsWith('0') ? '+256' + tenant.phone.slice(1) : tenant.phone;
-      // Keep this GSM-friendly message to one SMS. Names and private rental details are not sent.
-      const message = `Rent reminder: UGX ${due.toLocaleString('en-UG')} is due. Please contact your landlord. Nyumba records rent only; do not send money to Nyumba.`;
+      // The landlord explicitly chooses this tenant; personalize without room or ID details.
+      const message = rentReminder(tenant.name, due);
       if (message.length > 160) throw fail('Reminder exceeds one SMS');
       this.db.run(
         'INSERT INTO sms_usage VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -658,7 +659,8 @@ export class Billing {
         .changes
     )
       return { id: entry.id, status: 'sending' };
-    // Retries always use the same provider idempotency key. Uncertain sends stay charged.
+    // Claim once before contacting the provider. Never resend uncertain attempts:
+    // some providers (including EgoSMS) have no idempotency support.
     try {
       const result = await this.smsProvider.send({
         to: entry.recipient,

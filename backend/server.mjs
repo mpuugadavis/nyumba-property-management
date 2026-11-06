@@ -14,6 +14,7 @@ import { TenantPortal } from './tenant-portal.mjs';
 import { Subscriptions } from './subscriptions.mjs';
 import { OfflineRecords } from './offline.mjs';
 import { Billing } from './billing.mjs';
+import { configuredSms } from './sms.mjs';
 import { getPlans, billingConfig } from './plan-policy.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
@@ -165,7 +166,7 @@ export function createApp(ledger, frontend, options = {}) {
   const offline = new OfflineRecords(ledger, business, tenantPortal, tenantLifecycle);
   const billing = new Billing(ledger, {
     paymentProvider: options.billingProvider,
-    smsProvider: options.smsProvider,
+    smsProvider: options.smsProvider === undefined ? configuredSms(env) : options.smsProvider,
     testActions: !production && options.billingTestMode !== false,
   });
   const trustedProxies = new Set(
