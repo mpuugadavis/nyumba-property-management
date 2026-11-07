@@ -96,6 +96,14 @@ test('EgoSMS sends the documented single-recipient payload and stores acceptance
 
 test('EgoSMS distinguishes explicit rejection from ambiguous outcomes without retries or raw errors', async () => {
   for (const [reply, status] of [
+    [
+      () =>
+        Response.json(
+          { Status: 'Failed', Message: 'Wrong Username or Password.' },
+          { status: 400 },
+        ),
+      'failed',
+    ],
     [() => Response.json({ Status: 'Failed', Message: 'Sensitive provider detail' }), 'failed'],
     [() => Response.json({ Status: 'OK' }), 'unknown'],
     [() => new Response('bad gateway', { status: 502 }), 'unknown'],

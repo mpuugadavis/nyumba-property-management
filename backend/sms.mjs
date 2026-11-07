@@ -64,7 +64,7 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({ method: 'Balance', userdata: { username, password } }),
         });
-        if (!response.ok || !response.body) return { status: 'unavailable' };
+        if (!response.body || response.status >= 500) return { status: 'unavailable' };
         const reader = response.body.getReader();
         let content = '',
           bytes = 0;
@@ -85,6 +85,7 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
         }
         const result = JSON.parse(content + decoder.decode());
         if (
+          response.ok &&
           result?.Status === 'OK' &&
           typeof result.Balance === 'number' &&
           Number.isFinite(result.Balance) &&
@@ -122,7 +123,7 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
             msgdata: [{ number: to.slice(1), message: text, senderid: sender, priority: 1 }],
           }),
         });
-        if (!response.ok || !response.body) return { status: 'unknown' };
+        if (!response.body || response.status >= 500) return { status: 'unknown' };
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let content = '',
@@ -144,6 +145,7 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
         const result = JSON.parse(content + decoder.decode());
         if (result?.Status === 'Failed') return { status: 'failed' };
         if (
+          response.ok &&
           result?.Status === 'OK' &&
           typeof result.MsgFollowUpUniqueCode === 'string' &&
           /^[A-Za-z0-9_-]{1,200}$/.test(result.MsgFollowUpUniqueCode)
