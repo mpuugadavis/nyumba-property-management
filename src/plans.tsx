@@ -378,6 +378,24 @@ export function PlansBilling({
               </p>
             )}
             {sms.provider_available && (
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await billing('/sms/connection');
+                    setNotice(
+                      result.status === 'ok'
+                        ? 'SMS connection check: connected. No SMS was sent.'
+                        : `SMS connection check: ${result.reason || result.status}${result.http_status ? ' (HTTP ' + result.http_status + ')' : ''}. No SMS was sent.`,
+                    );
+                  })
+                }
+              >
+                Check SMS connection
+              </button>
+            )}
+            {sms.provider_available && (
               <form
                 className="business-form"
                 onSubmit={(e) => {

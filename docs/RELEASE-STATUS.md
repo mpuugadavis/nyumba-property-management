@@ -1,3 +1,15 @@
+# SMS runtime correction — 7 November 2026
+
+The first controlled sample exposed a platform-specific defect: the adapter used
+Fetch `redirect: error`, which Cloudflare workerd rejects while constructing the
+request, before contacting the supplier. Both SendSms and Balance now use manual
+redirect handling and never forward credentials to redirect destinations. Added
+a landlord connection check that exposes only safe diagnostic categories, not the
+shared supplier balance. A bounded, audited correction releases only the known
+pre-fix sample reservations on 7 November before SMS_BLOCKED_SAMPLE_CUTOFF; later
+unknown outcomes and ordinary reminders remain untouched. No automatic SMS retry
+is performed. Explicit HTTP 400 API rejections are also classified as failed.
+
 # Administrator SMS capacity and margins — 6 November 2026
 
 Added a verified-admin-only SMS demand panel, adjustable cost estimates, 20%

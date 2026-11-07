@@ -169,6 +169,7 @@ export function createApp(ledger, frontend, options = {}) {
     paymentProvider: options.billingProvider,
     smsProvider: options.smsProvider === undefined ? configuredSms(env) : options.smsProvider,
     testActions: !production && options.billingTestMode !== false,
+    blockedSampleCutoff: env.SMS_BLOCKED_SAMPLE_CUTOFF,
   });
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
@@ -441,6 +442,21 @@ export function createApp(ledger, frontend, options = {}) {
       if (path === '/api/billing' && req.method === 'GET') return reply(billing.overview(owner));
       if (path === '/api/billing/sms' && req.method === 'GET')
         return reply(billing.smsBalance(owner));
+      if (path === '/api/billing/sms/connection' && req.method === 'GET') {
+        accounts.limit('sms-connection', ip, owner);
+        const result = billing.smsProvider?.balance
+          ? await billing.smsProvider.balance()
+          : { status: 'not_configured' };
+        // A landlord may check connectivity, but cannot read the shared supplier wallet.
+        return reply({
+          status:
+            result.status === 'ok' && result.balance === 0
+              ? 'supplier_wallet_empty'
+              : result.status,
+          reason: result.reason || null,
+          http_status: result.http_status || null,
+        });
+      }
       if (path === '/api/billing/checkouts' && req.method === 'POST') {
         accounts.limit('billing-checkout', ip, owner);
         return reply(await billing.checkout(owner, body), 201);

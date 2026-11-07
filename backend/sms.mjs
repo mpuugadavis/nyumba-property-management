@@ -56,14 +56,22 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
     async balance() {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let httpStatus = null;
       try {
         const response = await fetcher(endpoint, {
           method: 'POST',
-          redirect: 'error',
+          redirect: 'manual',
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({ method: 'Balance', userdata: { username, password } }),
         });
+        httpStatus = response.status;
+        if (response.status >= 300 && response.status < 400)
+          return {
+            status: 'unavailable',
+            reason: 'redirect_received',
+            http_status: response.status,
+          };
         if (!response.body || response.status >= 500) return { status: 'unavailable' };
         const reader = response.body.getReader();
         let content = '',
@@ -92,9 +100,27 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
           result.Balance >= 0
         )
           return { status: 'ok', balance: result.Balance, checked_at: new Date().toISOString() };
-        return { status: result?.Status === 'Failed' ? 'rejected' : 'unavailable' };
-      } catch {
-        return { status: 'unavailable' };
+        return {
+          status: result?.Status === 'Failed' ? 'rejected' : 'unavailable',
+          reason:
+            result?.Status === 'Failed' && /wrong username or password/i.test(result.Message || '')
+              ? 'credentials_rejected'
+              : 'provider_rejected',
+          http_status: httpStatus,
+        };
+      } catch (error) {
+        // Return fixed diagnostic categories, never exception text or provider payloads.
+        const description = String(error?.message || '');
+        const reason = /redirect/i.test(description)
+          ? 'redirect_error'
+          : controller.signal.aborted
+            ? 'timeout'
+            : error?.name === 'SyntaxError'
+              ? 'invalid_response'
+              : /certificate|TLS|SSL/i.test(description)
+                ? 'tls_error'
+                : 'network_error';
+        return { status: 'unavailable', reason, http_status: httpStatus };
       } finally {
         clearTimeout(timer);
       }
@@ -114,7 +140,7 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
         // EgoSMS has no documented idempotency support. Never retry here.
         const response = await fetcher(endpoint, {
           method: 'POST',
-          redirect: 'error',
+          redirect: 'manual',
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
@@ -123,7 +149,12 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
             msgdata: [{ number: to.slice(1), message: text, senderid: sender, priority: 1 }],
           }),
         });
-        if (!response.body || response.status >= 500) return { status: 'unknown' };
+        if (
+          !response.body ||
+          response.status >= 500 ||
+          (response.status >= 300 && response.status < 400)
+        )
+          return { status: 'unknown' };
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let content = '',

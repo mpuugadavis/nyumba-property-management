@@ -21,8 +21,42 @@ const integer = (v, label, max = 1e9) => {
 // Providers are injected server-side only. A verifier must authenticate raw notifications
 // and return canonical transaction data; client redirects never activate entitlements.
 export class Billing {
-  constructor(db, { paymentProvider = null, smsProvider = null, testActions = false } = {}) {
+  constructor(
+    db,
+    {
+      paymentProvider = null,
+      smsProvider = null,
+      testActions = false,
+      blockedSampleCutoff = null,
+    } = {},
+  ) {
     Object.assign(this, { db, paymentProvider, smsProvider, testActions });
+    // Only the known hosted sample attempts before the redirect-mode fix qualify.
+    // Workerd rejected every such fetch before any network request was issued.
+    if (
+      blockedSampleCutoff &&
+      /^2026-11-07T/.test(blockedSampleCutoff) &&
+      Number.isFinite(Date.parse(blockedSampleCutoff))
+    ) {
+      db.transaction(() => {
+        const blocked = db.all(
+          "SELECT id,owner_id FROM sms_usage WHERE status='unknown' AND provider_id IS NULL AND created_at>='2026-11-07T00:00:00.000Z' AND created_at<? AND body LIKE ?",
+          blockedSampleCutoff,
+          'Hello %, this is a sample SMS from Nyumba to confirm our messaging service. No payment is requested.',
+        );
+        for (const row of blocked) {
+          db.run(
+            "UPDATE sms_usage SET status='failed',updated_at=? WHERE id=? AND status='unknown'",
+            stamp(),
+            row.id,
+          );
+          db.audit(row.owner_id, 'sms.sample_not_submitted', row.id, {
+            reason: 'unsupported_worker_redirect_mode',
+            credits_released: true,
+          });
+        }
+      });
+    }
     db.transaction(() => {
       if (db.one('SELECT version FROM schema_migrations WHERE version=4')) return;
       const saved = db.one('SELECT settings FROM billing_config WHERE id=1');
@@ -749,6 +783,16 @@ export class Billing {
         if (prior.payload_hash !== fingerprint)
           throw fail('Request key belongs to another reminder', 409);
         return prior;
+      }
+      if (sample) {
+        // A fresh form key or a double tap must not submit the same sample twice.
+        const existing = this.db.one(
+          "SELECT * FROM sms_usage WHERE owner_id=? AND payload_hash=? AND (status IN ('queued','sending','unknown') OR (status='sent' AND created_at>?)) ORDER BY created_at DESC LIMIT 1",
+          owner,
+          fingerprint,
+          new Date(Date.now() - 60000).toISOString(),
+        );
+        if (existing) return existing;
       }
       if (!/^(?:\+256|0)7\d{8}$/.test(tenant.phone))
         throw fail('Use a valid Ugandan tenant phone number');

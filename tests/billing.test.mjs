@@ -288,6 +288,56 @@ function dueTenant(db, id = 'a') {
     start_date: today(),
   }).id;
 }
+test('known pre-network sample failures release reservations once without touching later or ordinary unknown sends', async () => {
+  const { db, b } = fixture({
+    smsProvider: {
+      async send() {
+        return { status: 'unknown' };
+      },
+    },
+  });
+  try {
+    plan(db, 'a', 'Nyumba Plus');
+    const tenant = db.create('a', 'tenants', { name: 'Sample Tenant', phone: '0700000001' }).id;
+    const old = await b.sendReminder('a', {
+      tenant_id: tenant,
+      sample: true,
+      request_key: randomUUID(),
+    });
+    // Reproduce the two distinct legacy form keys recorded before sample deduplication.
+    const later = { id: randomUUID() };
+    db.run(
+      'INSERT INTO sms_usage SELECT ?,owner_id,?,payload_hash,cycle,included,purchased,recipient,body,status,provider_id,created_at,updated_at FROM sms_usage WHERE id=?',
+      later.id,
+      randomUUID(),
+      old.id,
+    );
+    db.run(
+      'INSERT INTO sms_segments SELECT ?,included,purchased FROM sms_segments WHERE usage_id=?',
+      later.id,
+      old.id,
+    );
+    const ordinary = await b.sendReminder('a', {
+      tenant_id: dueTenant(db),
+      request_key: randomUUID(),
+    });
+    db.run('UPDATE sms_usage SET created_at=? WHERE id=?', '2026-11-07T01:00:00.000Z', old.id);
+    db.run('UPDATE sms_usage SET created_at=? WHERE id=?', '2026-11-07T03:00:00.000Z', later.id);
+    db.run('UPDATE sms_usage SET created_at=? WHERE id=?', '2026-11-07T01:00:00.000Z', ordinary.id);
+    const options = { blockedSampleCutoff: '2026-11-07T02:00:00.000Z' };
+    new Billing(db, options);
+    new Billing(db, options);
+    assert.equal(db.one('SELECT status FROM sms_usage WHERE id=?', old.id).status, 'failed');
+    assert.equal(db.one('SELECT status FROM sms_usage WHERE id=?', later.id).status, 'unknown');
+    assert.equal(db.one('SELECT status FROM sms_usage WHERE id=?', ordinary.id).status, 'unknown');
+    assert.equal(
+      db.one("SELECT COUNT(*) n FROM audit_log WHERE action='sms.sample_not_submitted'").n,
+      1,
+    );
+  } finally {
+    db.db.close();
+  }
+});
 test('sample SMS uses the saved tenant identity and credits without inventing rent due', async () => {
   const delivered = [];
   const { db, b } = fixture({
@@ -308,6 +358,7 @@ test('sample SMS uses the saved tenant identity and credits without inventing re
     );
     await b.sendReminder('a', { tenant_id: tenant, request_key: key, sample: true });
     await b.sendReminder('a', { tenant_id: tenant, request_key: key, sample: true });
+    await b.sendReminder('a', { tenant_id: tenant, request_key: randomUUID(), sample: true });
     assert.equal(delivered.length, 1);
     assert.equal(delivered[0].to, '+256700000001');
     assert.equal(

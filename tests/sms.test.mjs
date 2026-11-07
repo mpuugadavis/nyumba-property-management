@@ -37,7 +37,7 @@ test('EgoSMS wallet inquiry authenticates without sending SMS and redacts failed
   const sms = configuredSms(env, {
     fetcher: async (url, options) => {
       assert.equal(url, 'https://comms.egosms.co/api/v1/json/');
-      assert.equal(options.redirect, 'error');
+      assert.equal(options.redirect, 'manual');
       assert.deepEqual(JSON.parse(options.body), {
         method: 'Balance',
         userdata: { username: 'fixture-user', password: 'fixture-secret' },
@@ -79,7 +79,7 @@ test('EgoSMS sends the documented single-recipient payload and stores acceptance
     fetcher: async (url, options) => {
       calls++;
       assert.equal(url, 'https://comms.egosms.co/api/v1/json/');
-      assert.equal(options.redirect, 'error');
+      assert.equal(options.redirect, 'manual');
       assert.deepEqual(JSON.parse(options.body), {
         method: 'SendSms',
         userdata: { username: 'fixture-user', password: 'fixture-secret' },
@@ -96,6 +96,11 @@ test('EgoSMS sends the documented single-recipient payload and stores acceptance
 
 test('EgoSMS distinguishes explicit rejection from ambiguous outcomes without retries or raw errors', async () => {
   for (const [reply, status] of [
+    [
+      () =>
+        new Response(null, { status: 302, headers: { Location: 'https://untrusted.example/' } }),
+      'unknown',
+    ],
     [
       () =>
         Response.json(
