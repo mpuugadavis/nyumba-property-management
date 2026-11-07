@@ -288,6 +288,44 @@ function dueTenant(db, id = 'a') {
     start_date: today(),
   }).id;
 }
+test('sample SMS uses the saved tenant identity and credits without inventing rent due', async () => {
+  const delivered = [];
+  const { db, b } = fixture({
+    smsProvider: {
+      async send(message) {
+        delivered.push(message);
+        return { status: 'sent', id: 'sample-accepted' };
+      },
+    },
+  });
+  try {
+    plan(db, 'a', 'Nyumba Plus');
+    const tenant = db.create('a', 'tenants', { name: 'Sample Tenant', phone: '0700000001' }).id;
+    const key = randomUUID();
+    await assert.rejects(
+      b.sendReminder('a', { tenant_id: tenant, request_key: randomUUID() }),
+      /no posted rent due/,
+    );
+    await b.sendReminder('a', { tenant_id: tenant, request_key: key, sample: true });
+    await b.sendReminder('a', { tenant_id: tenant, request_key: key, sample: true });
+    assert.equal(delivered.length, 1);
+    assert.equal(delivered[0].to, '+256700000001');
+    assert.equal(
+      delivered[0].text,
+      'Hello Sample Tenant, this is a sample SMS from Nyumba to confirm our messaging service. No payment is requested.',
+    );
+    assert.equal(b.smsBalance('a').included_used, 1);
+    await assert.rejects(
+      b.sendReminder('b', { tenant_id: tenant, request_key: randomUUID(), sample: true }),
+    );
+    await assert.rejects(
+      b.sendReminder('a', { tenant_id: tenant, request_key: key }),
+      /another reminder/,
+    );
+  } finally {
+    db.db.close();
+  }
+});
 
 test('admin SMS demand covers allowances, purchased commitments and buffer without transferring money', async () => {
   let checks = 0;

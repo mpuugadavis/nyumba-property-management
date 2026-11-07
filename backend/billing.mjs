@@ -735,7 +735,10 @@ export class Billing {
       throw fail('SMS sending is not configured. Your credits have not been used.', 503);
     const key = text(body.request_key, 'Request key', 100),
       tenant = this.db.owned('tenants', body.tenant_id, owner);
-    const fingerprint = hash(JSON.stringify({ tenant: tenant.id }));
+    const sample = body.sample === true;
+    const fingerprint = hash(
+      JSON.stringify(sample ? { tenant: tenant.id, sample: true } : { tenant: tenant.id }),
+    );
     const entry = this.db.transaction(() => {
       const prior = this.db.one(
         'SELECT * FROM sms_usage WHERE owner_id=? AND request_key=?',
@@ -760,7 +763,7 @@ export class Billing {
               .reduce((s, c) => s + c.balance, 0),
           0,
         );
-      if (!due) throw fail('This tenant has no posted rent due for a reminder');
+      if (!due && !sample) throw fail('This tenant has no posted rent due for a reminder');
       const balance = this.smsBalance(owner);
       if (balance.purchased_debt)
         throw fail('Resolve refunded SMS credits before sending more reminders', 409);
@@ -768,7 +771,9 @@ export class Billing {
         now = stamp(),
         recipient = tenant.phone.startsWith('0') ? '+256' + tenant.phone.slice(1) : tenant.phone;
       // The landlord explicitly chooses this tenant; personalize without room or ID details.
-      const message = rentReminder(tenant.name, due);
+      const message = sample
+        ? `Hello ${Array.from(tenant.name).slice(0, 32).join('')}, this is a sample SMS from Nyumba to confirm our messaging service. No payment is requested.`
+        : rentReminder(tenant.name, due);
       const segments = smsSegments(message);
       if (balance.total_available < segments)
         throw fail(

@@ -29,6 +29,7 @@ export function PlansBilling({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
+    [sample, setSample] = useState(false),
     [choice, setChoice] = useState<Row | null>(null),
     [cycle, setCycle] = useState('monthly'),
     [key, setKey] = useState(crypto.randomUUID()),
@@ -386,14 +387,15 @@ export function PlansBilling({
                   void run(async () => {
                     const result = await billing('/sms/reminders', {
                       tenant_id,
+                      sample,
                       request_key:
                         form.dataset.requestKey || (form.dataset.requestKey = crypto.randomUUID()),
                     });
                     setNotice(
                       result.status === 'sent'
-                        ? 'Your reminder was accepted by the SMS provider. This does not confirm delivery to the phone.'
+                        ? 'Your SMS was accepted by the SMS provider. This does not confirm delivery to the phone.'
                         : result.status === 'failed'
-                          ? 'The reminder was not accepted. Your SMS credit remains available.'
+                          ? 'The SMS was not accepted. Your SMS credits remain available.'
                           : 'The SMS outcome is awaiting confirmation. Do not send it again; contact support if it remains unresolved.',
                     );
                     if (['sent', 'failed'].includes(result.status)) delete form.dataset.requestKey;
@@ -402,7 +404,7 @@ export function PlansBilling({
                 }}
               >
                 <label>
-                  Tenant with posted rent due
+                  Tenant name
                   <select
                     name="tenant_id"
                     required
@@ -421,14 +423,28 @@ export function PlansBilling({
                   </select>
                 </label>
                 <label className="check-field">
-                  <input type="checkbox" required /> Send this tenant a reminder with their name and
-                  rent due. Each SMS segment uses one available credit.
+                  <input
+                    type="checkbox"
+                    checked={sample}
+                    onChange={(e) => {
+                      setSample(e.target.checked);
+                      delete e.currentTarget.form!.dataset.requestKey;
+                    }}
+                  />{' '}
+                  Send a sample SMS (no rent demand)
+                </label>
+                <label className="check-field">
+                  <input type="checkbox" required />{' '}
+                  {sample
+                    ? 'Send this tenant a clearly labelled sample message. No payment is requested.'
+                    : 'Send this tenant a reminder with their name and rent due.'}{' '}
+                  Each SMS segment uses one available credit.
                 </label>
                 <button
                   className="primary"
                   disabled={busy || !!sms.purchased_debt || !sms.total_available}
                 >
-                  Send reminder
+                  {sample ? 'Send sample SMS' : 'Send reminder'}
                 </button>
               </form>
             )}
