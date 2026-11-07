@@ -39,10 +39,13 @@ export class Billing {
       Number.isFinite(Date.parse(blockedSampleCutoff))
     ) {
       db.transaction(() => {
+        const suffix =
+          ', this is a sample SMS from Nyumba to confirm our messaging service. No payment is requested.';
         const blocked = db.all(
-          "SELECT id,owner_id FROM sms_usage WHERE status='unknown' AND provider_id IS NULL AND created_at>='2026-11-07T00:00:00.000Z' AND created_at<? AND body LIKE ?",
+          "SELECT id,owner_id FROM sms_usage WHERE status='unknown' AND provider_id IS NULL AND created_at>='2026-11-07T00:00:00.000Z' AND created_at<? AND substr(body,1,6)='Hello ' AND substr(body,?)=?",
           blockedSampleCutoff,
-          'Hello %, this is a sample SMS from Nyumba to confirm our messaging service. No payment is requested.',
+          -suffix.length,
+          suffix,
         );
         for (const row of blocked) {
           db.run(

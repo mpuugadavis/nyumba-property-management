@@ -3,42 +3,48 @@
   "account_id": "e6c550d5ed6808820ee301f1bb9d5ee3",
   "main": "cloud/worker.mjs",
   "compatibility_date": "2026-10-30",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "define": {
-    "import.meta.url": "\"file:///bundle/nyumba.mjs\"",
+    "import.meta.url": "\"file:///bundle/nyumba.mjs\""
   },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": true,
+    "run_worker_first": true
   },
   "durable_objects": {
     "bindings": [
       {
         "name": "LEDGER",
-        "class_name": "NyumbaLedger",
-      },
-    ],
+        "class_name": "NyumbaLedger"
+      }
+    ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["NyumbaLedger"],
-    },
+      "new_sqlite_classes": [
+        "NyumbaLedger"
+      ]
+    }
   ],
   "rules": [
     {
       "type": "Text",
-      "globs": ["**/*.sql"],
-      "fallthrough": true,
-    },
+      "globs": [
+        "**/*.sql"
+      ],
+      "fallthrough": true
+    }
   ],
   "alias": {
     "@aws-sdk/xml-builder": "./node_modules/@aws-sdk/xml-builder/dist-cjs/index.js",
     "node:sqlite": "./cloud/node-sqlite-stub.mjs",
     "pdfkit": "./cloud/pdfkit.mjs",
-    "vite": "./cloud/no-vite.mjs",
+    "vite": "./cloud/no-vite.mjs"
   },
   "vars": {
     "PUBLIC_ORIGIN": "https://nyumba-rent.mpuugadavis67.workers.dev",
@@ -49,12 +55,14 @@
     "EGOSMS_ENVIRONMENT": "live",
     "EGOSMS_SENDER_ID": "EgoSMS",
     "SMS_ENABLED": "true",
-    "SMS_BLOCKED_SAMPLE_CUTOFF": "2026-11-07T13:11:47.815Z",
+    "SMS_BLOCKED_SAMPLE_CUTOFF": "2026-11-07T13:11:47.815Z"
   },
   "triggers": {
-    "crons": ["0 22 * * *"],
+    "crons": [
+      "0 22 * * *"
+    ]
   },
   "observability": {
-    "enabled": false,
-  },
+    "enabled": false
+  }
 }
