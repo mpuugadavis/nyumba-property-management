@@ -14,6 +14,7 @@ import security from '../backend/security-schema.sql';
 import integration from '../backend/integration-schema.sql';
 import { DurableDatabase, durableDocuments } from './sqlite-adapter.mjs';
 import { CloudBackups } from './backups.mjs';
+import { privateFiles } from './private-r2.mjs';
 
 const schemas = { main, security, integration };
 const administrative = (request, env) => {
@@ -33,12 +34,16 @@ export class NyumbaLedger extends DurableObject {
     this.queue = Promise.resolve();
     this.database = new DurableDatabase(ctx.storage);
     this.ledger = new Ledger({ db: this.database, schemas });
-    this.files = durableDocuments(this.database);
+    this.files = privateFiles(this.database, env);
     this.backups = new CloudBackups(this.database, ctx.storage, env);
     this.server = createApp(this.ledger, null, {
       production: true,
       origin: env.PUBLIC_ORIGIN || '',
       env,
+      wakeSms: async () => {
+        const current = await ctx.storage.getAlarm();
+        await ctx.storage.setAlarm(Math.min(current || Infinity, Date.now() + 1000));
+      },
       // Storage is enabled after migration confirms any existing documents were transferred.
       storage: env.DOCUMENTS_ENABLED === 'true' ? this.files : null,
       sendMail: cloudMailer(connect, env) || false,
@@ -46,7 +51,10 @@ export class NyumbaLedger extends DurableObject {
       operations: {
         backupStatus: () => this.backups.status(),
         runBackup: () => this.backups.start(true),
-        storageStatus: () => ({ limit_bytes: 1024 ** 3 }),
+        storageStatus: () => ({
+          limit_bytes: env.DOCUMENTS_R2 ? 10 * 1000 ** 3 : 1024 ** 3,
+          provider: this.files.kind,
+        }),
       },
     });
     this.handler = httpServerHandler(this.server);
@@ -179,6 +187,7 @@ export class NyumbaLedger extends DurableObject {
     this.queue = new Promise((r) => (release = r));
     await previous;
     try {
+      if (this.files.reconcile)try{await this.files.reconcile();}catch{console.error(JSON.stringify({event:'storage.reconciliation_failed'}));}
       if (this.env.BACKUPS_ENABLED === 'true') await this.backups.start();
     } catch (error) {
       const s = this.backups.get('status') || {};
@@ -199,7 +208,25 @@ export class NyumbaLedger extends DurableObject {
     this.queue = new Promise((r) => (release = r));
     await previous;
     try {
+      let smsError=false;
+      try{await this.server.messaging.tick();}catch{smsError=true;console.error(JSON.stringify({event:'sms.processing_failed'}));}
       await this.backups.tick();
+      if (this.server.messaging.pending()) {
+        const next = await this.ctx.storage.getAlarm();
+        await this.ctx.storage.setAlarm(Math.min(next || Infinity, Date.now() + (smsError?60000:1000)));
+      }
+      await this.ctx.storage.sync();
+    } finally {
+      release();
+    }
+  }
+  async scheduledSms() {
+    let release;
+    const previous = this.queue;
+    this.queue = new Promise((r) => (release = r));
+    await previous;
+    try {
+      await this.server.messaging.enqueueDay();
       await this.ctx.storage.sync();
     } finally {
       release();
@@ -208,7 +235,8 @@ export class NyumbaLedger extends DurableObject {
 }
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(env.LEDGER.get(env.LEDGER.idFromName('nyumba-main')).scheduledBackup());
+    const service = env.LEDGER.get(env.LEDGER.idFromName('nyumba-main'));
+    ctx.waitUntil(event.cron === '0 5 * * *' ? service.scheduledSms() : service.scheduledBackup());
   },
   async fetch(request, env) {
     const url = new URL(request.url);

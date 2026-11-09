@@ -16,6 +16,8 @@ import { OfflineRecords } from './offline.mjs';
 import { Billing } from './billing.mjs';
 import { configuredSms } from './sms.mjs';
 import { smsOperations } from './sms-operations.mjs';
+import { Messaging } from './messaging.mjs';
+import { adminStorage } from './storage-policy.mjs';
 import { getPlans, billingConfig } from './plan-policy.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
@@ -171,6 +173,25 @@ export function createApp(ledger, frontend, options = {}) {
     testActions: !production && options.billingTestMode !== false,
     blockedSampleCutoff: env.SMS_BLOCKED_SAMPLE_CUTOFF,
   });
+  let smsTimer = null;
+  const messaging = new Messaging(ledger, billing, {
+    wake:
+      options.wakeSms ||
+      (async () => {
+        if (smsTimer || !billing.smsProvider) return;
+        smsTimer = setTimeout(async () => {
+          smsTimer = null;
+          try {
+            await messaging.tick();
+            if (messaging.pending()) await messaging.wake();
+          } catch {}
+        }, 50);
+        smsTimer.unref?.();
+      }),
+    suspended: (id) => accounts.isSuspended(id),
+    deliveryToken: env.SMS_DELIVERY_TOKEN || '',
+  });
+  if (messaging.pending()) void messaging.wake();
   const trustedProxies = new Set(
     (options.trustedProxyIps ?? process.env.TRUST_PROXY_IPS ?? '')
       .split(',')
@@ -422,6 +443,8 @@ export function createApp(ledger, frontend, options = {}) {
           403,
         );
       }
+      const smsReport = path.match(/^\/api\/integrations\/sms\/delivery\/([a-f0-9]{64})$/);
+      if (smsReport && req.method === 'POST') return reply(messaging.delivery(smsReport[1], body));
       if (!session) return reply({ error: 'Please sign in', code: 'session_required' }, 401);
       const owner = session.owner_id;
       if (
@@ -439,6 +462,25 @@ export function createApp(ledger, frontend, options = {}) {
       if (portalRoute && req.method === 'POST')
         return reply(await tenantPortal.regenerate(session, portalRoute[1], body, ip));
       dateContext = { owner, path, body };
+      if (path === '/api/storage' && req.method === 'GET') return reply(documents.usage(owner));
+      if (path === '/api/messaging' && req.method === 'GET')
+        return reply(messaging.overview(owner));
+      if (path === '/api/messaging/settings' && req.method === 'POST')
+        return reply(messaging.settings(owner, body));
+      if (path === '/api/messaging/batches' && req.method === 'POST') {
+        accounts.limit('sms-broadcast', ip, owner);
+        return reply(await messaging.create(owner, body), 201);
+      }
+      if (path === '/api/admin/storage' && req.method === 'GET') {
+        administration.requireVerified(session);
+        return reply(
+          adminStorage(
+            ledger,
+            (id) => administration.isAdmin(id),
+            documents.storage?.kind || 'private-storage',
+          ),
+        );
+      }
       if (path === '/api/billing' && req.method === 'GET') return reply(billing.overview(owner));
       if (path === '/api/billing/sms' && req.method === 'GET')
         return reply(billing.smsBalance(owner));
@@ -886,6 +928,10 @@ export function createApp(ledger, frontend, options = {}) {
   });
   server.accounts = accounts;
   server.billing = billing;
+  server.messaging = messaging;
+  server.on('close', () => {
+    if (smsTimer) clearTimeout(smsTimer);
+  });
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   return server;

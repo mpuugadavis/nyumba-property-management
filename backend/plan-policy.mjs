@@ -1,10 +1,18 @@
+export const STORAGE_ALLOWANCES = {
+  'Nyumba Free': 100 * 1024 ** 2,
+  'Nyumba Plus': 1024 ** 3,
+  'Nyumba Pro': 3 * 1024 ** 3,
+  'Nyumba Lifetime': 3 * 1024 ** 3,
+};
 export const defaultBillingConfig = Object.freeze({
   plus_monthly: 15000,
   plus_annual: 150000,
   pro_monthly: 35000,
   pro_annual: 350000,
   founding_price: 300000,
-  founding_limit: 100,
+  founding_limit: 30,
+  maintenance_reserve_percent: 50,
+  storage_allowances: STORAGE_ALLOWANCES,
   lifetime_standard_price: null,
   sms_packages: [
     { id: 'starter', name: 'Starter', credits: 20, price: 1000, active: true },
@@ -17,7 +25,12 @@ export const defaultBillingConfig = Object.freeze({
 });
 export function billingConfig(db) {
   const saved = db?.one('SELECT settings FROM billing_config WHERE id=1');
-  return { ...defaultBillingConfig, ...(saved ? JSON.parse(saved.settings) : {}) };
+  return {
+    ...defaultBillingConfig,
+    ...(saved ? JSON.parse(saved.settings) : {}),
+    founding_limit: 30,
+    founding_price: 300000,
+  };
 }
 export function getPlans(db) {
   const c = billingConfig(db);
@@ -61,11 +74,11 @@ export function getPlans(db) {
       ad_free: true,
       offline_enabled: true,
       tenant_portal: true,
-      monthly_sms: 30,
+      monthly_sms: 0,
       one_time_price: c.founding_price,
       price: `UGX ${c.founding_price.toLocaleString('en-UG')} · founding offer`,
     },
-  ];
+  ].map((p) => ({ ...p, storage_bytes: c.storage_allowances[p.name] }));
 }
 export const plans = getPlans();
 const localDay = () =>

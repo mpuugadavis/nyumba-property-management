@@ -47,8 +47,7 @@ export function durableDocuments(database) {
               'SELECT COALESCE(SUM(size),0) n FROM cloud_files WHERE substr(object_key,1,?)=?',
             )
             .get(ownerPrefix.length, ownerPrefix).n;
-          if (used + bytes.length > 100 * 1024 * 1024)
-            throw new Error('This landlord has reached the 100 MB private document allowance');
+          // Per-landlord quotas are reserved atomically by TenantDocuments.
         }
         if (
           attempts >= 1000 ||

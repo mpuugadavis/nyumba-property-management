@@ -12,3 +12,4 @@ CREATE TABLE IF NOT EXISTS tenant_documents (
  kind TEXT NOT NULL, status TEXT NOT NULL, consent_notice TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT (datetime('now')), deleted_at TEXT
 );
+CREATE INDEX IF NOT EXISTS tenant_document_quota ON tenant_documents(owner_id,status);

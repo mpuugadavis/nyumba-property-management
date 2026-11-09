@@ -95,6 +95,16 @@ export async function smsOperations(db, billing, { isAdmin, isSuspended }, rate 
     wallet,
     payments_connected: !!billing.paymentProvider,
     automatic_supplier_funding: false,
+    lifetime: {
+      ...billing.allocation('live'),
+      revenue: db.one(
+        "SELECT COALESCE(SUM(t.amount),0) n FROM billing_transactions t JOIN billing_checkouts c ON c.id=t.checkout_id WHERE t.mode='live' AND t.status='paid' AND c.kind='lifetime'",
+      ).n,
+      reserve_percent: billingConfig(db).maintenance_reserve_percent,
+    },
+    provider_costs: db.one(
+      'SELECT COUNT(*) recorded,COALESCE(SUM(amount),0) units FROM sms_provider_costs',
+    ),
     verified_topup_revenue: sales.revenue,
     verified_topup_credits: sales.credits,
     estimated_sales_margin: sales.revenue - sales.credits * rate,

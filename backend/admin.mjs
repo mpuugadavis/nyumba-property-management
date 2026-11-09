@@ -399,9 +399,13 @@ export class Administration {
       { requests: 0, errors: 0, failures: 0, total_ms: 0, max_ms: 0 },
     );
     const tables = this.db.all("SELECT name FROM sqlite_master WHERE type='table'");
-    const documents = tables.some((t) => t.name === 'cloud_files')
-      ? this.db.one('SELECT COUNT(*) files,COALESCE(SUM(size),0) bytes FROM cloud_files')
-      : null;
+    const documents = tables.some((t) => t.name === 'tenant_documents')
+      ? this.db.one(
+          "SELECT COUNT(*) files,COALESCE(SUM(size),0) bytes FROM tenant_documents WHERE status IN ('active','deletion_pending')",
+        )
+      : tables.some((t) => t.name === 'cloud_files')
+        ? this.db.one('SELECT COUNT(*) files,COALESCE(SUM(size),0) bytes FROM cloud_files')
+        : null;
     const result = {
       generated_at: new Date().toISOString(),
       landlords: this.db.one(

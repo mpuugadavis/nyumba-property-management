@@ -31,6 +31,7 @@ import './style.css';
 import './interface.css';
 import { LandingPage } from './landing';
 import { PlansBilling, SponsorPlacement, DashboardSms } from './plans';
+import { StorageUsage } from './storage';
 import { OfflineHub } from './offline';
 import { isNyumbaAndroid, shouldShowLanding } from './site-entry';
 import { TenantAccess, TenantWorkspace, LandlordTenantAccess } from './tenant-portal';
@@ -1089,6 +1090,7 @@ function App() {
             <>
               {metrics}
               <DashboardSms onManage={() => setPage('Plans & Billing')} />
+              <StorageUsage />
               <div className="overview-grid">
                 <section className="panel portfolio-panel">
                   <div className="panel-heading">
@@ -1572,7 +1574,7 @@ function App() {
               <div className="panel-heading">
                 <div>
                   <h2>{tr('Rent reminders')}</h2>
-                  <p>{tr('Prepared messages only. You choose whether to send in WhatsApp.')}</p>
+                  <p>WhatsApp messages are shared manually. Automatic and custom SMS settings are in Plans & Billing → SMS credits.</p>
                 </div>
                 <span className="badge">{tr('Manual sharing')}</span>
               </div>

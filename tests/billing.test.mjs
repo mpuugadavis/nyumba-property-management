@@ -82,7 +82,7 @@ test('central prices, paid portal/offline/ads and active-unit quotas preserve ar
         [0, 0, 0],
         [15, 15000, 150000],
         [30, 35000, 350000],
-        [30, undefined, undefined],
+        [0, undefined, undefined],
       ],
     );
     const p = db.create('a', 'properties', {
@@ -116,7 +116,7 @@ test('central prices, paid portal/offline/ads and active-unit quotas preserve ar
     const access = planAccess(db, 'a');
     assert.equal(access.name, 'Nyumba Lifetime');
     assert.equal(access.unit_limit, null);
-    assert.equal(access.monthly_sms, 30);
+    assert.equal(access.monthly_sms, 0);
     assert.equal(access.offline_until, null);
     assert.equal(access.founding_customer, true);
     db.addNumberedUnits('a', p, { unit_from: 'L001', unit_to: 'L101', rent: 60000 });
@@ -171,7 +171,7 @@ test('sandbox never grants real entitlements; terms, owner references and failed
   }
 });
 
-test('simultaneous checkouts across database connections reserve only 100, including late confirmations', async () => {
+test('simultaneous checkouts across database connections reserve only 30, including late confirmations', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'nyumba-billing-')),
     path = join(dir, 'ledger.db'),
     db = new Ledger(path),
@@ -179,15 +179,15 @@ test('simultaneous checkouts across database connections reserve only 100, inclu
   const a = new Billing(db, { paymentProvider: provider }),
     b = new Billing(other, { paymentProvider: provider });
   try {
-    for (let i = 0; i < 102; i++) owner(db, 'o' + i);
+    for (let i = 0; i < 32; i++) owner(db, 'o' + i);
     const results = await Promise.allSettled(
-      Array.from({ length: 101 }, (_, i) => (i % 2 ? a : b).checkout('o' + i, request())),
+      Array.from({ length: 31 }, (_, i) => (i % 2 ? a : b).checkout('o' + i, request())),
     );
-    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 100);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 30);
     assert.equal(a.allocation().remaining, 0);
     const held = results[0].value;
     db.run('UPDATE billing_checkouts SET expires_at=? WHERE id=?', Date.now() - 1, held.id);
-    const replacement = await b.checkout('o101', request());
+    const replacement = await b.checkout('o31', request());
     const late = verified(a, held);
     assert.equal(late.review_required, true);
     assert.equal(a.allocation().issued, 0);
@@ -195,13 +195,13 @@ test('simultaneous checkouts across database connections reserve only 100, inclu
     for (const r of results.slice(1)) {
       if (r.status === 'fulfilled') verified(a, r.value);
     }
-    assert.equal(a.allocation().issued, 100);
+    assert.equal(a.allocation().issued, 30);
     assert.equal(a.allocation().remaining, 0);
     await assert.rejects(b.checkout('o0', request()), /closed/);
-    assert.equal(db.one('SELECT COUNT(*) n FROM lifetime_licenses').n, 100);
-    // Refunds retain the original founding allocation rather than recycling a 101st license.
+    assert.equal(db.one('SELECT COUNT(*) n FROM lifetime_licenses').n, 30);
+    // Refunds retain the original founding allocation rather than recycling a 31st license.
     verified(a, replacement, 'refunded');
-    assert.equal(a.allocation().issued, 100);
+    assert.equal(a.allocation().issued, 30);
   } finally {
     db.db.close();
     other.db.close();
@@ -523,7 +523,7 @@ test('SMS packages, subscription-cycle allowances, multipart reservations and ve
     });
     const lifetime = await b.checkout('b', request());
     verified(b, lifetime);
-    assert.equal(b.smsBalance('b').monthly_allowance, 30);
+    assert.equal(b.smsBalance('b').monthly_allowance, 0);
     const unavailable = new Billing(db);
     await assert.rejects(unavailable.checkout('a', request('sms', 'starter')), /unavailable/);
   } finally {
@@ -744,7 +744,7 @@ test('expired reservations release capacity, paid test credits never become real
   try {
     const c = await b.checkout('a', request());
     db.run('UPDATE billing_checkouts SET expires_at=? WHERE id=?', Date.now() - 1, c.id);
-    assert.equal(b.allocation().remaining, 100);
+    assert.equal(b.allocation().remaining, 30);
     const d = await b.checkout('a', request());
     assert.equal(b.allocation().reserved, 1);
     verified(b, c);

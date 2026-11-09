@@ -4,30 +4,7 @@ const endpoints = {
   sandbox: 'https://comms-test.pahappa.net/api/v1/json/',
 };
 
-export function smsSegments(text) {
-  if (typeof text !== 'string' || !text.length || text.length > 1600)
-    throw new Error('Use a message of 1 to 1600 characters');
-  const basic =
-    '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
-  const extra = '^{}\\[~]|€\f';
-  let units = 0,
-    gsm = true;
-  for (const char of text) {
-    if (basic.includes(char)) units++;
-    else if (extra.includes(char)) units += 2;
-    else {
-      gsm = false;
-      break;
-    }
-  }
-  return gsm
-    ? units <= 160
-      ? 1
-      : Math.ceil(units / 153)
-    : text.length <= 70
-      ? 1
-      : Math.ceil(text.length / 67);
-}
+export { smsSegments } from '../shared/sms-segments.mjs';
 
 export function rentReminder(name, due) {
   // Keep names readable; Billing accounts for messages spanning multiple segments.
@@ -182,7 +159,13 @@ export function configuredSms(env, { fetcher = globalThis.fetch, timeoutMs = 150
           /^[A-Za-z0-9_-]{1,200}$/.test(result.MsgFollowUpUniqueCode)
         )
           // 'sent' is provider acceptance, not confirmation of handset delivery.
-          return { status: 'sent', id: result.MsgFollowUpUniqueCode };
+          return {
+            status: 'sent',
+            id: result.MsgFollowUpUniqueCode,
+            ...(typeof result.Cost === 'number' && Number.isFinite(result.Cost) && result.Cost >= 0
+              ? { cost: result.Cost }
+              : {}),
+          };
         return { status: 'unknown' };
       } catch {
         // No raw provider responses/errors: they may contain credentials or tenant data.

@@ -96,9 +96,13 @@ export class CloudBackups {
     );
     if (obsolete.length) await this.store.remove([...new Set(obsolete.map((o) => o.key))]);
     const remaining = objects.filter((o) => !obsolete.includes(o));
-    const documentBytes = this.db
-      .prepare('SELECT COALESCE(SUM(size),0) n FROM cloud_files')
-      .get().n;
+    const documentBytes =
+      this.db.prepare('SELECT COALESCE(SUM(size),0) n FROM cloud_files').get().n +
+      (this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='r2_objects'")
+        .get()
+        ? this.db.prepare('SELECT COALESCE(SUM(size),0) n FROM r2_objects').get().n
+        : 0);
     if (
       remaining.reduce((n, o) => n + o.size, 0) + documentBytes * 1.6 + 50 * 1048576 >
       8 * 1024 ** 3

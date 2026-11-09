@@ -2,6 +2,7 @@ import { PasswordInput } from './password-input';
 import React, { useEffect, useRef, useState } from 'react';
 import { AdminOfflineRecovery, AdminRecoverySettings } from './admin-recovery';
 import { SubscriptionTracking } from './subscriptions';
+import { StorageUsage } from './storage';
 import {
   ShieldCheck,
   RefreshCw,
@@ -359,6 +360,8 @@ function LandlordDirectory({
 }
 function AdminSms() {
   const [data, setData] = useState<Row | null>(null),
+    [fees, setFees] = useState(''),
+    [infrastructure, setInfrastructure] = useState(''),
     [cost, setCost] = useState('35'),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -506,6 +509,52 @@ function AdminSms() {
             Automatic EgoSMS funding and margin payouts are not connected. No money is transferred
             by this calculation. Margins exclude payment fees, taxes and other costs.
           </p>
+          {data.lifetime && (
+            <details>
+              <summary>Lifetime sustainability planning</summary>
+              <p>
+                {data.lifetime.issued} founding purchases · {data.lifetime.remaining} of 30 places
+                available · Verified Lifetime revenue:{' '}
+                <strong>{cash(data.lifetime.revenue)}</strong>
+              </p>
+              <label>
+                Recorded processing fees for these sales (UGX)
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={fees}
+                  onChange={(e) => setFees(e.target.value)}
+                />
+              </label>
+              <label>
+                Estimated monthly infrastructure expenses (UGX)
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={infrastructure}
+                  onChange={(e) => setInfrastructure(e.target.value)}
+                />
+              </label>
+              <p>
+                {fees !== '' && Number(fees) >= 0
+                  ? `Estimated net sale proceeds: ${cash(Math.max(0, data.lifetime.revenue - Number(fees)))}. ${data.lifetime.reserve_percent}% maintenance reserve: ${cash(Math.floor((Math.max(0, data.lifetime.revenue - Number(fees)) * data.lifetime.reserve_percent) / 100))}.`
+                  : 'Enter processing fees to calculate net proceeds and the maintenance reserve. Unknown fees are not assumed to be zero.'}
+              </p>
+              <p>
+                Monthly infrastructure estimate:{' '}
+                {infrastructure !== '' ? cash(Number(infrastructure)) : 'Not recorded'}. Planning
+                only; no funds are moved.
+              </p>
+              <p>
+                Recorded supplier charges: {number(data.provider_costs?.units)} provider wallet
+                units across {number(data.provider_costs?.recorded)} messages. Earlier messages
+                without a recorded charge remain unknown; these figures are not a full supplier
+                invoice.
+              </p>
+            </details>
+          )}
           <a className="secondary" href="https://comms.egosms.co/" target="_blank" rel="noreferrer">
             Open EgoSMS to fund wallet
           </a>
@@ -734,6 +783,7 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
             <a href="#admin-accounts">Landlord accounts</a>
             <a href="#admin-subscriptions">Subscriptions</a>
             <a href="#admin-sms">SMS demand</a>
+            <a href="#admin-storage">Storage</a>
             <a href="#admin-recovery">Account recovery</a>
             <a href="#admin-activity">Activity</a>
           </nav>
@@ -940,6 +990,7 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
             <SubscriptionTracking />
           </div>
           <AdminSms key={data.generated_at} />
+          <StorageUsage admin key={'storage-' + data.generated_at} />
           <details id="admin-recovery" className="panel admin-section" style={{ marginBottom: 24 }}>
             <summary>Administrator account recovery and email settings</summary>
             <AdminRecoverySettings />

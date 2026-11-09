@@ -3,7 +3,7 @@ import { hash, today, addMonths, text } from './ledger.mjs';
 import { billingConfig, planAccess, defaultBillingConfig } from './plan-policy.mjs';
 import { rentReminder, smsSegments } from './sms.mjs';
 const fail = (m, s = 400) => Object.assign(new Error(m), { status: s });
-export const BILLING_TERMS = 'nyumba-billing-v1';
+export const BILLING_TERMS = 'nyumba-billing-v2-2026-11-09';
 const stamp = () => new Date().toISOString();
 export function smsCycle(anchor, now = today()) {
   anchor ||= now.slice(0, 7) + '-01';
@@ -92,7 +92,13 @@ export class Billing {
       mode,
       Date.now(),
     ).n;
-    return { limit: 100, issued, reserved, remaining: Math.max(0, 100 - issued - reserved) };
+    return {
+      limit: 30,
+      issued,
+      reserved,
+      remaining: Math.max(0, 30 - issued - reserved),
+      reconciliation_required: issued > 30,
+    };
   }
   mode() {
     return this.paymentProvider ? 'live' : 'test';
@@ -156,6 +162,7 @@ export class Billing {
     );
     return {
       monthly_allowance: access.monthly_sms,
+      automation_status:this.db.one('SELECT status FROM sms_auto_days WHERE owner_id=? ORDER BY day DESC LIMIT 1',owner)?.status||null,
       included_used: accepted,
       monthly_used: current
         .filter((u) => u.status === 'sent')
@@ -293,6 +300,8 @@ export class Billing {
     return c;
   }
   async checkout(owner, body) {
+    if (!this.paymentProvider && !this.testActions)
+      throw fail('Online payments are not connected. Purchases are currently unavailable.', 503);
     const key = text(body.request_key, 'Request key', 100),
       kind = body.kind || 'subscription';
     if (body.accept_terms !== true || body.terms_version !== BILLING_TERMS)
@@ -357,7 +366,7 @@ export class Billing {
         if (packageName !== 'Nyumba Lifetime') throw fail('Select Nyumba Lifetime');
         const slots = this.allocation(mode);
         founding = slots.remaining > 0 ? 1 : 0;
-        if (!founding && slots.issued < 100)
+        if (!founding && slots.issued < 30)
           throw fail(
             'All founding slots are temporarily reserved. Try again after pending checkouts finish or expire.',
             409,
@@ -422,6 +431,13 @@ export class Billing {
           }),
           id,
         );
+      this.db.run(
+        'INSERT INTO billing_terms_acceptances VALUES(?,?,?,?)',
+        id,
+        owner,
+        BILLING_TERMS,
+        stamp(),
+      );
       this.db.audit(owner, 'billing.checkout_created', id, { mode, kind, amount, founding });
       fresh = true;
       return this.owned(owner, id);
@@ -587,7 +603,7 @@ export class Billing {
           this.expire(mode);
           const slots = this.allocation(mode);
           const holdsOwn = c.status === 'reserved' && c.expires_at > Date.now();
-          if (slots.issued >= 100 || (!holdsOwn && slots.remaining === 0)) review = true;
+          if (slots.issued >= 30 || (!holdsOwn && slots.remaining === 0)) review = true;
         }
       }
       if (
@@ -735,7 +751,21 @@ export class Billing {
     const c = { ...billingConfig(this.db), ...body };
     for (const k of ['plus_monthly', 'plus_annual', 'pro_monthly', 'pro_annual', 'founding_price'])
       integer(c[k], k);
-    if (c.founding_limit !== 100) throw fail('The founding allocation is fixed at 100');
+    if (c.founding_limit !== 30) throw fail('The founding allocation is fixed at 30');
+    if (c.founding_price !== 300000) throw fail('The founding price is fixed at UGX 300,000');
+    if (
+      !Number.isFinite(c.maintenance_reserve_percent) ||
+      c.maintenance_reserve_percent < 0 ||
+      c.maintenance_reserve_percent > 100
+    )
+      throw fail('Invalid maintenance reserve percentage');
+    for (const name of ['Nyumba Free', 'Nyumba Plus', 'Nyumba Pro', 'Nyumba Lifetime'])
+      if (
+        !Number.isSafeInteger(c.storage_allowances?.[name]) ||
+        c.storage_allowances[name] < 1 ||
+        c.storage_allowances[name] > 10 * 1024 ** 3
+      )
+        throw fail('Invalid document storage allowance');
     if (c.lifetime_standard_price !== null)
       integer(c.lifetime_standard_price, 'standard Lifetime price');
     if (!Array.isArray(c.sms_packages) || c.sms_packages.length > 20)
@@ -770,13 +800,51 @@ export class Billing {
   async sendReminder(owner, body) {
     if (!this.smsProvider)
       throw fail('SMS sending is not configured. Your credits have not been used.', 503);
-    const key = text(body.request_key, 'Request key', 100),
-      tenant = this.db.owned('tenants', body.tenant_id, owner);
-    const sample = body.sample === true;
+    const tenant = this.db.owned('tenants', body.tenant_id, owner),
+      sample = body.sample === true;
+    if (
+      this.db.one(
+        'SELECT tenant_id FROM sms_optouts WHERE owner_id=? AND tenant_id=?',
+        owner,
+        tenant.id,
+      )
+    )
+      throw fail('This tenant has opted out of SMS.', 409);
     const fingerprint = hash(
       JSON.stringify(sample ? { tenant: tenant.id, sample: true } : { tenant: tenant.id }),
     );
-    const entry = this.db.transaction(() => {
+    const entry = this.reserveSms(owner, {
+      request_key: body.request_key,
+      fingerprint,
+      sample,
+      compose: () => {
+        const due = this.db
+          .all('SELECT id FROM tenancies WHERE tenant_id=? AND owner_id=?', tenant.id, owner)
+          .reduce(
+            (sum, t) =>
+              sum +
+              this.db
+                .openCharges(owner, t.id)
+                .filter((c) => c.due_date <= today())
+                .reduce((s, c) => s + c.balance, 0),
+            0,
+          );
+        if (!due && !sample) throw fail('This tenant has no posted rent due for a reminder');
+        const recipient = tenant.phone;
+        // The landlord explicitly chooses this tenant; personalize without room or ID details.
+        const message = sample
+          ? `Hello ${Array.from(tenant.name).slice(0, 32).join('')}, this is a sample SMS from Nyumba to confirm our messaging service. No payment is requested.`
+          : rentReminder(tenant.name, due);
+        return { recipient, message };
+      },
+    });
+    return this.dispatchSms(owner, entry.id);
+  }
+  reserveSms(owner, { request_key, fingerprint, compose, sample = false, budget = null }) {
+    if (!this.smsProvider)
+      throw fail('SMS sending is not configured. Your credits have not been used.', 503);
+    const key = text(request_key, 'Request key', 100);
+    return this.db.transaction(() => {
       const prior = this.db.one(
         'SELECT * FROM sms_usage WHERE owner_id=? AND request_key=?',
         owner,
@@ -788,47 +856,32 @@ export class Billing {
         return prior;
       }
       if (sample) {
-        // A fresh form key or a double tap must not submit the same sample twice.
-        const existing = this.db.one(
+        const priorSample = this.db.one(
           "SELECT * FROM sms_usage WHERE owner_id=? AND payload_hash=? AND (status IN ('queued','sending','unknown') OR (status='sent' AND created_at>?)) ORDER BY created_at DESC LIMIT 1",
           owner,
           fingerprint,
           new Date(Date.now() - 60000).toISOString(),
         );
-        if (existing) return existing;
+        if (priorSample) return priorSample;
       }
-      if (!/^(?:\+256|0)7\d{8}$/.test(tenant.phone))
+      let { recipient, message } = compose();
+      recipient = String(recipient || '').replace(/[ ()-]/g, '');
+      if (!/^(?:\+256|0)7\d{8}$/.test(recipient))
         throw fail('Use a valid Ugandan tenant phone number');
-      const due = this.db
-        .all('SELECT id FROM tenancies WHERE tenant_id=? AND owner_id=?', tenant.id, owner)
-        .reduce(
-          (sum, t) =>
-            sum +
-            this.db
-              .openCharges(owner, t.id)
-              .filter((c) => c.due_date <= today())
-              .reduce((s, c) => s + c.balance, 0),
-          0,
-        );
-      if (!due && !sample) throw fail('This tenant has no posted rent due for a reminder');
-      const balance = this.smsBalance(owner);
+      if (recipient.startsWith('0')) recipient = '+256' + recipient.slice(1);
+      const balance = budget || this.smsBalance(owner),
+        segments = smsSegments(message);
       if (balance.purchased_debt)
         throw fail('Resolve refunded SMS credits before sending more reminders', 409);
-      const id = randomUUID(),
-        now = stamp(),
-        recipient = tenant.phone.startsWith('0') ? '+256' + tenant.phone.slice(1) : tenant.phone;
-      // The landlord explicitly chooses this tenant; personalize without room or ID details.
-      const message = sample
-        ? `Hello ${Array.from(tenant.name).slice(0, 32).join('')}, this is a sample SMS from Nyumba to confirm our messaging service. No payment is requested.`
-        : rentReminder(tenant.name, due);
-      const segments = smsSegments(message);
       if (balance.total_available < segments)
         throw fail(
           `This message requires ${segments} SMS credits. Insufficient credits remain.`,
           409,
         );
       const included = Math.min(segments, balance.included_remaining),
-        purchased = segments - included;
+        purchased = segments - included,
+        id = randomUUID(),
+        now = stamp();
       this.db.run(
         'INSERT INTO sms_usage VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
         id,
@@ -846,8 +899,18 @@ export class Billing {
         now,
       );
       this.db.run('INSERT INTO sms_segments VALUES(?,?,?)', id, included, purchased);
+      if (budget) {
+        budget.included_remaining -= included;
+        budget.purchased_balance -= purchased;
+        budget.total_available -= segments;
+      }
       return this.db.one('SELECT * FROM sms_usage WHERE id=?', id);
     });
+  }
+  async dispatchSms(owner, id) {
+    const entry = this.db.one('SELECT * FROM sms_usage WHERE id=? AND owner_id=?', id, owner);
+    if (!entry) throw fail('SMS not found', 404);
+    if (!this.smsProvider) return { id, status: entry.status };
     if (entry.status !== 'queued') return { id: entry.id, status: entry.status };
     if (
       !this.db.run("UPDATE sms_usage SET status='sending' WHERE id=? AND status='queued'", entry.id)
@@ -864,6 +927,13 @@ export class Billing {
       });
       const status =
         result.status === 'sent' ? 'sent' : result.status === 'failed' ? 'failed' : 'unknown';
+      if (status === 'sent' && Number.isFinite(result.cost) && result.cost >= 0)
+        this.db.run(
+          'INSERT OR IGNORE INTO sms_provider_costs VALUES(?,?,?)',
+          entry.id,
+          result.cost,
+          stamp(),
+        );
       this.db.run(
         "UPDATE sms_usage SET status=?,provider_id=?,updated_at=? WHERE id=? AND status='sending'",
         status,

@@ -59,10 +59,17 @@
   },
   "triggers": {
     "crons": [
-      "0 22 * * *"
+      "0 22 * * *",
+      "0 5 * * *"
     ]
   },
   "observability": {
     "enabled": false
-  }
+  },
+  "r2_buckets": [
+    {
+      "binding": "DOCUMENTS_R2",
+      "bucket_name": "nyumba-private-docs"
+    }
+  ]
 }

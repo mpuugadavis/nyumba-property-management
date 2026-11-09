@@ -5,7 +5,7 @@
 | Free | 5 | 0 forever | 0 | No | Limited dashboard sponsors |
 | Plus | 100 | 15,000 / 150,000 | 15 | Yes | None |
 | Pro | Unlimited | 35,000 / 350,000 | 30 | Yes | None |
-| Lifetime founding offer | Unlimited | 300,000 once, first 100 confirmed purchases | 30 | Yes | None |
+| Lifetime founding offer | Unlimited | 300,000 once, first 30 confirmed purchases | 0 | Yes | None |
 
 Open the landlord sidebar **Plans & Billing** for the current plan, comparisons, checkout, SMS balances/history and separate software purchase receipts. Settings retains account preferences, security, notifications and offline-device setup. Prices and entitlements come from `backend/plan-policy.mjs`; backend `billing_config` settings can change future prices. No standard Lifetime or SMS top-up price is configured. No advertising content or external ad network is active.
 
@@ -13,7 +13,7 @@ Active units across all properties count, including vacant and unavailable units
 
 ## Checkout and allocation safety
 
-Backend transactions reserve a founding slot for 15 minutes. Issued licenses plus unexpired reservations cannot exceed 100. An account can have only one active checkout in its mode. Unique owner request identities and authenticated provider event/transaction identities prevent replayed charges from issuing duplicate licenses or receipts. Failed/expired/cancelled reservations release capacity. Late verified payments are granted only if capacity is still available, otherwise marked `review_required` without a license. Reconciliation requires checking the provider and arranging a refund or appropriate resolution; it never silently oversells. Refunded/disputed licenses lose premium access, retain their history and do not recycle the original founding slot. A delayed success cannot reactivate a revoked license. Recurring paid periods are derived from non-revoked transactions, so refunding a renewal preserves the prior paid period and refunding the current period does not activate a future renewal early.
+Backend transactions reserve a founding slot for 15 minutes. Issued licenses plus unexpired reservations cannot exceed 30. An account can have only one active checkout in its mode. Unique owner request identities and authenticated provider event/transaction identities prevent replayed charges from issuing duplicate licenses or receipts. Failed/expired/cancelled reservations release capacity. Late verified payments are granted only if capacity is still available, otherwise marked `review_required` without a license. Reconciliation requires checking the provider and arranging a refund or appropriate resolution; it never silently oversells. Refunded/disputed licenses lose premium access, retain their history and do not recycle the original founding slot. A delayed success cannot reactivate a revoked license. Recurring paid periods are derived from non-revoked transactions, so refunding a renewal preserves the prior paid period and refunding the current period does not activate a future renewal early.
 
 There is **no live billing provider configured**. The default checkout is clearly marked test, uses a separate allocation/license/credit pool, and never changes real entitlements. Local non-production previews enable simulated verified-success/failure actions. These actions are disabled in production. Purchase receipts from simulations are marked TEST and state that no money was received. Existing manual administrator fee history has separate receipt downloads.
 

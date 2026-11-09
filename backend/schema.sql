@@ -170,6 +170,16 @@ CREATE TABLE IF NOT EXISTS sms_usage(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL 
 CREATE INDEX IF NOT EXISTS sms_owner_cycle ON sms_usage(owner_id,cycle,status);
 CREATE TABLE IF NOT EXISTS sms_segments(usage_id TEXT PRIMARY KEY REFERENCES sms_usage(id),included INTEGER NOT NULL CHECK(included>=0),purchased INTEGER NOT NULL CHECK(purchased>=0),CHECK(included+purchased>0));
 CREATE TABLE IF NOT EXISTS sms_allowances(owner_id TEXT NOT NULL REFERENCES landlords(id),cycle TEXT NOT NULL,ends_on TEXT NOT NULL,credits INTEGER NOT NULL CHECK(credits>=0),created_at TEXT NOT NULL,PRIMARY KEY(owner_id,cycle));
+CREATE TABLE IF NOT EXISTS billing_terms_acceptances(checkout_id TEXT PRIMARY KEY REFERENCES billing_checkouts(id),owner_id TEXT NOT NULL REFERENCES landlords(id),version TEXT NOT NULL,accepted_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sms_settings(owner_id TEXT PRIMARY KEY REFERENCES landlords(id),automatic INTEGER NOT NULL DEFAULT 0,consent INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sms_optouts(owner_id TEXT NOT NULL REFERENCES landlords(id),tenant_id TEXT NOT NULL REFERENCES tenants(id),PRIMARY KEY(owner_id,tenant_id));
+CREATE TABLE IF NOT EXISTS sms_batches(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES landlords(id),request_key TEXT NOT NULL,payload_hash TEXT NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL,consent_at TEXT NOT NULL,UNIQUE(owner_id,request_key));
+CREATE TABLE IF NOT EXISTS sms_batch_items(batch_id TEXT NOT NULL REFERENCES sms_batches(id),usage_id TEXT NOT NULL UNIQUE REFERENCES sms_usage(id),tenant_id TEXT NOT NULL REFERENCES tenants(id),PRIMARY KEY(batch_id,usage_id));
+CREATE TABLE IF NOT EXISTS sms_delivery(usage_id TEXT PRIMARY KEY REFERENCES sms_usage(id),status TEXT NOT NULL,reported_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sms_provider_costs(usage_id TEXT PRIMARY KEY REFERENCES sms_usage(id),amount REAL NOT NULL CHECK(amount>=0),created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS storage_samples(day TEXT PRIMARY KEY,bytes INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sms_auto_days(owner_id TEXT NOT NULL,day TEXT NOT NULL,status TEXT NOT NULL,PRIMARY KEY(owner_id,day));
+CREATE TABLE IF NOT EXISTS sms_auto_attempts(owner_id TEXT NOT NULL,tenant_id TEXT NOT NULL,day TEXT NOT NULL,status TEXT NOT NULL,PRIMARY KEY(owner_id,tenant_id,day));
 CREATE INDEX IF NOT EXISTS billing_owner_history ON billing_transactions(owner_id,mode,status,period_start,period_end);
 CREATE INDEX IF NOT EXISTS billing_checkout_owner ON billing_checkouts(owner_id,created_at);
 CREATE TRIGGER IF NOT EXISTS immutable_sms_credit_update BEFORE UPDATE ON sms_credits BEGIN SELECT RAISE(ABORT,'SMS credit history is immutable'); END;

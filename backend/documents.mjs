@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { integrationError as fail, integrationSchema } from './integrations.mjs';
+import { storageUsage, R2_FREE_BYTES } from './storage-policy.mjs';
 
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 export function storageConfigured(env = process.env) {
@@ -141,25 +142,41 @@ export class TenantDocuments {
       )
       .map((row) => this.publicRecord(row));
   }
+  usage(owner) {
+    return storageUsage(this.ledger, owner, this.storage?.kind || 'private-storage');
+  }
   async upload(owner, tenant, body) {
     this.requireStorage();
     this.ledger.owned('tenants', tenant, owner);
     const file = validateDocument(body);
     const id = randomUUID(),
-      key = `tenant-documents/${createHash('sha256').update(owner).digest('hex')}/${tenant}/${id}`;
-    this.ledger.run(
-      'INSERT INTO tenant_documents(id,owner_id,tenant_id,name,content_type,size,object_key,kind,status,consent_notice) VALUES(?,?,?,?,?,?,?,?,?,?)',
-      id,
-      owner,
-      tenant,
-      file.name,
-      file.type,
-      file.bytes.length,
-      key,
-      file.kind,
-      'uploading',
-      'Tenant consent confirmed by landlord for tenancy administration',
-    );
+      key = `${this.storage.prefix || ''}tenant-documents/${createHash('sha256').update(owner).digest('hex')}/${tenant}/${id}`;
+    this.ledger.transaction(() => {
+      const quota = this.usage(owner);
+      if (file.bytes.length > quota.remaining)
+        throw fail(
+          'This upload exceeds your document storage allowance. Delete unneeded documents before uploading.',
+          409,
+        );
+      const total = this.ledger.one(
+        "SELECT COALESCE(SUM(size),0) n FROM tenant_documents WHERE status!='deleted'",
+      ).n;
+      if (total + file.bytes.length > R2_FREE_BYTES)
+        throw fail('Shared free storage capacity is full. Contact support.', 409);
+      this.ledger.run(
+        'INSERT INTO tenant_documents(id,owner_id,tenant_id,name,content_type,size,object_key,kind,status,consent_notice) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        id,
+        owner,
+        tenant,
+        file.name,
+        file.type,
+        file.bytes.length,
+        key,
+        file.kind,
+        'uploading',
+        'Tenant consent confirmed by landlord for tenancy administration',
+      );
+    });
     try {
       await this.storage.put(key, file.bytes, file.type);
       this.ledger.run("UPDATE tenant_documents SET status='active' WHERE id=?", id);
@@ -190,6 +207,8 @@ export class TenantDocuments {
     } catch {
       throw fail('Document storage is temporarily unavailable', 503);
     }
+    if (bytes.length !== row.size)
+      throw fail('Stored document size does not match its verified record. Contact support.', 503);
     this.ledger.audit(owner, 'tenant.document.download', row.tenant_id, { document_id: id });
     return { bytes, name: row.name, type: row.content_type };
   }

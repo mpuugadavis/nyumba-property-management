@@ -23,7 +23,7 @@ export function PlanCards({
   preview?: boolean;
 }) {
   const lifetime = plans.find((p) => p.name === 'Nyumba Lifetime');
-  const canLifetime = founding.remaining > 0 || (founding.issued === 100 && !!standardPrice);
+  const canLifetime = founding.remaining > 0 || (founding.issued >= 30 && !!standardPrice);
   function action(p: Row, isLifetime = false) {
     const current = currentPlan === p.name,
       free = p.name === 'Nyumba Free';
@@ -171,7 +171,7 @@ export function PlanCards({
               </li>
               <li>
                 <Check />
-                30 SMS / month
+                Purchased SMS credits required
               </li>
               <li>
                 <Check />
@@ -180,8 +180,8 @@ export function PlanCards({
             </ul>
             <small>
               {founding.remaining > 0
-                ? `${founding.remaining} of 100 founding licenses available. Reserved checkouts temporarily reduce availability.`
-                : founding.issued < 100
+                ? `${founding.remaining} of 30 founding licenses available. Reserved checkouts temporarily reduce availability.`
+                : founding.issued < 30
                   ? 'Founding slots are temporarily reserved. Check again after pending checkouts finish.'
                   : standardPrice
                     ? 'Standard Lifetime pricing applies.'
@@ -197,7 +197,10 @@ export function PlanCards({
               )}
             </strong>
             <span>One-time software purchase</span>
-            <p>No subscription renewal.</p>
+            <p>
+              No subscription renewal. 3 GB included document storage. Core maintenance and updates
+              remain included; optional new modules may cost extra.
+            </p>
             {action(lifetime, true)}
           </div>
         </article>

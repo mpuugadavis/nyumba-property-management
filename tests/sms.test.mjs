@@ -90,7 +90,7 @@ test('EgoSMS sends the documented single-recipient payload and stores acceptance
       return Response.json({ Status: 'OK', Cost: 35, MsgFollowUpUniqueCode: 'tracking-123' });
     },
   });
-  assert.deepEqual(await sms.send(message), { status: 'sent', id: 'tracking-123' });
+  assert.deepEqual(await sms.send(message), { status: 'sent', id: 'tracking-123', cost: 35 });
   assert.equal(calls, 1);
 });
 

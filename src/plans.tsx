@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, RefreshCw, ShieldCheck, MessageSquare, ReceiptText } from 'lucide-react';
 import { PlanCards } from './plan-cards';
+import { CustomMessaging } from './messaging';
 type Row = Record<string, any>;
 const money = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n);
 async function billing(path = '', body?: Row) {
@@ -29,7 +30,6 @@ export function PlansBilling({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
-    [sample, setSample] = useState(false),
     [choice, setChoice] = useState<Row | null>(null),
     [cycle, setCycle] = useState('monthly'),
     [key, setKey] = useState(crypto.randomUUID()),
@@ -214,13 +214,13 @@ export function PlansBilling({
               standardPrice={data.lifetime_standard_price}
               currentPlan={access.name}
               onChoose={choose}
-              disabled={busy || !!active}
-              preview={data.checkout_mode === 'test'}
+              disabled={busy || !!active || data.checkout_mode !== 'live'}
+              preview={false}
             />
             {data.checkout_mode === 'test' && (
               <p className="notice">
-                Online billing is not connected yet. Checkout previews do not charge money or
-                activate real plans. Current administrator-managed subscriptions remain valid.
+                Online payments are not connected. Purchases are unavailable. Current
+                administrator-managed subscriptions remain valid.
               </p>
             )}
             {choice && !active && (
@@ -263,7 +263,7 @@ export function PlansBilling({
                 </p>
                 <p>
                   {choice.kind === 'lifetime'
-                    ? 'One-time software purchase. No recurring renewal. Optional SMS top-ups are separate. The founding price applies only while a slot is reserved.'
+                    ? 'One-time purchase of the included core software for the supported operational lifetime of Nyumba, subject to applicable law and purchase terms. Core security, maintenance, compatibility and existing-feature updates remain included with no compulsory renewal. SMS requires purchased credits. Document storage is limited to 3 GB. Optional new premium modules and future extra storage may cost separately. Previously purchased core entitlements remain protected. The founding offer is limited to 30 qualifying customers.'
                     : choice.kind === 'sms'
                       ? `${choice.credits} purchased SMS credits. These remain separate from your monthly allowance.`
                       : `${cycle === 'annual' ? 'Annual' : 'Monthly'} software subscription. No automatic charging is enabled.`}
@@ -395,77 +395,7 @@ export function PlansBilling({
                 Check SMS connection
               </button>
             )}
-            {sms.provider_available && (
-              <form
-                className="business-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget,
-                    tenant_id = new FormData(form).get('tenant_id');
-                  void run(async () => {
-                    const result = await billing('/sms/reminders', {
-                      tenant_id,
-                      sample,
-                      request_key:
-                        form.dataset.requestKey || (form.dataset.requestKey = crypto.randomUUID()),
-                    });
-                    setNotice(
-                      result.status === 'sent'
-                        ? 'Your SMS was accepted by the SMS provider. This does not confirm delivery to the phone.'
-                        : result.status === 'failed'
-                          ? 'The SMS was not accepted. Your SMS credits remain available.'
-                          : 'The SMS outcome is awaiting confirmation. Do not send it again; contact support if it remains unresolved.',
-                    );
-                    if (['sent', 'failed'].includes(result.status)) delete form.dataset.requestKey;
-                    await load();
-                  });
-                }}
-              >
-                <label>
-                  Tenant name
-                  <select
-                    name="tenant_id"
-                    required
-                    onChange={(e) => {
-                      delete e.currentTarget.form!.dataset.requestKey;
-                    }}
-                  >
-                    <option value="">Choose tenant</option>
-                    {tenants
-                      .filter((t) => !t.lifecycle || t.lifecycle === 'active')
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <label className="check-field">
-                  <input
-                    type="checkbox"
-                    checked={sample}
-                    onChange={(e) => {
-                      setSample(e.target.checked);
-                      delete e.currentTarget.form!.dataset.requestKey;
-                    }}
-                  />{' '}
-                  Send a sample SMS (no rent demand)
-                </label>
-                <label className="check-field">
-                  <input type="checkbox" required />{' '}
-                  {sample
-                    ? 'Send this tenant a clearly labelled sample message. No payment is requested.'
-                    : 'Send this tenant a reminder with their name and rent due.'}{' '}
-                  Each SMS segment uses one available credit.
-                </label>
-                <button
-                  className="primary"
-                  disabled={busy || !!sms.purchased_debt || !sms.total_available}
-                >
-                  {sample ? 'Send sample SMS' : 'Send reminder'}
-                </button>
-              </form>
-            )}
+            {tab === 'sms' && <CustomMessaging available={sms.total_available} onUpdated={load} />}
             {data.sms_packages
               .filter((p: Row) => p.active)
               .map((p: Row) => (
@@ -677,6 +607,7 @@ function SmsBalance({ sms }: { sms: Row }) {
       {sms.reserved > 0 && (
         <p className="notice">{sms.reserved} credits reserved for unconfirmed sends.</p>
       )}
+      {sms.automation_status==='insufficient_credits'&&<p className="error" role="status">An automatic rent reminder was skipped because SMS credits were unavailable. Your schedule stays enabled. Add credits for future eligible reminders; missed reminders will not be sent late.</p>}
       {sms.total_available === 0 ? (
         <p className="error" role="status">
           No SMS credits available. Add credits to send reminders.
