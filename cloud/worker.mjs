@@ -15,6 +15,14 @@ import integration from '../backend/integration-schema.sql';
 import { DurableDatabase, durableDocuments } from './sqlite-adapter.mjs';
 import { CloudBackups } from './backups.mjs';
 import { privateFiles } from './private-r2.mjs';
+import * as Sentry from '@sentry/cloudflare';
+import { privateMonitoringOptions, monitoringOrigin } from '../shared/monitoring-policy.mjs';
+
+const sentryOptions = (env) => ({
+  ...privateMonitoringOptions(env.SENTRY_DSN),
+  rpcTracePropagationBindings: [],
+  integrations: (defaults) => defaults.filter((i) => !['Console', 'ConsoleLogs'].includes(i.name)),
+});
 
 const schemas = { main, security, integration };
 const administrative = (request, env) => {
@@ -27,7 +35,7 @@ const administrative = (request, env) => {
       .digest(),
   );
 };
-export class NyumbaLedger extends DurableObject {
+class NyumbaLedgerBase extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.env = env;
@@ -49,6 +57,7 @@ export class NyumbaLedger extends DurableObject {
       sendMail: cloudMailer(connect, env) || false,
       clientIp: (req) => req.headers['x-nyumba-client-ip'] || 'unknown',
       operations: {
+        reportError: (error) => Sentry.captureException(error),
         backupStatus: () => this.backups.status(),
         runBackup: () => this.backups.start(true),
         storageStatus: () => ({
@@ -187,9 +196,16 @@ export class NyumbaLedger extends DurableObject {
     this.queue = new Promise((r) => (release = r));
     await previous;
     try {
-      if (this.files.reconcile)try{await this.files.reconcile();}catch{console.error(JSON.stringify({event:'storage.reconciliation_failed'}));}
+      if (this.files.reconcile)
+        try {
+          await this.files.reconcile();
+        } catch (error) {
+          Sentry.captureException(error);
+          console.error(JSON.stringify({ event: 'storage.reconciliation_failed' }));
+        }
       if (this.env.BACKUPS_ENABLED === 'true') await this.backups.start();
     } catch (error) {
+      Sentry.captureException(error);
       const s = this.backups.get('status') || {};
       this.backups.set('status', {
         ...s,
@@ -208,12 +224,36 @@ export class NyumbaLedger extends DurableObject {
     this.queue = new Promise((r) => (release = r));
     await previous;
     try {
-      let smsError=false;
-      try{await this.server.messaging.tick();}catch{smsError=true;console.error(JSON.stringify({event:'sms.processing_failed'}));}
+      let smsError = false;
+      try {
+        await this.server.messaging.tick();
+      } catch (error) {
+        Sentry.captureException(error);
+        smsError = true;
+        console.error(JSON.stringify({ event: 'sms.processing_failed' }));
+      }
+      const previousBackup = this.backups.status();
       await this.backups.tick();
+      const backup = this.backups.status();
+      if (backup.last_verified && backup.last_verified !== previousBackup.last_verified)
+        Sentry.captureCheckIn(
+          { monitorSlug: 'nyumba-daily-backup', status: 'ok' },
+          {
+            schedule: { type: 'crontab', value: '0 22 * * *' },
+            timezone: 'Etc/UTC',
+            checkinMargin: 45,
+            maxRuntime: 45,
+            failureIssueThreshold: 1,
+            recoveryThreshold: 1,
+          },
+        );
+      else if (backup.status === 'failed' && previousBackup.status !== 'failed')
+        Sentry.captureCheckIn({ monitorSlug: 'nyumba-daily-backup', status: 'error' });
       if (this.server.messaging.pending()) {
         const next = await this.ctx.storage.getAlarm();
-        await this.ctx.storage.setAlarm(Math.min(next || Infinity, Date.now() + (smsError?60000:1000)));
+        await this.ctx.storage.setAlarm(
+          Math.min(next || Infinity, Date.now() + (smsError ? 60000 : 1000)),
+        );
       }
       await this.ctx.storage.sync();
     } finally {
@@ -233,7 +273,11 @@ export class NyumbaLedger extends DurableObject {
     }
   }
 }
-export default {
+export const NyumbaLedger = Sentry.instrumentDurableObjectWithSentry(
+  sentryOptions,
+  NyumbaLedgerBase,
+);
+export default Sentry.withSentry(sentryOptions, {
   async scheduled(event, env, ctx) {
     const service = env.LEDGER.get(env.LEDGER.idFromName('nyumba-main'));
     ctx.waitUntil(event.cron === '0 5 * * *' ? service.scheduledSms() : service.scheduledBackup());
@@ -282,8 +326,12 @@ export default {
     headers.set('X-Frame-Options', 'DENY');
     headers.set(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'" +
+        (monitoringOrigin(env.SENTRY_BROWSER_DSN)
+          ? ' ' + monitoringOrigin(env.SENTRY_BROWSER_DSN)
+          : '') +
+        "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
     return new Response(response.body, { status: response.status, headers });
   },
-};
+});

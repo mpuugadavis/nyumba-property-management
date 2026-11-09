@@ -18,6 +18,7 @@ import { configuredSms } from './sms.mjs';
 import { smsOperations } from './sms-operations.mjs';
 import { Messaging } from './messaging.mjs';
 import { adminStorage } from './storage-policy.mjs';
+import { sentryDsn } from '../shared/monitoring-policy.mjs';
 import { getPlans, billingConfig } from './plan-policy.mjs';
 import { WhatsAppReceipts } from './integrations.mjs';
 import { TenantDocuments, r2Storage } from './documents.mjs';
@@ -289,6 +290,8 @@ export function createApp(ledger, frontend, options = {}) {
           whatsapp_available: false,
           storage_available: documents.available,
           mail_provider: env.BREVO_API_KEY ? 'brevo' : accounts.sendMail ? 'smtp' : null,
+          monitoring_dsn: sentryDsn(env.SENTRY_BROWSER_DSN),
+          monitoring_release: env.CF_VERSION_METADATA?.id || null,
         });
       if (req.method === 'GET' && path === '/api/webhooks/whatsapp') {
         const challenge = whatsapp.verifyChallenge(url);
@@ -890,6 +893,9 @@ export function createApp(ledger, frontend, options = {}) {
         (Boolean(error.code && /SQLITE/.test(error.code)) || error instanceof TypeError) &&
         !constraint;
       const status = error.status || (internal ? 500 : constraint ? 409 : 400);
+      if (status === 500) {
+        try { options.operations?.reportError?.(error); } catch {}
+      }
       if (status >= 500)
         console.error(
           JSON.stringify({

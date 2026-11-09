@@ -1,6 +1,7 @@
 import { PasswordInput } from './password-input';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { startMonitoring, reportRenderError } from './monitoring';
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -2681,7 +2682,8 @@ function Empty({ title, text, action, onClick }: any) {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
+void startMonitoring();
+createRoot(document.getElementById('root')!, { onUncaughtError: reportRenderError, onCaughtError: reportRenderError }).render(
   shouldShowLanding(
     navigator.userAgent,
     window.location.search,
