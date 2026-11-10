@@ -47,7 +47,7 @@
     "vite": "./cloud/no-vite.mjs"
   },
   "vars": {
-    "PUBLIC_ORIGIN": "https://nyumba-rent.mpuugadavis67.workers.dev",
+    "PUBLIC_ORIGIN": "https://nyumba.dev",
     "DOCUMENTS_ENABLED": "true",
     "ADMIN_EMAILS": "mpuugadavis67@gmail.com",
     "BACKUPS_ENABLED": "true",
@@ -57,7 +57,8 @@
     "SMS_ENABLED": "true",
     "SMS_BLOCKED_SAMPLE_CUTOFF": "2026-11-07T13:11:47.815Z",
     "SENTRY_BROWSER_DSN": "https://bbef6290caacb90eaa1706866453ce34@o4512403460259840.ingest.de.sentry.io/4512403492765776",
-    "SENTRY_DSN": "https://0d30bd51dc9f1c0533b744c0cf00e784@o4512403460259840.ingest.de.sentry.io/4512403499647056"
+    "SENTRY_DSN": "https://0d30bd51dc9f1c0533b744c0cf00e784@o4512403460259840.ingest.de.sentry.io/4512403499647056",
+    "ADDITIONAL_APP_ORIGINS": "https://www.nyumba.dev,https://nyumba-rent.mpuugadavis67.workers.dev"
   },
   "triggers": {
     "crons": [
@@ -76,5 +77,15 @@
   ],
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"
-  }
+  },
+  "routes": [
+    {
+      "pattern": "nyumba.dev",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.nyumba.dev",
+      "custom_domain": true
+    }
+  ]
 }

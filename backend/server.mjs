@@ -152,6 +152,7 @@ export function createApp(ledger, frontend, options = {}) {
   const production = options.production ?? process.env.NODE_ENV === 'production';
   const origin = options.origin ?? process.env.PUBLIC_ORIGIN ?? '';
   const env = options.env ?? process.env;
+  const trustedOrigins = new Set([origin, ...String(env.ADDITIONAL_APP_ORIGINS || '').split(',').map(v => v.trim()).filter(v => /^https:\/\/[^/?#]+$/.test(v))]);
   const whatsapp = new WhatsAppReceipts(ledger, { env, ...options.whatsapp });
   const documents = new TenantDocuments(ledger, {
     storage: options.storage === undefined ? r2Storage(env) : options.storage,
@@ -316,7 +317,8 @@ export function createApp(ledger, frontend, options = {}) {
           !webhook &&
           !billingWebhook &&
           req.headers.origin &&
-          req.headers.origin !== (origin || `http://${req.headers.host}`)
+          !trustedOrigins.has(req.headers.origin) &&
+          req.headers.origin !== (!origin ? `http://${req.headers.host}` : origin)
         )
           return reply({ error: 'Origin not allowed' }, 403);
         if (!billingWebhook && req.headers['sec-fetch-site'] === 'cross-site')
