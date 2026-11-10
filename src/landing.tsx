@@ -335,8 +335,7 @@ export function LandingPage() {
               <p>Sign in to explore current plans and pricing.</p>
             )}
             <p className="site-pricing-note">
-              SMS delivery and software checkout are awaiting activation. Rent is paid directly to
-              your landlord, outside Nyumba.
+              Rent is paid directly to your landlord. Nyumba keeps your rent records and receipts.
             </p>
           </div>
         </section>
@@ -418,7 +417,7 @@ export function LandingPage() {
         <section className="site-faq site-container" id="questions">
           <div>
             <p className="site-eyebrow">A FEW THINGS TO KNOW</p>
-            <h2>Before you get started.</h2>
+            <h2>Common questions.</h2>
             <p>
               Have a tenant setup code?
               <br />
@@ -428,44 +427,39 @@ export function LandingPage() {
             </p>
           </div>
           <div className="site-faq-list">
-            <details>
+            <details name="nyumba-questions">
               <summary>Does Nyumba receive rent payments?</summary>
               <p>
-                Rent is paid directly to the landlord outside Nyumba. The landlord records the cash
-                already received, and Nyumba keeps the rent record and receipt. It does not collect
-                or transfer money.
+                Pay your landlord directly. Your landlord records the amount received in Nyumba and
+                issues a receipt showing your rental period and any balance.
               </p>
             </details>
-            <details>
+            <details name="nyumba-questions">
               <summary>How do I install the Android app?</summary>
               <p>
-                Download the APK from this page on your Android phone, then open the downloaded
-                file. If your phone asks, allow your browser to install Nyumba. Install over your
-                existing Nyumba app to keep its saved sign-in settings. Connect for sign-in and
-                first setup. Plus, Pro and Lifetime include offline entry once you prepare the
-                device in Settings.
+                On your Android phone, select Download app and open the downloaded file. Follow your
+                phone’s installation instructions, then sign in to your Nyumba account. When
+                updating, install over the existing app to keep your saved sign-in settings.
               </p>
             </details>
-            <details>
+            <details name="nyumba-questions">
               <summary>Can I use Nyumba without internet?</summary>
               <p>
-                Yes, with Plus, Pro or Lifetime. While connected, go to Settings → Offline workspace
-                → Prepare offline access. Unlock it to enter records offline. Reconnect and keep the
-                workspace unlocked to sync. Official receipts are issued after syncing; ID uploads,
-                account changes and printing still need a connection. Nyumba Free uses the online
-                workspace.
+                Plus, Pro and Lifetime include offline entry. While online, open Settings → Offline
+                workspace to prepare your device. Enter records while offline, then reconnect to
+                sync and issue receipts. Sign-in, document uploads and account changes require
+                internet.
               </p>
             </details>
-            <details>
+            <details name="nyumba-questions">
               <summary>How do tenants get access?</summary>
               <p>
-                With Plus, Pro or Lifetime, the landlord issues a one-use setup code on the tenant’s
-                first receipt. The tenant enters it, creates a password and can view their own
-                records while their tenancy continues, and for three months after deletion from the
-                landlord’s active list. A lost code can be replaced by the landlord.
+                On Plus, Pro and Lifetime, tenants use the setup code on their first receipt to
+                create a password and view their own records. Landlords can replace a lost code.
+                Access continues for three months after a tenant is removed from the active list.
               </p>
             </details>
-            <details>
+            <details name="nyumba-questions">
               <summary>Can I print receipts or send them on WhatsApp?</summary>
               <p>
                 Yes. Receipts are available as English PDFs in A4, 58 mm and 80 mm formats. Use your

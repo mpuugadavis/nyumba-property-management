@@ -35,7 +35,12 @@ export function PlansBilling({
     [key, setKey] = useState(crypto.randomUUID()),
     [tab, setTab] = useState('current');
   async function load() {
-    setData(await billing());
+    const next = await billing();
+    if (!next.test_actions_enabled) {
+      next.history = next.history.filter((item: Row) => item.mode !== 'test');
+      next.checkouts = next.checkouts.filter((item: Row) => item.mode !== 'test');
+    }
+    setData(next);
   }
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -219,11 +224,11 @@ export function PlansBilling({
             />
             {data.checkout_mode === 'test' && (
               <p className="notice">
-                Online payments are not connected. Purchases are unavailable. Current
-                administrator-managed subscriptions remain valid.
+                Online purchases are currently unavailable. Your existing subscription remains
+                valid.
               </p>
             )}
-            {choice && !active && (
+            {choice && !active && (data.checkout_mode === 'live' || data.test_actions_enabled) && (
               <form
                 className="business-form billing-checkout"
                 onSubmit={(e) => {
@@ -299,7 +304,7 @@ export function PlansBilling({
                 </div>
               </form>
             )}
-            {active && (
+            {active && (active.mode !== 'test' || data.test_actions_enabled) && (
               <div className="billing-checkout">
                 <h3>
                   {active.package} ·{' '}
@@ -373,8 +378,8 @@ export function PlansBilling({
             )}
             {!sms.provider_available && (
               <p className="notice">
-                SMS delivery is not connected yet. No SMS credits will be deducted until sending is
-                available.
+                SMS sending is currently unavailable. Your credits will remain available until
+                sending is available.
               </p>
             )}
             {sms.provider_available && (
@@ -607,7 +612,13 @@ function SmsBalance({ sms }: { sms: Row }) {
       {sms.reserved > 0 && (
         <p className="notice">{sms.reserved} credits reserved for unconfirmed sends.</p>
       )}
-      {sms.automation_status==='insufficient_credits'&&<p className="error" role="status">An automatic rent reminder was skipped because SMS credits were unavailable. Your schedule stays enabled. Add credits for future eligible reminders; missed reminders will not be sent late.</p>}
+      {sms.automation_status === 'insufficient_credits' && (
+        <p className="error" role="status">
+          An automatic rent reminder was skipped because SMS credits were unavailable. Your schedule
+          stays enabled. Add credits for future eligible reminders; missed reminders will not be
+          sent late.
+        </p>
+      )}
       {sms.total_available === 0 ? (
         <p className="error" role="status">
           No SMS credits available. Add credits to send reminders.
