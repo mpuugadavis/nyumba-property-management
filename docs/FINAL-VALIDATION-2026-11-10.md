@@ -36,7 +36,7 @@ This was a public-interface smoke review, not an authenticated end-to-end Browse
 ## Remaining acceptance and external setup
 
 1. Live software subscription/SMS-package payments: provider eligibility, merchant approval, sandbox integration and separate live acceptance remain outstanding. pawaPay is not implemented. Flutterwave's published individual-account route is being considered; current approval must be confirmed. Real checkout remains disabled; tenant rent stays manually recorded.
-2. SMS: prove a controlled EgoSMS submission and handset delivery, and reconcile any uncertain historical attempts before retrying. No successful delivery was established in this review.
+2. SMS update after this review: the owner confirmed successful SMS delivery on 10 November 2026. No new SMS was sent by this validation run. Reconcile any uncertain historical attempts before retrying; owner confirmation does not turn older pending entries into provider-verified delivery reports.
 3. Private workflows: authenticated real-browser/device acceptance across landlord, tenant and administrator roles still needs an approved synthetic environment/account. Do not infer full end-to-end acceptance from public login screenshots.
 4. Native Android: BrowserStack Chrome is not the installed APK. Changed native upload/share/print/backup behavior, physical printers and offline capture/reconnect on an installed supported phone still require acceptance. The policy suite passed; that is not a universal printer-driver guarantee.
 5. Recovery/capacity: recent verified backup health passed. A fresh full production-style restore rehearsal and measured launch-capacity run were not performed here. Keep existing independent backup, monitoring, alerting and private-key recovery procedures.

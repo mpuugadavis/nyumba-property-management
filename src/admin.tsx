@@ -445,9 +445,9 @@ function AdminSms() {
             </div>
           </div>
           <p className="muted">
-            {number(data.active_landlords)} active landlord accounts ·{' '}
-            {number(data.current_tenants)} current tenant assignments · {number(data.reserved)}{' '}
-            reserved credits.
+            {number(data.active_landlords)} active landlord{' '}
+            {data.active_landlords === 1 ? 'account' : 'accounts'} · {number(data.current_tenants)}{' '}
+            current tenant assignments · {number(data.reserved)} reserved credits.
           </p>
           <p className="muted">
             The target covers the larger of monthly allowances or recent usage projected over 30
@@ -1027,6 +1027,13 @@ export function AdminDashboard({ onSessionExpired }: { onSessionExpired?: () => 
                       </td>
                     </tr>
                   ))}
+                  {!data.audit.length && (
+                    <tr>
+                      <td colSpan={2} className="muted">
+                        No administrator activity to show.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

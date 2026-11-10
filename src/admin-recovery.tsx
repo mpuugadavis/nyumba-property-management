@@ -14,13 +14,16 @@ async function post(path: string, body: Record<string, string>) {
 export function AdminWorkspace({ onLogout }: { onLogout: () => void }) {
   return (
     <div className="admin-only-shell">
+      <a className="workspace-skip" href="#admin-content">
+        Skip to content
+      </a>
       <header className="topbar">
         <strong>Nyumba · Administration</strong>
         <button className="secondary" onClick={onLogout}>
           Sign out
         </button>
       </header>
-      <main style={{ maxWidth: 1400, margin: 'auto', padding: 24 }}>
+      <main className="admin-main" id="admin-content" tabIndex={-1}>
         <div className="page-heading">
           <div>
             <span className="eyebrow">SYSTEM ADMINISTRATION</span>

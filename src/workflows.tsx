@@ -1,4 +1,5 @@
 import { PasswordInput } from './password-input';
+import { displayDate } from '../shared/display.mjs';
 import { moveOutDates } from './move-out-dates';
 import { t as tr } from './i18n';
 import React, { useEffect, useState } from 'react';
@@ -607,7 +608,7 @@ export function Reports({ portfolio, request, initialTenant = '', onTenantClear 
                       <td>
                         {snapshot.property || p.property} / {snapshot.unit || p.unit}
                       </td>
-                      <td>{p.payment_date}</td>
+                      <td>{displayDate(p.payment_date)}</td>
                       <td>{cash(p.amount)}</td>
                       <td>
                         <span
@@ -887,11 +888,19 @@ export function Recovery({
     [error, setError] = useState('');
   return (
     <div>
-      <h2>{stage === 'request' ? 'Forgot your password?' : 'Enter your reset code'}</h2>
+      <h2>
+        {stage === 'request'
+          ? 'Forgot your password?'
+          : activeToken
+            ? 'Choose a new password'
+            : 'Reset your password'}
+      </h2>
       <p className="small muted">
         {stage === 'request'
           ? 'We’ll send an eight-digit code to your registered email address.'
-          : 'Check your inbox and spam folder. Codes expire after 30 minutes.'}
+          : activeToken
+            ? 'Create a new password to secure your account.'
+            : 'Enter the eight-digit code from your email and choose a new password. Codes expire after 30 minutes.'}
       </p>
       <form
         onSubmit={async (e) => {

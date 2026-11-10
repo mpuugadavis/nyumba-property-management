@@ -1,4 +1,5 @@
 import { PasswordInput } from './password-input';
+import { displayDate } from '../shared/display.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { startMonitoring, reportRenderError } from './monitoring';
@@ -775,7 +776,7 @@ function App() {
                     Unit {d.units.find((u) => u.id === t.unit_id)?.number}
                   </span>
                 </td>
-                <td>{p.payment_date}</td>
+                <td>{displayDate(p.payment_date)}</td>
                 <td>
                   <span className="cash-dot" /> Cash
                 </td>
@@ -873,6 +874,9 @@ function App() {
   );
   return (
     <div className="app-shell">
+      <a className="workspace-skip" href="#workspace-content">
+        Skip to content
+      </a>
       {sidebar && (
         <button className="scrim" aria-label="Close menu" onClick={() => setSidebar(false)} />
       )}
@@ -897,6 +901,7 @@ function App() {
             <button
               key={tr(n.name)}
               className={page === n.name ? 'active' : ''}
+              aria-current={page === n.name ? 'page' : undefined}
               onClick={() => {
                 setPage(n.name);
                 setQuery('');
@@ -996,7 +1001,7 @@ function App() {
             <span className="avatar small-avatar">{user.name.slice(0, 1)}</span>
           </div>
         </header>
-        <main>
+        <main id="workspace-content" tabIndex={-1}>
           <div className={page === 'Overview' ? 'page-heading workspace-welcome' : 'page-heading'}>
             <div>
               <span className="eyebrow">
@@ -1019,7 +1024,7 @@ function App() {
               {page === 'Overview' && (
                 <span className="date-pill">
                   <CalendarDays size={15} />
-                  {d.today}
+                  {displayDate(d.today)}
                 </span>
               )}
               {['Overview', 'Properties', 'Tenants', 'Rent records'].includes(page) && (
@@ -1060,7 +1065,12 @@ function App() {
             <div className="notice" role="status">
               <Check size={16} />
               {tr(notice)}
-              <button className="icon-button" title="Dismiss" onClick={() => setNotice('')}>
+              <button
+                className="icon-button"
+                title="Dismiss"
+                aria-label="Dismiss notification"
+                onClick={() => setNotice('')}
+              >
                 <X size={15} />
               </button>
             </div>
@@ -1426,8 +1436,9 @@ function App() {
                         {tenancies.map((n) => (
                           <div className="tenancy-line" key={n.id}>
                             {propertyName(d.units.find((u) => u.id === n.unit_id)?.property_id)} ·
-                            Unit {d.units.find((u) => u.id === n.unit_id)?.number} · {n.start_date}
-                            {n.end_date && ` to ${n.end_date}`}
+                            Unit {d.units.find((u) => u.id === n.unit_id)?.number} ·{' '}
+                            {displayDate(n.start_date)}
+                            {n.end_date && ` to ${displayDate(n.end_date)}`}
                             <br />
                             {(!n.end_date || n.end_date > d.today) && (
                               <button
@@ -1575,7 +1586,10 @@ function App() {
               <div className="panel-heading">
                 <div>
                   <h2>{tr('Rent reminders')}</h2>
-                  <p>WhatsApp messages are shared manually. Automatic and custom SMS settings are in Plans & Billing → SMS credits.</p>
+                  <p>
+                    WhatsApp messages are shared manually. Automatic and custom SMS settings are in
+                    Plans & Billing → SMS credits.
+                  </p>
                 </div>
                 <span className="badge">{tr('Manual sharing')}</span>
               </div>
@@ -1612,7 +1626,7 @@ function App() {
               {nextDue.slice(0, 20).map((t) => (
                 <div className="reminder" key={t.id}>
                   <span>{tenancyLabel(t)}</span>
-                  <strong>{t.due}</strong>
+                  <strong>{displayDate(t.due)}</strong>
                 </div>
               ))}
               <p className="small muted">
@@ -2683,7 +2697,10 @@ function Empty({ title, text, action, onClick }: any) {
 }
 
 void startMonitoring();
-createRoot(document.getElementById('root')!, { onUncaughtError: reportRenderError, onCaughtError: reportRenderError }).render(
+createRoot(document.getElementById('root')!, {
+  onUncaughtError: reportRenderError,
+  onCaughtError: reportRenderError,
+}).render(
   shouldShowLanding(
     navigator.userAgent,
     window.location.search,

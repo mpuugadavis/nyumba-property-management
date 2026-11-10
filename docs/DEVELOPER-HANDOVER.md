@@ -4,6 +4,8 @@ Updated: 10 November 2026. Start here when moving development to GitHub Copilot 
 
 Final validation update: see [FINAL-VALIDATION-2026-11-10.md](FINAL-VALIDATION-2026-11-10.md). The full 144-test suite, build, 49 Android policy checks, dependency audit and all three hosted origins passed. BrowserStack public-entry review completed on real Galaxy S22 Android 12/Chrome and Windows 11/Firefox; authenticated/native/provider acceptance remains explicitly limited.
 
+The subsequent [final interface release](FINAL-INTERFACE-RELEASE.md) adds populated isolated interface review, final polish and two presentation regressions (146 passing tests). The owner confirmed SMS delivery. Feature development is paused after this cleanup; merchant payment integration remains pending.
+
 ## Project and access
 
 Nyumba manages Ugandan rental properties, units, tenants, manual rent receipts and landlord subscriptions. The initial capacity target is 100 landlord users; tenant portals were added subsequently. This is a target, not evidence of a completed current load test.
@@ -67,7 +69,7 @@ SMS package defaults: 20/UGX1,000; 50/2,500; 100/4,500; 250/10,000; 500/19,000. 
 
 - Cloudflare free Worker `nyumba-rent`; assets from `dist`; private R2 binding `DOCUMENTS_R2`; 5 MiB maximum private upload. Legacy database-stored documents remain compatible.
 - Brevo SMTP configured for verification/recovery; owner reported password reset working on phone. Inspect live configuration without printing values.
-- EgoSMS adapter and protected credentials configured, sender EgoSMS. Carrier delivery remains unverified. Earlier sample requests had unknown/pending outcomes, and a redirect-mode defect was corrected. Never retry uncertain sends blindly or equate API acceptance with delivery. No supplier wallet purchase or automatic revenue split exists.
+- EgoSMS adapter and protected credentials configured, sender EgoSMS. The owner confirmed successful SMS delivery on 10 November 2026; no additional SMS was sent during the final interface cleanup. Earlier sample requests had unknown/pending outcomes, and a redirect-mode defect was corrected. Never retry uncertain sends blindly or equate API acceptance with delivery. No supplier wallet purchase or automatic revenue split exists.
 - Backblaze B2 encrypted independent backups configured; verify current success and restore evidence rather than relying on historical readiness. Backup storage guard is 8 GiB. Cloud schedules include 22:00 UTC backup (01:00 Kampala) and 05:00 UTC processing; inspect worker implementation before edits.
 - Sentry EU organization https://davis-francis.sentry.io/, web/backend projects; uptime `/api/ready`, error privacy allowlist and completed-backup check-ins. No source-map upload token configured. Sponsored Team offer expires 9 November 2027, scheduled downgrade; no paid usage authorized.
 - Name.com registration for nyumba.dev: first year free; renewal 10 November 2027, last displayed USD22.99/year, auto-renew off. Cloudflare nameservers anahi.ns.cloudflare.com and sage.ns.cloudflare.com. See DOMAIN.md.

@@ -4,8 +4,10 @@ const size = (n: number) =>
   n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(2) + ' GB' : (n / 1024 ** 2).toFixed(1) + ' MB';
 export function StorageUsage({ admin = false }: { admin?: boolean }) {
   const [data, setData] = useState<Row | null>(null),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
   async function load() {
+    setBusy(true);
     try {
       const r = await fetch(admin ? '/api/admin/storage' : '/api/storage', { cache: 'no-store' });
       const d = await r.json();
@@ -14,6 +16,8 @@ export function StorageUsage({ admin = false }: { admin?: boolean }) {
       setError('');
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setBusy(false);
     }
   }
   useEffect(() => {
@@ -27,11 +31,20 @@ export function StorageUsage({ admin = false }: { admin?: boolean }) {
     >
       <div className="panel-heading">
         <h2>{admin ? 'Storage monitoring' : 'Document storage'}</h2>
-        <button className="secondary" onClick={() => void load()}>
-          Refresh usage
+        <button className="secondary" disabled={busy} onClick={() => void load()}>
+          {busy ? 'Refreshing…' : 'Refresh usage'}
         </button>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {!data && busy && (
+        <p className="muted" role="status">
+          Loading document storage…
+        </p>
+      )}
       {data &&
         (admin ? (
           <>

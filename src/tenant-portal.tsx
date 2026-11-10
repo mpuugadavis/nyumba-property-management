@@ -1,6 +1,7 @@
 import { PasswordInput } from './password-input';
 import React, { useEffect, useState } from 'react';
 import { Building2, Download, LogOut, ReceiptText, ShieldCheck } from 'lucide-react';
+import { displayDate, tenantStatus } from '../shared/display.mjs';
 type Row = Record<string, any>;
 type Request = (path: string, body?: Row) => Promise<any>;
 const money = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n || 0);
@@ -173,8 +174,13 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
   useEffect(() => {
     void load();
   }, [page]);
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date());
+  const status = data ? tenantStatus(data.rentals, day) : '';
   return (
     <div className="tenant-shell">
+      <a className="workspace-skip" href="#tenant-content">
+        Skip to content
+      </a>
       <header className="tenant-topbar">
         <a className="tenant-brand" href="/">
           Nyumba<span>Tenant account</span>
@@ -197,7 +203,7 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
           <LogOut size={17} /> Sign out
         </button>
       </header>
-      <main className="tenant-main">
+      <main className="tenant-main" id="tenant-content" tabIndex={-1}>
         <div className="section-heading">
           <div>
             <span className="eyebrow">YOUR RENT RECORDS</span>
@@ -205,7 +211,7 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
             <p className="muted">Your payment history and receipts, together in one place.</p>
           </div>
           <button className="secondary" disabled={busy} onClick={() => void load()}>
-            Refresh
+            {busy ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
         {error && (
@@ -230,7 +236,9 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
                 <div>
                   <span className="eyebrow">MY PROFILE</span>
                   <h2>{data.profile.name}</h2>
-                  <span className="status">Current tenant</span>
+                  <span className={status === 'Current tenant' ? 'badge success' : 'badge'}>
+                    {status}
+                  </span>
                 </div>
               </div>
               <dl className="tenant-profile-details">
@@ -282,14 +290,10 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
                   </strong>
                   <br />
                   <span className="muted">
-                    From {r.start_date}
+                    From {displayDate(r.start_date)}
                     {r.end_date
-                      ? (r.end_date <=
-                        new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(
-                          new Date(),
-                        )
-                          ? ' · Moved out '
-                          : ' · Tenancy ends ') + r.end_date
+                      ? (r.end_date <= day ? ' · Moved out ' : ' · Tenancy ends ') +
+                        displayDate(r.end_date)
                       : ''}
                   </span>
                 </p>
@@ -313,13 +317,13 @@ export function TenantWorkspace({ request, onLogout }: { request: Request; onLog
                         {r.property} · {r.unit}
                       </p>
                       <p className="muted">
-                        Paid {r.payment_date}
+                        Paid {displayDate(r.payment_date)}
                         <br />
                         {r.opening_balance_settlement
                           ? 'Opening arrears settlement'
                           : 'Rent period'}
-                        : {r.period_start || r.allocations?.[0]?.period_start || '—'} to{' '}
-                        {r.period_end || r.allocations?.at(-1)?.period_end || '—'}
+                        : {displayDate(r.period_start || r.allocations?.[0]?.period_start)} to{' '}
+                        {displayDate(r.period_end || r.allocations?.at(-1)?.period_end)}
                         <br />
                         Balance on receipt: {r.remaining ? money(r.remaining) : 'Nil'}
                       </p>

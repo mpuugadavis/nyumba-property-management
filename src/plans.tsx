@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Download, RefreshCw, ShieldCheck, MessageSquare, ReceiptText } from 'lucide-react';
 import { PlanCards } from './plan-cards';
 import { CustomMessaging } from './messaging';
+import { displayDate } from '../shared/display.mjs';
 type Row = Record<string, any>;
 const money = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n);
 async function billing(path = '', body?: Row) {
@@ -177,7 +178,7 @@ export function PlansBilling({
             ) : (
               <p className="muted">
                 {access.subscription_end
-                  ? 'Renewal date: ' + access.subscription_end
+                  ? 'Renewal date: ' + displayDate(access.subscription_end)
                   : 'Nyumba Free has no renewal date.'}
               </p>
             )}
