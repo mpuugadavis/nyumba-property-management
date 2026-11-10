@@ -47,10 +47,19 @@ export function AdSensePlacement({ subscription }: { subscription: any }) {
 
 function GoogleBanner() {
   const host = useRef<HTMLDivElement>(null);
+  const [consentReady, setConsentReady] = useState(false);
   useEffect(() => {
     const node = host.current;
     if (!node) return;
     let stopped = false;
+    const adWindow = window as typeof window & { googlefc?: any };
+    const consent = (adWindow.googlefc = adWindow.googlefc || {});
+    consent.callbackQueue = consent.callbackQueue || [];
+    consent.callbackQueue.push({
+      CONSENT_API_READY: () => {
+        if (!stopped) setConsentReady(true);
+      },
+    });
     // Each mounted banner has a fresh element: route changes never re-use an initialized slot.
     const slot = document.createElement('ins');
     slot.className = 'adsbygoogle';
@@ -81,5 +90,20 @@ function GoogleBanner() {
       slot.remove();
     };
   }, []);
-  return <div className="nyumba-ad-banner" ref={host} />;
+  return (
+    <>
+      <div className="nyumba-ad-banner" ref={host} />
+      {consentReady && (
+        <button
+          className="link"
+          onClick={() => {
+            const fc = (window as typeof window & { googlefc?: any }).googlefc;
+            fc?.callbackQueue.push({ CONSENT_API_READY: () => fc.showRevocationMessage() });
+          }}
+        >
+          Privacy and cookie settings
+        </button>
+      )}
+    </>
+  );
 }
