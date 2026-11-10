@@ -791,6 +791,11 @@ export function AccountSettings({ user, request, onUpdated, onSignedOut }: any) 
         <ShieldCheck size={22} />
         <h2>{tr('Privacy and security')}</h2>
         <p>
+          <a href="/privacy.html" target="_blank" rel="noopener noreferrer">
+            Read Nyumba’s privacy notice
+          </a>
+        </p>
+        <p>
           Tenant details are used for tenancy and rent record keeping. Collect only information you
           need and have a lawful reason to hold. Private identity documents are stored with the
           tenant’s permission. Documents never appear on rent receipts.

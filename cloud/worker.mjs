@@ -1,4 +1,5 @@
 import { cloudReadiness } from './readiness.mjs';
+import { adsScriptSources, adsNetworkSources } from '../shared/ads-csp.mjs';
 import { publicDownloads, apkHeadersFor } from './public-downloads.mjs';
 import { mobileUpdateResponse } from './mobile-updates.mjs';
 import mobileReleases from './mobile-releases.json';
@@ -307,12 +308,19 @@ export default Sentry.withSentry(sentryOptions, {
     if (
       url.pathname !== '/' &&
       !url.pathname.startsWith('/assets/') &&
-      !['/favicon.svg', '/manifest.webmanifest', '/offline-sw.js'].includes(url.pathname) &&
+      ![
+        '/favicon.svg',
+        '/manifest.webmanifest',
+        '/offline-sw.js',
+        '/ads.txt',
+        '/privacy.html',
+      ].includes(url.pathname) &&
       !publicDownloads.has(url.pathname)
     )
       return new Response('Not found', { status: 404 });
     const response = await env.ASSETS.fetch(request);
     const headers = new Headers(response.headers);
+    if (url.pathname === '/ads.txt') headers.set('Content-Type', 'text/plain; charset=utf-8');
     if (url.pathname === '/offline-sw.js') {
       headers.set('Content-Type', 'text/javascript');
       headers.set('Cache-Control', 'no-store');
@@ -326,7 +334,14 @@ export default Sentry.withSentry(sentryOptions, {
     headers.set('X-Frame-Options', 'DENY');
     headers.set(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'" +
+      "default-src 'self'; script-src 'self'" +
+        adsScriptSources +
+        "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:" +
+        adsNetworkSources +
+        '; frame-src' +
+        adsNetworkSources +
+        "; connect-src 'self'" +
+        adsNetworkSources +
         (monitoringOrigin(env.SENTRY_BROWSER_DSN)
           ? ' ' + monitoringOrigin(env.SENTRY_BROWSER_DSN)
           : '') +

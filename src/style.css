@@ -3423,3 +3423,54 @@ td strong {
     display: none;
   }
 }
+.nyumba-ad {
+  margin-top: 24px;
+  padding: 16px 20px;
+}
+.nyumba-ad-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.nyumba-ad-heading a {
+  font-size: 12px;
+}
+.nyumba-ad-choice {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.nyumba-ad-choice p {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.nyumba-ad-choice button {
+  flex: none;
+}
+.nyumba-ad-banner {
+  min-width: 250px;
+  height: 90px;
+}
+.nyumba-ad-banner ins[data-ad-status='unfilled'] {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  .nyumba-ad-choice {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .nyumba-ad {
+    padding: 16px;
+  }
+}
+@media print {
+  .nyumba-ad {
+    display: none !important;
+  }
+}

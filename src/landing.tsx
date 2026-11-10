@@ -498,6 +498,7 @@ export function LandingPage() {
               Download Android app
             </a>
             <a href="#questions">Common questions</a>
+            <a href="/privacy.html">Privacy</a>
           </nav>
           <small>© {new Date().getFullYear()} Nyumba</small>
         </div>

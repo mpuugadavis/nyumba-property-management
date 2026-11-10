@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { adsScriptSources, adsNetworkSources } from '../shared/ads-csp.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ export function productionAssets(directory = join(root, 'dist')) {
   const base = resolve(directory);
   const mime = {
     '.html': 'text/html; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.svg': 'image/svg+xml',
@@ -66,7 +68,13 @@ export function productionAssets(directory = join(root, 'dist')) {
     if (
       path !== '/' &&
       !path.startsWith('/assets/') &&
-      !['/favicon.svg', '/manifest.webmanifest', '/offline-sw.js'].includes(path) &&
+      ![
+        '/favicon.svg',
+        '/manifest.webmanifest',
+        '/offline-sw.js',
+        '/ads.txt',
+        '/privacy.html',
+      ].includes(path) &&
       !publicDownloads.has(path)
     ) {
       res.writeHead(404);
@@ -152,7 +160,13 @@ export function createApp(ledger, frontend, options = {}) {
   const production = options.production ?? process.env.NODE_ENV === 'production';
   const origin = options.origin ?? process.env.PUBLIC_ORIGIN ?? '';
   const env = options.env ?? process.env;
-  const trustedOrigins = new Set([origin, ...String(env.ADDITIONAL_APP_ORIGINS || '').split(',').map(v => v.trim()).filter(v => /^https:\/\/[^/?#]+$/.test(v))]);
+  const trustedOrigins = new Set([
+    origin,
+    ...String(env.ADDITIONAL_APP_ORIGINS || '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => /^https:\/\/[^/?#]+$/.test(v)),
+  ]);
   const whatsapp = new WhatsAppReceipts(ledger, { env, ...options.whatsapp });
   const documents = new TenantDocuments(ledger, {
     storage: options.storage === undefined ? r2Storage(env) : options.storage,
@@ -228,7 +242,15 @@ export function createApp(ledger, frontend, options = {}) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000');
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        "default-src 'self'; script-src 'self'" +
+          adsScriptSources +
+          "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:" +
+          adsNetworkSources +
+          '; frame-src' +
+          adsNetworkSources +
+          "; connect-src 'self'" +
+          adsNetworkSources +
+          "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
       );
     }
     const reply = (data, status = 200) => {
@@ -896,7 +918,9 @@ export function createApp(ledger, frontend, options = {}) {
         !constraint;
       const status = error.status || (internal ? 500 : constraint ? 409 : 400);
       if (status === 500) {
-        try { options.operations?.reportError?.(error); } catch {}
+        try {
+          options.operations?.reportError?.(error);
+        } catch {}
       }
       if (status >= 500)
         console.error(

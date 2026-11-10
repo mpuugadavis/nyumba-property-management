@@ -3,6 +3,7 @@ import { Download, RefreshCw, ShieldCheck, MessageSquare, ReceiptText } from 'lu
 import { PlanCards } from './plan-cards';
 import { CustomMessaging } from './messaging';
 import { displayDate } from '../shared/display.mjs';
+import { AdSensePlacement } from './adsense';
 type Row = Record<string, any>;
 const money = (n: number) => 'UGX ' + new Intl.NumberFormat('en-UG').format(n);
 async function billing(path = '', body?: Row) {
@@ -673,5 +674,7 @@ export function SponsorPlacement({ subscription }: { subscription: any }) {
         Learn more
       </a>
     </aside>
-  ) : null;
+  ) : (
+    <AdSensePlacement subscription={subscription} />
+  );
 }
