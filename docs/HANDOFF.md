@@ -1,5 +1,7 @@
 # Nyumba handoff — 30 October 2026
 
+> Historical local handoff. For current production and GitHub Copilot development, read [DEVELOPER-HANDOVER.md](DEVELOPER-HANDOVER.md). The deployment, Android and provider status below is from 30 October and is not current.
+
 ## Open the system
 
 Open the **Nyumba** folder on your Windows Desktop, then double-click **Start Nyumba.cmd**. Keep its server window running while using the app. The address is http://127.0.0.1:4173 . The desktop launcher was executed successfully during this handoff.

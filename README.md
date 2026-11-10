@@ -1,5 +1,7 @@
 # Nyumba
 
+**Developers and GitHub Copilot:** start with [the current development handover](docs/DEVELOPER-HANDOVER.md) and [.github/copilot-instructions.md](.github/copilot-instructions.md). Older sections below contain historical setup/release information; the handover identifies current production, Android, storage and provider status.
+
 > Current sharing choice: WhatsApp receipts use manual device file sharing or PDF download/attachment. The automatic WhatsApp API sending endpoint is disabled, even when credentials are configured. Landlords select the recipient and press Send in WhatsApp. No API messaging charges are incurred by this workflow; normal data costs apply. Any Cloud API setup described below is historical and is not required.
 
 
