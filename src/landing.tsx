@@ -418,13 +418,23 @@ export function LandingPage() {
           <div>
             <p className="site-eyebrow">A FEW THINGS TO KNOW</p>
             <h2>Common questions.</h2>
-            <p>
-              Have a tenant setup code?
-              <br />
-              <a className="site-text-link" href="/?view=login&role=tenant">
-                Open tenant sign-in <ArrowRight size={16} />
+            <p>Find the everyday details here, then go straight to your workspace.</p>
+            <div className="site-faq-help">
+              <div className="site-faq-help-heading">
+                <Home size={20} />
+                <strong>Your Nyumba workspace</strong>
+              </div>
+              <p>Manage your rentals, record rent received and find your receipts in one place.</p>
+              <a className="site-text-link" href={LOGIN}>
+                Landlord sign-in <ArrowRight size={16} />
               </a>
-            </p>
+              <div className="site-faq-help-tenant">
+                <span>Have a tenant setup code?</span>
+                <a className="site-text-link" href="/?view=login&role=tenant">
+                  Open tenant sign-in <ArrowRight size={16} />
+                </a>
+              </div>
+            </div>
           </div>
           <div className="site-faq-list">
             <details name="nyumba-questions">
