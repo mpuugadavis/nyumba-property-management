@@ -1,4 +1,5 @@
 import { cloudReadiness } from './readiness.mjs';
+import { searchHeaders } from '../shared/search-policy.mjs';
 import { adsScriptSources, adsNetworkSources } from '../shared/ads-csp.mjs';
 import { publicDownloads, apkHeadersFor } from './public-downloads.mjs';
 import { mobileUpdateResponse } from './mobile-updates.mjs';
@@ -315,12 +316,17 @@ export default Sentry.withSentry(sentryOptions, {
         '/ads.txt',
         '/privacy.html',
         '/privacy',
+        '/robots.txt',
+        '/sitemap.xml',
       ].includes(url.pathname) &&
       !publicDownloads.has(url.pathname)
     )
       return new Response('Not found', { status: 404 });
     const response = await env.ASSETS.fetch(request);
     const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(searchHeaders(url))) headers.set(name, value);
+    if (url.pathname === '/sitemap.xml')
+      headers.set('Content-Type', 'application/xml; charset=utf-8');
     if (url.pathname === '/ads.txt') headers.set('Content-Type', 'text/plain; charset=utf-8');
     if (url.pathname === '/offline-sw.js') {
       headers.set('Content-Type', 'text/javascript');

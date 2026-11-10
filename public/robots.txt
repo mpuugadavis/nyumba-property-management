@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /_migration/
+Disallow: /mobile-updates/
+
+Sitemap: https://nyumba.dev/sitemap.xml

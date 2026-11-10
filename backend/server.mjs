@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { searchHeaders } from '../shared/search-policy.mjs';
 import { adsScriptSources, adsNetworkSources } from '../shared/ads-csp.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, existsSync, readFileSync, statSync } from 'node:fs';
@@ -43,6 +44,7 @@ export function productionAssets(directory = join(root, 'dist')) {
   const mime = {
     '.html': 'text/html; charset=utf-8',
     '.txt': 'text/plain; charset=utf-8',
+    '.xml': 'application/xml; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.svg': 'image/svg+xml',
@@ -75,6 +77,8 @@ export function productionAssets(directory = join(root, 'dist')) {
         '/offline-sw.js',
         '/ads.txt',
         '/privacy.html',
+        '/robots.txt',
+        '/sitemap.xml',
       ].includes(path) &&
       !publicDownloads.has(path)
     ) {
@@ -87,6 +91,8 @@ export function productionAssets(directory = join(root, 'dist')) {
       return res.end('Not found');
     }
     res.setHeader('Content-Type', mime[extname(target)] || 'application/octet-stream');
+    for (const [name, value] of Object.entries(searchHeaders(new URL(req.url, 'http://localhost'))))
+      res.setHeader(name, value);
     res.setHeader(
       'Cache-Control',
       path.startsWith('/assets/') ? 'public,max-age=31536000,immutable' : 'no-store',
@@ -270,6 +276,7 @@ export function createApp(ledger, frontend, options = {}) {
     let dateContext;
     try {
       const url = new URL(req.url, 'http://localhost');
+      for (const [name, value] of Object.entries(searchHeaders(url))) res.setHeader(name, value);
       const path = url.pathname;
       let decoded = path;
       for (let count = 0; count < 4; count++) {
