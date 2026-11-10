@@ -6,6 +6,8 @@ Final validation update: see [FINAL-VALIDATION-2026-11-10.md](FINAL-VALIDATION-2
 
 The subsequent [final interface release](FINAL-INTERFACE-RELEASE.md) adds populated isolated interface review, final polish and two presentation regressions (146 passing tests). The owner confirmed SMS delivery. Feature development is paused after this cleanup; merchant payment integration remains pending.
 
+Final follow-up: [tenant name sign-in](TENANT-ACCESS.md) lets activated tenants use their recorded full name and password. Duplicate names require the optional recorded phone number, or the receipt's account reference when still ambiguous. Account-reference clients, session/access/retention rules and activation codes remain supported. Do not replace this with name-only access or return matching tenant lists publicly.
+
 ## Project and access
 
 Nyumba manages Ugandan rental properties, units, tenants, manual rent receipts and landlord subscriptions. The initial capacity target is 100 landlord users; tenant portals were added subsequently. This is a target, not evidence of a completed current load test.

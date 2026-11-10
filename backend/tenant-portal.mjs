@@ -327,12 +327,49 @@ export class TenantPortal {
     return row ? { ...row, token } : null;
   }
   async login(body, ip) {
-    const ref = typeof body.account_ref === 'string' ? body.account_ref.trim().toUpperCase() : '';
-    this.accounts.limit('tenant-login', ip, ref);
-    const a = this.db.one('SELECT * FROM tenant_accounts WHERE account_ref=?', ref);
+    const supplied = body.identifier ?? body.name ?? body.account_ref;
+    const identifier = typeof supplied === 'string' ? supplied.trim().replace(/\s+/g, ' ') : '';
+    this.accounts.limit('tenant-login', ip, identifier.toLowerCase());
+    const incorrect = () =>
+      fail(
+        'Name, phone number or password is incorrect. You can also use your tenant account reference.',
+        401,
+      );
+    if (!identifier || identifier.length > 200) throw incorrect();
+    let a;
+    if (/^T-[A-F0-9]{16}$/i.test(identifier)) {
+      a = this.db.one(
+        'SELECT * FROM tenant_accounts WHERE account_ref=?',
+        identifier.toUpperCase(),
+      );
+    } else {
+      // Exact full-name matching only. Never expose a directory or choose the first
+      // matching person. SQL uses the same normalization in Node and workerd SQLite.
+      let nameSql = "replace(replace(replace(t.name,char(9),' '),char(10),' '),char(13),' ')";
+      for (let i = 0; i < 8; i++) nameSql = `replace(${nameSql},'  ',' ')`;
+      let sql = `SELECT a.* FROM tenant_accounts a JOIN tenants t ON t.id=a.tenant_id AND t.owner_id=a.owner_id WHERE trim(${nameSql})=? COLLATE NOCASE AND a.password_hash IS NOT NULL AND a.activated_at IS NOT NULL`;
+      const params = [identifier];
+      if (body.phone !== undefined && body.phone !== '') {
+        if (typeof body.phone !== 'string' || body.phone.length > 40) throw incorrect();
+        const digits = body.phone.replace(/[+\s()-]/g, '');
+        const national = /^256\d{9}$/.test(digits)
+          ? digits.slice(3)
+          : /^0\d{9}$/.test(digits)
+            ? digits.slice(1)
+            : /^\d{9}$/.test(digits)
+              ? digits
+              : '';
+        if (!national) throw incorrect();
+        const phoneSql =
+          "replace(replace(replace(replace(replace(t.phone,'+',''),' ',''),'-',''),'(',''),')','')";
+        sql += ` AND ${phoneSql} IN (?,?,?)`;
+        params.push('256' + national, '0' + national, national);
+      }
+      const matches = this.db.all(sql + ' LIMIT 2', ...params);
+      if (matches.length === 1) a = matches[0];
+    }
     const ok = await verifyPassword(body.password, a?.password_hash || undefined);
-    if (!a?.password_hash || !ok)
-      throw fail('Tenant account reference or password is incorrect', 401);
+    if (!a?.password_hash || !ok) throw incorrect();
     if (
       this.db.one('SELECT password_hash FROM tenant_accounts WHERE tenant_id=?', a.tenant_id)
         ?.password_hash !== a.password_hash

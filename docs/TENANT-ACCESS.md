@@ -1,3 +1,13 @@
+# Name-based sign-in — 10 November 2026
+
+After activating their portal, tenants choose **Tenant** and sign in with their full name as recorded by the landlord and their existing password. The tenant sign-in screen now opens in password mode. **First time or forgotten password? Use a setup code** opens the existing activation/replacement-code flow.
+
+Full-name matching ignores ordinary casing and extra spaces; it is an exact name match, not a directory search. If several activated accounts share the name, the tenant enters the optional phone number recorded by the landlord. Ugandan local and +256 formats are accepted. If the name and phone still match more than one account, use the stable account reference on the receipt with the password. The server never selects the first ambiguous account or discloses other tenants' identities. Incorrect and ambiguous credentials share a generic error.
+
+Account-reference sign-in remains compatible with existing clients and receipts. Names are read from the current tenant record, so a landlord's name correction takes effect without a new activation. Passwords, saved sessions, owner isolation, plan access, moved-out tenant grace periods and permanent-removal controls remain unchanged. No database migration or password reset is required. Unactivated tenants must still use their one-use setup code first.
+
+Release verification: all 147 automated tests and the production build passed. Focused tests cover unactivated accounts, incorrect credentials, duplicate names across landlords, name-plus-phone ambiguity, legacy reference clients, landlord name corrections, archival grace and expiry, injection attempts and rate limits. The actual sign-in form was exercised against an isolated in-memory sample account using full name and password, and opened the expected read-only tenant history. No live account password was changed and no real SMS/payment was sent.
+
 # Updated deletion policy — 3 November 2026
 
 Deletion from the active tenant list closes current assignments and cancels future bookings immediately while preserving records. Existing portal sessions and password login continue for three calendar months from the deletion date, ending at Uganda midnight on the stored `portal_until` date. Landlords can issue replacement setup codes during that period. Restoring a tenant does not reopen old room assignments. Permanent personal-detail removal with the landlord email code ends portal access immediately. Normal move-out without tenant deletion keeps its existing end-of-tenancy access rule. The following earlier notes apply except where superseded by this deletion policy.
@@ -8,7 +18,7 @@ Landlords and tenants now share the Nyumba sign-in screen, with separate account
 
 ## First receipt and activation
 
-Recording a tenant's first cash rent receipt creates a private one-use setup code and a stable tenant account reference. Opening-arrears receipts are included. The code appears on that first receipt and its PDF; subsequent receipts do not contain it. Codes expire after seven days. A tenant chooses **Tenant**, enters the code, then creates and confirms a password of 12–128 characters. They are signed in immediately.
+Recording a tenant's first cash rent receipt creates a private one-use setup code and a stable tenant account reference. Opening-arrears receipts are included. The code appears on that first receipt and its PDF; subsequent receipts do not contain it. Codes expire after seven days. A tenant chooses **Tenant**, selects **First time or forgotten password? Use a setup code**, enters the code, then creates and confirms a password of 12–128 characters. They are signed in immediately.
 
 The setup code has 96 random bits. Only its hash and encrypted representation are stored, separately from the immutable receipt snapshot. The printed code is sensitive: give the receipt only to the intended tenant. After redemption the invitation is deleted and receipt reprints no longer include a usable code. The account reference remains available for future sign-ins.
 

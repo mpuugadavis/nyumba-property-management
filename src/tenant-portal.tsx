@@ -12,7 +12,7 @@ export function TenantAccess({
   request: Request;
   onLogin: (u: Row) => void;
 }) {
-  const [mode, setMode] = useState('code'),
+  const [mode, setMode] = useState('password'),
     [setup, setSetup] = useState<Row | null>(null),
     [code, setCode] = useState(''),
     [error, setError] = useState(''),
@@ -31,7 +31,7 @@ export function TenantAccess({
           ? `Hello ${setup.tenant_name}. Create a password to finish setting up your private account.`
           : mode === 'code'
             ? 'Enter the private setup code on your first receipt, or ask your landlord for a replacement.'
-            : 'Use the tenant account reference on your receipt and your password.'}
+            : 'Sign in with your full name as recorded by your landlord and your password. Your receipt’s account reference also works.'}
       </p>
       {error && (
         <p className="error" role="alert">
@@ -59,8 +59,8 @@ export function TenantAccess({
         {setup ? (
           <>
             <p className="notice">
-              Your account reference: <strong>{setup.account_ref}</strong>. Keep this for future
-              sign-ins.
+              After activation, sign in with your full name and password. Keep your account
+              reference <strong>{setup.account_ref}</strong> as an alternative.
             </p>
             <label>
               New password
@@ -100,14 +100,28 @@ export function TenantAccess({
         ) : (
           <>
             <label>
-              Tenant account reference
+              Full name or account reference
               <input
-                name="account_ref"
-                placeholder="T-…"
+                name="identifier"
+                placeholder="Your full name"
                 autoComplete="username"
                 required
+                maxLength={200}
+              />
+            </label>
+            <label>
+              Phone number (optional)
+              <input
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                placeholder="e.g. 0772 123456"
                 maxLength={40}
               />
+              <span className="muted small">
+                If another tenant has the same name, enter the phone number your landlord recorded,
+                or use your account reference.
+              </span>
             </label>
             <label>
               Password
@@ -143,7 +157,9 @@ export function TenantAccess({
           setError('');
         }}
       >
-        {mode === 'code' ? 'Already activated? Sign in' : 'Use a setup or replacement code'}
+        {mode === 'code'
+          ? 'Already activated? Sign in'
+          : 'First time or forgotten password? Use a setup code'}
       </button>
       {mode === 'password' && (
         <p className="muted">Forgot your password? Ask your landlord for a replacement code.</p>
