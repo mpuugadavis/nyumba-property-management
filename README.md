@@ -4,6 +4,8 @@
 
 Latest checks: [10 November final validation](docs/FINAL-VALIDATION-2026-11-10.md), including BrowserStack public-interface results and remaining payment, SMS and hardware acceptance.
 
+Final published cleanup: [interface release](docs/FINAL-INTERFACE-RELEASE.md). All 146 tests and the live release checks passed; SMS delivery was confirmed by the owner. Development is paused following this release. Live subscription/SMS-package payment collection remains pending merchant integration.
+
 > Current sharing choice: WhatsApp receipts use manual device file sharing or PDF download/attachment. The automatic WhatsApp API sending endpoint is disabled, even when credentials are configured. Landlords select the recipient and press Send in WhatsApp. No API messaging charges are incurred by this workflow; normal data costs apply. Any Cloud API setup described below is historical and is not required.
 
 

@@ -25,4 +25,8 @@ Live software purchases remain disabled until a merchant provider is approved, i
 
 See DEVELOPER-HANDOVER.md for future continuation. Keep development paused after publishing this cleanup unless the owner requests more work; continue normal service operations and existing backups/monitoring.
 
-Validation before publication: all 146 automated tests passed (0 failed/skipped), including the two new display-date/tenant-status regressions. TypeScript/Vite production build passed. No dependency or native Android changes were introduced. Live post-deployment checks are recorded in the release commit that follows publication.
+Validation before publication: all 146 automated tests passed (0 failed/skipped), including the two new display-date/tenant-status regressions. TypeScript/Vite production build passed. No dependency or native Android changes were introduced.
+
+Published application source: `768b97f`. Cloudflare Worker version: `9be8bfee-79f3-41cf-a1bb-65769335e1c9`. All 11 hosted checks passed on each of nyumba.dev, www.nyumba.dev and the retained workers.dev Android origin. The HTML references and SHA256 hashes of the deployed main JavaScript/CSS matched the tested build on all three origins. Live sign-in presentation was checked after publication. Existing scheduled jobs, private storage bindings and compatibility origins remain configured.
+
+The current Android 0.8 shared website renderer receives these compatible changes on a fresh online launch; no native APK rebuild was required. The synthetic in-memory review server was stopped and none of its records or convenience sign-in routes were deployed. Live verification evidence is in ignored `work/final-interface-live-checks.json` and `work/final-live-interface.png`.
