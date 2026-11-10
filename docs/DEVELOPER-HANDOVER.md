@@ -2,6 +2,8 @@
 
 Updated: 10 November 2026. Start here when moving development to GitHub Copilot or another developer. This document supersedes stale implementation/status statements in older notes; code and verified operational evidence remain authoritative.
 
+Final validation update: see [FINAL-VALIDATION-2026-11-10.md](FINAL-VALIDATION-2026-11-10.md). The full 144-test suite, build, 49 Android policy checks, dependency audit and all three hosted origins passed. BrowserStack public-entry review completed on real Galaxy S22 Android 12/Chrome and Windows 11/Firefox; authenticated/native/provider acceptance remains explicitly limited.
+
 ## Project and access
 
 Nyumba manages Ugandan rental properties, units, tenants, manual rent receipts and landlord subscriptions. The initial capacity target is 100 landlord users; tenant portals were added subsequently. This is a target, not evidence of a completed current load test.
