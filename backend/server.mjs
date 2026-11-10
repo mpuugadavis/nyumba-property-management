@@ -61,6 +61,7 @@ export function productionAssets(directory = join(root, 'dist')) {
     let path;
     try {
       path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      if (path === '/privacy') path = '/privacy.html';
     } catch {
       res.writeHead(400);
       return res.end();

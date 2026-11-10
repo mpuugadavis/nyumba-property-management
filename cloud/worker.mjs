@@ -314,6 +314,7 @@ export default Sentry.withSentry(sentryOptions, {
         '/offline-sw.js',
         '/ads.txt',
         '/privacy.html',
+        '/privacy',
       ].includes(url.pathname) &&
       !publicDownloads.has(url.pathname)
     )
