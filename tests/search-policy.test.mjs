@@ -52,7 +52,9 @@ test('sitemap and robots are public XML/text and contain only canonical informat
     );
     const robots = await fetch(base + '/robots.txt');
     assert.equal(robots.status, 200);
-    assert.match(await robots.text(), /Sitemap: https:\/\/nyumba.dev\/sitemap.xml/);
+    const rules = await robots.text();
+    assert.match(rules, /Sitemap: https:\/\/nyumba.dev\/sitemap.xml/);
+    assert.ok(rules.includes('Allow: /api/plans$'));
     assert.match(
       (await fetch(base + '/privacy')).headers.get('link'),
       /https:\/\/nyumba.dev\/privacy/,

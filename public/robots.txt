@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Allow: /api/plans$
 Disallow: /_migration/
 Disallow: /mobile-updates/
 
