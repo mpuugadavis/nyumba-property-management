@@ -29,6 +29,18 @@ export function dateSuggestions(ledger, owner, path, body = {}) {
         const hint = ledger.suggestRentPeriod(owner, id);
         let start = hint.previous_period_end || t.billing_start,
           end = hint.suggested_period_end;
+        // For a tenancy ending on its payment date, suggest the final scheduled
+        // period ending at the tenancy end rather than a new period after move-out.
+        if (!hint.previous_period_end && t.end_date && t.end_date <= now) {
+          const finalStart = addMonths(t.end_date, -t.frequency);
+          if (
+            finalStart >= t.start_date &&
+            addMonths(finalStart, t.frequency) === t.end_date
+          ) {
+            start = finalStart;
+            end = t.end_date;
+          }
+        }
         try {
           ledger.selectedPeriods(owner, t, start, end);
           result.push({ payment_date: now, period_start: start, period_end: end });
