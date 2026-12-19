@@ -351,14 +351,17 @@ export class Ledger {
           if (unit.unavailable || unit.archived || property.archived || property.deleted_at)
             throw new Error('Unit is unavailable');
 
-          // A deleted tenant can leave an orphaned tenancy behind. It is safe to cancel that
-          // stale assignment because the tenant record no longer exists; this releases the unit
-          // without touching the property, unit, payments, or receipts.
+          // A previous tenant can be gone, archived, or have a personal-details-removed
+          // lifecycle state. None of those states should keep a unit occupied. Repair the
+          // stale assignment in the same transaction so the replacement is created immediately.
           const stale = this.one(
-            `SELECT t.id FROM tenancies t
+            `SELECT t.id, t.start_date, t.end_date
+             FROM tenancies t
              LEFT JOIN tenants old_t ON old_t.id=t.tenant_id
+             LEFT JOIN tenant_lifecycle old_l
+               ON old_l.tenant_id=t.tenant_id AND old_l.owner_id=t.owner_id
              WHERE t.owner_id=? AND t.unit_id=? AND t.cancelled_at IS NULL
-               AND old_t.id IS NULL
+               AND (old_t.id IS NULL OR (old_l.state IS NOT NULL AND old_l.state<>'active'))
                AND t.start_date<COALESCE(?, '9999-12-31')
                AND ?<COALESCE(t.end_date,'9999-12-31')
              LIMIT 1`,
@@ -367,7 +370,24 @@ export class Ledger {
             end,
             start,
           );
-          if (stale) this.run('UPDATE tenancies SET cancelled_at=? WHERE id=?', new Date().toISOString(), stale.id);
+          if (stale) {
+            const repairDate = today();
+            if (stale.start_date < repairDate) {
+              this.run(
+                'UPDATE tenancies SET end_date=? WHERE id=? AND owner_id=? AND cancelled_at IS NULL',
+                repairDate,
+                stale.id,
+                owner,
+              );
+            } else {
+              this.run(
+                'UPDATE tenancies SET cancelled_at=? WHERE id=? AND owner_id=? AND cancelled_at IS NULL',
+                repairDate,
+                stale.id,
+                owner,
+              );
+            }
+          }
 
           const overlapping = this.one(
             `SELECT t.id FROM tenancies t
