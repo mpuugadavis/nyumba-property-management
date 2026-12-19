@@ -343,6 +343,7 @@ export class Ledger {
         const start = date(body.start_date);
         const billing = date(body.billing_start || start);
         const end = body.end_date ? date(body.end_date) : null;
+        if (end && end <= start) throw new Error('Tenancy end date must be after move-in date');
         if (end && billing >= end) throw new Error('Billing must start before tenancy ends');
         this.run(
           'INSERT INTO tenancies(id,owner_id,tenant_id,unit_id,start_date,end_date,billing_start,rent,frequency) VALUES (?,?,?,?,?,?,?,?,?)',
