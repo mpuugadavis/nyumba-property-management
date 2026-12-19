@@ -382,3 +382,25 @@ test('period continuation handles legacy receipts, month-end and quarterly frequ
   );
   s.l.db.close();
 });
+
+
+test('final monthly rent ending today does not start a new month after move-out', () => {
+  const db = new Ledger();
+  const owner = 'final-rent-owner';
+  db.run("INSERT INTO landlords(id,email,name,phone,password_hash,created_at) VALUES (?,?,?,?,?,?)",
+    owner, 'final-rent@example.test', 'Owner', '+256700000040', 'hash', new Date().toISOString());
+  const property = db.create(owner, 'properties', { name: 'Final Court', address: 'Kampala', district: 'Kampala' }).id;
+  const unit = db.create(owner, 'units', { property_id: property, number: 'F001', rent: 60000 }).id;
+  const tenant = db.create(owner, 'tenants', { name: 'Final Tenant', phone: '+256700000041' }).id;
+  const start = addMonths(today(), -1);
+  const tenancy = db.create(owner, 'tenancies', {
+    tenant_id: tenant, unit_id: unit, start_date: start, billing_start: start,
+    end_date: today(), rent: 60000, frequency: 1,
+  }).id;
+  const result = db.automaticPeriod(owner, {
+    tenancy_id: tenancy, payment_date: today(), amount: 60000,
+  });
+  assert.equal(result.period_start, start);
+  assert.equal(result.period_end, today());
+  db.db.close();
+});
