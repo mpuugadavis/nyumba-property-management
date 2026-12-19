@@ -2136,21 +2136,28 @@ function App() {
                               className="tenant-match-button"
                               key={r.id}
                               onClick={() => {
-                                setSelectedRental({
-                                  ...r,
-                                  tenant_id: tenant.id,
-                                  tenant_name: tenant.name,
-                                  phone: tenant.phone,
-                                });
-                                setTenantSearch(tenant.name);
-                                setTenantMatches([]);
-                                setError('');
-                                // Let the landlord choose the billing period before previewing the receipt.
-                                setAutoPeriod(false);
-                                setPeriodStart(
-                                  r.previous_period_end || r.suggested_period_start || '',
-                                );
-                                setPeriodEnd(r.suggested_period_end || '');
+                                void (async () => {
+                                  try {
+                                    setSearching(true);
+                                    setError('');
+                                    const context = await api('tenancies/' + r.id + '/rent-context');
+                                    setSelectedRental(context);
+                                    setTenantSearch(tenant.name);
+                                    setTenantMatches([]);
+                                    // Let the landlord choose the billing period before previewing the receipt.
+                                    setAutoPeriod(false);
+                                    setPeriodStart(
+                                      context.previous_period_end ||
+                                        context.suggested_period_start ||
+                                        '',
+                                    );
+                                    setPeriodEnd(context.suggested_period_end || '');
+                                  } catch (e: any) {
+                                    setSearchError(e.message);
+                                  } finally {
+                                    setSearching(false);
+                                  }
+                                })();
                               }}
                             >
                               <span>
