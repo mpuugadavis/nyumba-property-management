@@ -147,3 +147,40 @@ test('preserves historical move-in dates and permits an exact tenancy handoff da
 
   db.db.close();
 });
+
+
+test('date suggestions ignore cancelled assignments and tenancy end dates are validated', () => {
+  const db = new Ledger();
+  const owner = 'date-validation-owner';
+  db.run("INSERT INTO landlords(id,email,name,phone,password_hash,created_at) VALUES (?,?,?,?,?,?)",
+    owner, 'date-validation@example.test', 'Owner', '+256700000020', 'hash', new Date().toISOString());
+  const property = db.create(owner, 'properties', {
+    name: 'Validation Court', address: 'Kampala', district: 'Kampala',
+  }).id;
+  const unit = db.create(owner, 'units', {
+    property_id: property, number: 'V001', rent: 60000,
+  }).id;
+  const oldTenant = db.create(owner, 'tenants', {
+    name: 'Cancelled Tenant', phone: '+256700000021',
+  }).id;
+  const oldTenancy = db.create(owner, 'tenancies', {
+    tenant_id: oldTenant, unit_id: unit, start_date: '2026-01-01',
+    end_date: '2026-02-01', billing_start: '2026-01-01', rent: 60000, frequency: 1,
+  }).id;
+  db.run('UPDATE tenancies SET cancelled_at=? WHERE id=?', new Date().toISOString(), oldTenancy);
+
+  const suggestions = dateSuggestions(db, owner, '/api/tenancies', { unit_id: unit });
+  assert.equal(suggestions[0].start_date, today());
+
+  const tenant = db.create(owner, 'tenants', {
+    name: 'New Tenant', phone: '+256700000022',
+  }).id;
+  assert.throws(
+    () => db.create(owner, 'tenancies', {
+      tenant_id: tenant, unit_id: unit, start_date: today(), end_date: today(),
+      billing_start: today(), rent: 60000, frequency: 1,
+    }),
+    /Tenancy end date must be after move-in date/,
+  );
+  db.db.close();
+});
