@@ -364,7 +364,9 @@ function App() {
     open('Record rent received');
     setSelectedRental(rental);
     setTenantSearch(rental.tenant_name);
-    setAutoPeriod(Number(rental.frequency) === 1);
+    // Show the billing-period dates by default so historical rent can be entered accurately.
+    // Automatic calculation remains available as an explicit option.
+    setAutoPeriod(false);
     setPeriodStart(rental.suggested_period_start);
     setPeriodEnd(rental.suggested_period_end);
   };
@@ -2143,7 +2145,8 @@ function App() {
                                 setTenantSearch(tenant.name);
                                 setTenantMatches([]);
                                 setError('');
-                                setAutoPeriod(Number(r.frequency) === 1);
+                                // Let the landlord choose the billing period before previewing the receipt.
+                                setAutoPeriod(false);
                                 setPeriodStart(
                                   r.previous_period_end || r.suggested_period_start || '',
                                 );
@@ -2280,8 +2283,47 @@ function App() {
                       />
                     </div>
                   </div>
+                  <div className="info">
+                    <CalendarDays size={18} />
+                    Choose the billing period this payment covers. These dates are available before
+                    you preview the receipt, which is important when entering rent from an older
+                    receipt book.
+                  </div>
+                  <label className="check-field">
+                    <input
+                      type="checkbox"
+                      checked={autoPeriod}
+                      disabled={Number(selectedRental?.frequency) !== 1}
+                      onChange={(e) => setAutoPeriod(e.target.checked)}
+                    />
+                    {tr('Calculate months and end date automatically')}
+                  </label>
+                  {Number(selectedRental?.frequency) !== 1 && (
+                    <p className="small muted">
+                      Automatic month calculation requires monthly rent. Choose the dates for this
+                      existing rental.
+                    </p>
+                  )}
+                  {!autoPeriod && (
+                    <div className="form-grid">
+                      <Field
+                        label="Billing period — from"
+                        name="period_start"
+                        type="date"
+                        value={periodStart}
+                        onChange={(e: any) => setPeriodStart(e.target.value)}
+                      />
+                      <Field
+                        label="Billing period — to"
+                        name="period_end"
+                        type="date"
+                        value={periodEnd}
+                        onChange={(e: any) => setPeriodEnd(e.target.value)}
+                      />
+                    </div>
+                  )}
                   <button type="button" className="link" onClick={() => setRentEdit(!rentEdit)}>
-                    {rentEdit ? 'Use quick entry' : 'Edit payment date, period or notes'}
+                    {rentEdit ? 'Hide payment date and notes' : 'Edit payment date and notes'}
                   </button>
                   <div hidden={!rentEdit}>
                     <Field
@@ -2291,39 +2333,6 @@ function App() {
                       maxLength={1000}
                       defaultValue={payment?.notes || ''}
                     />
-                    <label className="check-field">
-                      <input
-                        type="checkbox"
-                        checked={autoPeriod}
-                        disabled={Number(selectedRental?.frequency) !== 1}
-                        onChange={(e) => setAutoPeriod(e.target.checked)}
-                      />
-                      {tr('Calculate months and end date automatically')}
-                    </label>
-                    {Number(selectedRental?.frequency) !== 1 && (
-                      <p className="small muted">
-                        Automatic month calculation requires monthly rent. Choose the dates for this
-                        existing rental.
-                      </p>
-                    )}
-                    {!autoPeriod && (
-                      <div className="form-grid">
-                        <Field
-                          label="Period paid for — from"
-                          name="period_start"
-                          type="date"
-                          value={periodStart}
-                          onChange={(e: any) => setPeriodStart(e.target.value)}
-                        />
-                        <Field
-                          label="Period ends on"
-                          name="period_end"
-                          type="date"
-                          value={periodEnd}
-                          onChange={(e: any) => setPeriodEnd(e.target.value)}
-                        />
-                      </div>
-                    )}
                   </div>
                   <div className="info">
                     <FileText size={18} />
