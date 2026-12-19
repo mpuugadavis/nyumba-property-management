@@ -19,6 +19,7 @@ import { CloudBackups } from './backups.mjs';
 import { privateFiles } from './private-r2.mjs';
 import * as Sentry from '@sentry/cloudflare';
 import { privateMonitoringOptions, monitoringOrigin } from '../shared/monitoring-policy.mjs';
+import { purgeTenantDataForTarget } from './tenant-cleanup.mjs';
 
 const sentryOptions = (env) => ({
   ...privateMonitoringOptions(env.SENTRY_DSN),
@@ -78,6 +79,12 @@ class NyumbaLedgerBase extends DurableObject {
     await previous;
     try {
       const path = new URL(request.url).pathname;
+      // One-time, owner-scoped cleanup requested by the account owner. This preserves properties and units.
+      // The cleanup is idempotent and marks itself complete in the Durable Object database.
+      if (!this.tenantCleanupDone) {
+        await purgeTenantDataForTarget(this.ledger, this.files);
+        this.tenantCleanupDone = true;
+      }
       if (path === '/_migration/status' && administrative(request, this.env))
         return Response.json({
           landlords: this.ledger.one('SELECT COUNT(*) n FROM landlords').n,
