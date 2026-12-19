@@ -28,7 +28,7 @@ export async function purgeTenantDataForTarget(ledger, files) {
 
   const documents = tenantIds.length
     ? ledger.all(
-        \`SELECT id,object_key FROM tenant_documents WHERE owner_id=? AND tenant_id IN (\${tenantIds.map(() => '?').join(',')})\`,
+        `SELECT id,object_key FROM tenant_documents WHERE owner_id=? AND tenant_id IN (${tenantIds.map(() => '?').join(',')})`,
         owner.id,
         ...tenantIds,
       )
@@ -45,7 +45,7 @@ export async function purgeTenantDataForTarget(ledger, files) {
   ledger.transaction(() => {
     const tenancyIds = tenantIds.length
       ? ledger.all(
-          \`SELECT id FROM tenancies WHERE owner_id=? AND tenant_id IN (\${tenantIds.map(() => '?').join(',')})\`,
+          `SELECT id FROM tenancies WHERE owner_id=? AND tenant_id IN (${tenantIds.map(() => '?').join(',')})`,
           owner.id,
           ...tenantIds,
         ).map((row) => row.id)
@@ -53,7 +53,7 @@ export async function purgeTenantDataForTarget(ledger, files) {
 
     const paymentIds = tenancyIds.length
       ? ledger.all(
-          \`SELECT id FROM payments WHERE owner_id=? AND tenancy_id IN (\${tenancyIds.map(() => '?').join(',')})\`,
+          `SELECT id FROM payments WHERE owner_id=? AND tenancy_id IN (${tenancyIds.map(() => '?').join(',')})`,
           owner.id,
           ...tenancyIds,
         ).map((row) => row.id)
@@ -61,7 +61,7 @@ export async function purgeTenantDataForTarget(ledger, files) {
 
     const chargeIds = tenancyIds.length
       ? ledger.all(
-          \`SELECT id FROM charges WHERE owner_id=? AND tenancy_id IN (\${tenancyIds.map(() => '?').join(',')})\`,
+          `SELECT id FROM charges WHERE owner_id=? AND tenancy_id IN (${tenancyIds.map(() => '?').join(',')})`,
           owner.id,
           ...tenancyIds,
         ).map((row) => row.id)
@@ -89,43 +89,43 @@ export async function purgeTenantDataForTarget(ledger, files) {
 
     if (chargeIds.length) {
       const qs = chargeIds.map(() => '?').join(',');
-      ledger.run(\`DELETE FROM notifications WHERE charge_id IN (\${qs})\`, ...chargeIds);
-      ledger.run(\`DELETE FROM opening_balances WHERE charge_id IN (\${qs})\`, ...chargeIds);
-      ledger.run(\`DELETE FROM charge_voids WHERE charge_id IN (\${qs})\`, ...chargeIds);
+      ledger.run(`DELETE FROM notifications WHERE charge_id IN (${qs})`, ...chargeIds);
+      ledger.run(`DELETE FROM opening_balances WHERE charge_id IN (${qs})`, ...chargeIds);
+      ledger.run(`DELETE FROM charge_voids WHERE charge_id IN (${qs})`, ...chargeIds);
       ledger.db.exec('DROP TRIGGER IF EXISTS immutable_charge_update; DROP TRIGGER IF EXISTS immutable_charge_delete;');
-      ledger.run(\`DELETE FROM charges WHERE id IN (\${qs})\`, ...chargeIds);
+      ledger.run(`DELETE FROM charges WHERE id IN (${qs})`, ...chargeIds);
       ledger.db.exec(
-        \`CREATE TRIGGER IF NOT EXISTS immutable_charge_update BEFORE UPDATE ON charges BEGIN SELECT RAISE(ABORT,'Charges are immutable'); END;
-         CREATE TRIGGER IF NOT EXISTS immutable_charge_delete BEFORE DELETE ON charges BEGIN SELECT RAISE(ABORT,'Charges are immutable'); END;\`,
+        `CREATE TRIGGER IF NOT EXISTS immutable_charge_update BEFORE UPDATE ON charges BEGIN SELECT RAISE(ABORT,'Charges are immutable'); END;
+         CREATE TRIGGER IF NOT EXISTS immutable_charge_delete BEFORE DELETE ON charges BEGIN SELECT RAISE(ABORT,'Charges are immutable'); END;`,
       );
     }
 
     if (tenancyIds.length) {
       const qs = tenancyIds.map(() => '?').join(',');
-      ledger.run(\`DELETE FROM deposit_deletions WHERE event_id IN (SELECT id FROM deposit_events WHERE tenancy_id IN (\${qs}))\`, ...tenancyIds);
+      ledger.run(`DELETE FROM deposit_deletions WHERE event_id IN (SELECT id FROM deposit_events WHERE tenancy_id IN (${qs}))`, ...tenancyIds);
       ledger.db.exec('DROP TRIGGER IF EXISTS immutable_deposit_update; DROP TRIGGER IF EXISTS immutable_deposit_delete;');
-      ledger.run(\`DELETE FROM deposit_events WHERE tenancy_id IN (\${qs})\`, ...tenancyIds);
+      ledger.run(`DELETE FROM deposit_events WHERE tenancy_id IN (${qs})`, ...tenancyIds);
       ledger.db.exec(
-        \`CREATE TRIGGER IF NOT EXISTS immutable_deposit_update BEFORE UPDATE ON deposit_events BEGIN SELECT RAISE(ABORT,'Deposit entries are immutable'); END;
-         CREATE TRIGGER IF NOT EXISTS immutable_deposit_delete BEFORE DELETE ON deposit_events BEGIN SELECT RAISE(ABORT,'Deposit entries are immutable'); END;\`,
+        `CREATE TRIGGER IF NOT EXISTS immutable_deposit_update BEFORE UPDATE ON deposit_events BEGIN SELECT RAISE(ABORT,'Deposit entries are immutable'); END;
+         CREATE TRIGGER IF NOT EXISTS immutable_deposit_delete BEFORE DELETE ON deposit_events BEGIN SELECT RAISE(ABORT,'Deposit entries are immutable'); END;`,
       );
-      ledger.run(\`DELETE FROM opening_balances WHERE tenancy_id IN (\${qs})\`, ...tenancyIds);
-      ledger.run(\`DELETE FROM rent_rates WHERE tenancy_id IN (\${qs})\`, ...tenancyIds);
-      ledger.run(\`DELETE FROM tenancies WHERE id IN (\${qs})\`, ...tenancyIds);
+      ledger.run(`DELETE FROM opening_balances WHERE tenancy_id IN (${qs})`, ...tenancyIds);
+      ledger.run(`DELETE FROM rent_rates WHERE tenancy_id IN (${qs})`, ...tenancyIds);
+      ledger.run(`DELETE FROM tenancies WHERE id IN (${qs})`, ...tenancyIds);
     }
 
     if (tenantIds.length) {
       const qs = tenantIds.map(() => '?').join(',');
-      ledger.run(\`DELETE FROM sms_batch_items WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM sms_optouts WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM sms_auto_attempts WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM tenant_sessions WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM tenant_invitations WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM tenant_accounts WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM tenant_delete_codes WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM tenant_lifecycle WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM tenant_documents WHERE tenant_id IN (\${qs})\`, ...tenantIds);
-      ledger.run(\`DELETE FROM tenants WHERE id IN (\${qs}) AND owner_id=?\`, ...tenantIds, owner.id);
+      ledger.run(`DELETE FROM sms_batch_items WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM sms_optouts WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM sms_auto_attempts WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM tenant_sessions WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM tenant_invitations WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM tenant_accounts WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM tenant_delete_codes WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM tenant_lifecycle WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM tenant_documents WHERE tenant_id IN (${qs})`, ...tenantIds);
+      ledger.run(`DELETE FROM tenants WHERE id IN (${qs}) AND owner_id=?`, ...tenantIds, owner.id);
     }
 
     ledger.run('DELETE FROM whatsapp_outbox WHERE owner_id=?', owner.id);
