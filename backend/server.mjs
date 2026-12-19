@@ -786,27 +786,21 @@ export function createApp(ledger, frontend, options = {}) {
           pattern,
           cursor,
         );
+        // Keep tenant search lightweight. Rent history/suggested billing dates are fetched only
+        // after the landlord selects a specific rental, rather than running several receipt/ledger
+        // queries for every search result.
         const tenants = matches.slice(0, 20).map((tenant) => ({
           ...tenant,
-          rentals: ledger
-            .all(
-              `
+          rentals: ledger.all(
+            `
           SELECT t.id,t.start_date,t.end_date,t.rent,t.frequency,t.billing_start,u.number unit,p.name property
           FROM tenancies t JOIN units u ON u.id=t.unit_id JOIN properties p ON p.id=u.property_id
           WHERE t.owner_id=? AND t.tenant_id=? AND t.cancelled_at IS NULL AND u.owner_id=? AND p.owner_id=? ORDER BY t.start_date DESC LIMIT 100`,
-              owner,
-              tenant.id,
-              owner,
-              owner,
-            )
-            .map((rental) => ({
-              ...rental,
-              rent:
-                typeof ledger.rentAt === 'function'
-                  ? ledger.rentAt(owner, rental.id, today())
-                  : rental.rent,
-              ...ledger.suggestRentPeriod(owner, rental.id),
-            })),
+            owner,
+            tenant.id,
+            owner,
+            owner,
+          ),
         }));
         return reply({ tenants, next_cursor: matches.length > 20 ? cursor + 20 : null });
       }
