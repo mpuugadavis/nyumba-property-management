@@ -669,7 +669,20 @@ export class Ledger {
       previous?.period_end && (!baseline || previous.period_end > baseline)
         ? previous.period_end
         : baseline || previous?.period_end;
-    const start = recordedEnd || tenancy.billing_start;
+    let start = recordedEnd || tenancy.billing_start;
+    // If there is no recorded coverage and the tenancy has already ended,
+    // suggest the final scheduled period ending exactly on the tenancy end.
+    // Never default to a new period beginning after the tenancy has ended.
+    if (!recordedEnd && tenancy.end_date && tenancy.end_date <= today()) {
+      const finalStart = addMonths(tenancy.end_date, -tenancy.frequency);
+      if (
+        finalStart >= tenancy.start_date &&
+        addMonths(finalStart, tenancy.frequency) === tenancy.end_date &&
+        addMonths(tenancy.billing_start, tenancy.frequency) === tenancy.end_date
+      ) {
+        start = finalStart;
+      }
+    }
     const [anchorYear, anchorMonth] = tenancy.billing_start.split('-').map(Number);
     const [startYear, startMonth] = start.split('-').map(Number);
     const offset = (startYear - anchorYear) * 12 + startMonth - anchorMonth;
