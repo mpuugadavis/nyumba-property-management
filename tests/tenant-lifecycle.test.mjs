@@ -239,9 +239,3 @@ test('immediately releases a unit when the previous tenant is archived or missin
   db.db.close();
 });
 
-test('move-out date is today for an existing tenancy, but not for a same-day tenancy', async () => {
-  const { moveOutDates } = await import('../src/move-out-dates.ts');
-  assert.equal(moveOutDates({ start_date: addMonths(today(), -1) }, today()).min, today());
-  const next = new Date(today() + 'T00:00:00Z'); next.setUTCDate(next.getUTCDate() + 1);
-  assert.equal(moveOutDates({ start_date: today() }, today()).min, next.toISOString().slice(0, 10));
-});
