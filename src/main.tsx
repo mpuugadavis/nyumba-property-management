@@ -327,7 +327,13 @@ function App() {
       setBusy(false);
     }
   };
-  const formBody = (form: HTMLFormElement) => Object.fromEntries(new FormData(form)) as Row;
+  const formBody = (form: HTMLFormElement) => {
+    const data = new FormData(form);
+    const body: Row = Object.fromEntries(data);
+    const unitIds = data.getAll('unit_ids').map(String).filter(Boolean);
+    if (unitIds.length) body.unit_ids = unitIds;
+    return body;
+  };
   const create = (kind: string) => (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const body = formBody(e.currentTarget);
