@@ -326,8 +326,8 @@ export class Ledger {
           createdTenancyId = this.create(owner, 'tenancies', {
             tenant_id: id,
             unit_id: room.id,
-            start_date: body.start_date || today(),
-            billing_start: body.start_date || today(),
+            start_date: date(body.start_date || today()),
+            billing_start: date(body.start_date || today()),
             rent: body.rent === undefined || body.rent === '' ? room.rent : body.rent,
             frequency: 1,
           }).id;
