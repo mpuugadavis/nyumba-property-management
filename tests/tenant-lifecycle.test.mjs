@@ -93,3 +93,24 @@ test('active assignments end during tenant archival and date suggestions obey te
   assert.equal(lifecycle.state(owner, tenant), 'archived');
   db.db.close();
 });
+
+test('repairs an orphaned tenancy left by an archived tenant before reassignment', () => {
+  const db = new Ledger();
+  const owner = 'repair-owner';
+  db.run("INSERT INTO landlords(id,email,name,phone,password_hash,created_at) VALUES (?,?,?,?,?,?)", owner, 'repair@example.test', 'Owner', '+256700000001', 'hash', new Date().toISOString());
+  const property = db.create(owner, 'properties', { name: 'Repair Court', address: 'Kampala', district: 'Kampala' }).id;
+  const unit = db.create(owner, 'units', { property_id: property, number: 'SA003', rent: 60000 }).id;
+  const oldTenant = db.create(owner, 'tenants', { name: 'Old Tenant', phone: '+256700000002' }).id;
+  const oldStart = addMonths(today(), -1);
+  const oldTenancy = db.create(owner, 'tenancies', { tenant_id: oldTenant, unit_id: unit, start_date: oldStart, billing_start: oldStart, rent: 60000, frequency: 1 }).id;
+  db.run('INSERT INTO tenant_lifecycle(tenant_id,owner_id,state,archived_at,portal_until) VALUES (?,?,?,?,?)', oldTenant, owner, 'archived', today(), addMonths(today(), 3));
+
+  const server = createApp(db);
+  new TenantLifecycle(db, server.accounts, {});
+
+  assert.equal(db.owned('tenancies', oldTenancy, owner).end_date, today());
+
+  const replacement = db.create(owner, 'tenants', { name: 'New Tenant', phone: '+256700000003' }).id;
+  assert.doesNotThrow(() => db.create(owner, 'tenancies', { tenant_id: replacement, unit_id: unit, start_date: today(), billing_start: today(), rent: 60000, frequency: 1 }));
+  db.db.close();
+});
