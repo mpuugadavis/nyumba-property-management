@@ -11,6 +11,50 @@ export class TenantLifecycle {
       if (!db.all('PRAGMA table_info(tenant_lifecycle)').some((c) => c.name === column))
         db.db.exec(`ALTER TABLE tenant_lifecycle ADD COLUMN ${column} TEXT`);
     }
+    // Older releases could leave an archived tenant's open tenancy behind.
+    // Repair that state before a new tenancy can hit the overlap trigger.
+    this.repairArchivedTenancies();
+  }
+  repairArchivedTenancies() {
+    const ended = today();
+    const stale = this.db.all(
+      `SELECT n.id, n.owner_id, n.tenant_id, n.start_date
+       FROM tenancies n
+       JOIN tenant_lifecycle l ON l.tenant_id=n.tenant_id AND l.owner_id=n.owner_id
+       WHERE l.state<>'active'
+         AND n.cancelled_at IS NULL
+         AND (n.end_date IS NULL OR n.end_date>?)`,
+      ended,
+    );
+    for (const rental of stale) {
+      this.db.transaction(() => {
+        if (rental.start_date < ended) {
+          this.db.endTenancy(rental.owner_id, rental.id, ended);
+          return;
+        }
+        this.db.run(
+          'UPDATE tenancies SET cancelled_at=? WHERE id=? AND owner_id=? AND cancelled_at IS NULL',
+          ended,
+          rental.id,
+          rental.owner_id,
+        );
+        for (const charge of this.db.openCharges(rental.owner_id, rental.id)) {
+          if (charge.balance === charge.amount)
+            this.db.run(
+              'INSERT OR IGNORE INTO charge_voids VALUES(?,?,?,?)',
+              charge.id,
+              rental.owner_id,
+              'Room booking cancelled when tenant was archived',
+              new Date().toISOString(),
+            );
+        }
+        this.db.audit(rental.owner_id, 'tenancy.cancelled', rental.id, {
+          cancelled_at: ended,
+          reason: 'repair archived tenant occupancy',
+        });
+      });
+    }
+    return stale.length;
   }
   state(owner, id) {
     this.db.owned('tenants', id, owner);
