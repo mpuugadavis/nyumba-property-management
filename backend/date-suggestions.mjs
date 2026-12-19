@@ -49,7 +49,7 @@ export function dateSuggestions(ledger, owner, path, body = {}) {
       now,
       ...ledger
         .all(
-          'SELECT end_date FROM tenancies WHERE owner_id=? AND unit_id=? AND end_date IS NOT NULL ORDER BY end_date',
+          'SELECT end_date FROM tenancies WHERE owner_id=? AND unit_id=? AND cancelled_at IS NULL AND end_date IS NOT NULL ORDER BY end_date',
           owner,
           body.unit_id,
         )
@@ -58,7 +58,7 @@ export function dateSuggestions(ledger, owner, path, body = {}) {
     for (const start of candidates) {
       if (
         !ledger.one(
-          "SELECT id FROM tenancies WHERE owner_id=? AND unit_id=? AND COALESCE(end_date,'9999-12-31')>?",
+          "SELECT id FROM tenancies WHERE owner_id=? AND unit_id=? AND cancelled_at IS NULL AND COALESCE(end_date,'9999-12-31')>?",
           owner,
           body.unit_id,
           start,
