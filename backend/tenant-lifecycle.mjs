@@ -5,7 +5,7 @@ export class TenantLifecycle {
   constructor(db, accounts, documents) {
     Object.assign(this, { db, accounts, documents });
     db.db.exec(
-      `CREATE TABLE IF NOT EXISTS tenant_lifecycle(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),owner_id TEXT NOT NULL,state TEXT NOT NULL);CREATE TABLE IF NOT EXISTS tenant_delete_codes(tenant_id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,session_hash TEXT NOT NULL,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL,requested_at INTEGER NOT NULL);`,
+      `CREATE TABLE IF NOT EXISTS tenant_lifecycle(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),owner_id TEXT NOT NULL,state TEXT NOT NULL);CREATE TABLE IF NOT EXISTS tenant_delete_codes(tenant_id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,session_hash TEXT NOT NULL,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL,requested_at INTEGER NOT NULL);CREATE INDEX IF NOT EXISTS tenant_lifecycle_owner_tenant ON tenant_lifecycle(owner_id,tenant_id);`,
     );
     for (const column of ['archived_at', 'portal_until']) {
       if (!db.all('PRAGMA table_info(tenant_lifecycle)').some((c) => c.name === column))
