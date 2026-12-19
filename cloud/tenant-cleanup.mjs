@@ -69,17 +69,22 @@ export async function purgeTenantDataForTarget(ledger, files) {
 
     if (paymentIds.length) {
       const qs = paymentIds.map(() => '?').join(',');
-      ledger.run(\`DELETE FROM record_notes WHERE payment_id IN (\${qs})\`, ...paymentIds);
-      ledger.run(\`DELETE FROM payment_corrections WHERE original_payment_id IN (\${qs}) OR replacement_payment_id IN (\${qs})\`, ...paymentIds);
-      ledger.run(\`DELETE FROM reversals WHERE payment_id IN (\${qs})\`, ...paymentIds);
-      ledger.run(\`DELETE FROM receipts WHERE payment_id IN (\${qs})\`, ...paymentIds);
-      ledger.run(\`DELETE FROM allocations WHERE payment_id IN (\${qs})\`, ...paymentIds);
-      ledger.db.exec('DROP TRIGGER IF EXISTS immutable_payment_update; DROP TRIGGER IF EXISTS immutable_payment_delete;');
-      ledger.run(\`DELETE FROM payments WHERE id IN (\${qs})\`, ...paymentIds);
-      ledger.db.exec(
-        \`CREATE TRIGGER IF NOT EXISTS immutable_payment_update BEFORE UPDATE ON payments BEGIN SELECT RAISE(ABORT,'Payments are immutable'); END;
-         CREATE TRIGGER IF NOT EXISTS immutable_payment_delete BEFORE DELETE ON payments BEGIN SELECT RAISE(ABORT,'Payments are immutable'); END;\`,
-      );
+      ledger.run(`DELETE FROM reconciliation_issues WHERE payment_id IN (${qs})`, ...paymentIds);
+      ledger.run(`DELETE FROM record_notes WHERE payment_id IN (${qs})`, ...paymentIds);
+      ledger.run(`DELETE FROM payment_corrections WHERE original_payment_id IN (${qs}) OR replacement_payment_id IN (${qs})`, ...paymentIds);
+      ledger.db.exec('DROP TRIGGER IF EXISTS immutable_payment_update; DROP TRIGGER IF EXISTS immutable_payment_delete; DROP TRIGGER IF EXISTS immutable_receipt_update; DROP TRIGGER IF EXISTS immutable_receipt_delete; DROP TRIGGER IF EXISTS immutable_allocation_update; DROP TRIGGER IF EXISTS immutable_allocation_delete; DROP TRIGGER IF EXISTS immutable_reversal_update; DROP TRIGGER IF EXISTS immutable_reversal_delete;');
+      ledger.run(`DELETE FROM reversals WHERE payment_id IN (${qs})`, ...paymentIds);
+      ledger.run(`DELETE FROM receipts WHERE payment_id IN (${qs})`, ...paymentIds);
+      ledger.run(`DELETE FROM allocations WHERE payment_id IN (${qs})`, ...paymentIds);
+      ledger.run(`DELETE FROM payments WHERE id IN (${qs})`, ...paymentIds);
+      ledger.db.exec(`CREATE TRIGGER IF NOT EXISTS immutable_payment_update BEFORE UPDATE ON payments BEGIN SELECT RAISE(ABORT,'Payments are immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_payment_delete BEFORE DELETE ON payments BEGIN SELECT RAISE(ABORT,'Payments are immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_receipt_update BEFORE UPDATE ON receipts BEGIN SELECT RAISE(ABORT,'Receipts are immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_receipt_delete BEFORE DELETE ON receipts BEGIN SELECT RAISE(ABORT,'Receipts are immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_allocation_update BEFORE UPDATE ON allocations BEGIN SELECT RAISE(ABORT,'Allocations are immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_allocation_delete BEFORE DELETE ON allocations BEGIN SELECT RAISE(ABORT,'Allocations are immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_reversal_update BEFORE UPDATE ON reversals BEGIN SELECT RAISE(ABORT,'Reversals are immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS immutable_reversal_delete BEFORE DELETE ON reversals BEGIN SELECT RAISE(ABORT,'Reversals are immutable'); END;`);
     }
 
     if (chargeIds.length) {
