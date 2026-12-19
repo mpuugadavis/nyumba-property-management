@@ -143,7 +143,7 @@ test('preserves historical move-in dates and permits an exact tenancy handoff da
   });
   const secondTenancy = db.owned('tenancies', second.tenancy_id, owner);
   assert.equal(secondTenancy.start_date, '2026-12-19');
-  assert.equal(firstTenancy.end_date, '2026-12-19');
+  assert.equal(db.owned('tenancies', first.tenancy_id, owner).end_date, '2026-12-19');
 
   db.db.close();
 });
