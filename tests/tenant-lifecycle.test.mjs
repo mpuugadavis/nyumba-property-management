@@ -114,3 +114,36 @@ test('repairs an orphaned tenancy left by an archived tenant before reassignment
   assert.doesNotThrow(() => db.create(owner, 'tenancies', { tenant_id: replacement, unit_id: unit, start_date: today(), billing_start: today(), rent: 60000, frequency: 1 }));
   db.db.close();
 });
+
+test('preserves historical move-in dates and permits an exact tenancy handoff date', () => {
+  const db = new Ledger();
+  const owner = 'date-owner';
+  db.run("INSERT INTO landlords(id,email,name,phone,password_hash,created_at) VALUES (?,?,?,?,?,?)",
+    owner, 'date@example.test', 'Owner', '+256700000010', 'hash', new Date().toISOString());
+  const property = db.create(owner, 'properties', {
+    name: 'Date Court', address: 'Kampala', district: 'Kampala',
+  }).id;
+  const unit = db.create(owner, 'units', {
+    property_id: property, number: 'D001', rent: 60000,
+  }).id;
+
+  const first = db.create(owner, 'tenants', {
+    name: 'Historical Tenant', phone: '+256700000011',
+    unit_id: unit, start_date: '2026-10-01',
+  });
+  const firstTenancy = db.owned('tenancies', first.tenancy_id, owner);
+  assert.equal(firstTenancy.start_date, '2026-10-01');
+  assert.equal(firstTenancy.billing_start, '2026-10-01');
+
+  db.endTenancy(owner, first.tenancy_id, '2026-12-19');
+
+  const second = db.create(owner, 'tenants', {
+    name: 'Replacement Tenant', phone: '+256700000012',
+    unit_id: unit, start_date: '2026-12-19',
+  });
+  const secondTenancy = db.owned('tenancies', second.tenancy_id, owner);
+  assert.equal(secondTenancy.start_date, '2026-12-19');
+  assert.equal(firstTenancy.end_date, '2026-12-19');
+
+  db.db.close();
+});
