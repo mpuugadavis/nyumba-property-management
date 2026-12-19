@@ -692,7 +692,16 @@ export class Ledger {
         'Automatic months require a monthly room assignment. Use the existing period selector for this assignment.',
       );
     const previous = this.suggestRentPeriod(owner, t.id).previous_period_end;
-    const start = previous || date(body.payment_date);
+    const paidDate = date(body.payment_date);
+    // If the assignment itself ends on the payment date (or earlier), do not
+    // invent a new month starting on the payment date. For a final rent entry,
+    // use the scheduled monthly period that ends at the tenancy end date.
+    let start = previous || paidDate;
+    if (!previous && t.end_date && paidDate >= t.end_date) {
+      const finalStart = addMonths(t.end_date, -t.frequency);
+      if (finalStart >= t.start_date && addMonths(finalStart, t.frequency) === t.end_date)
+        start = finalStart;
+    }
     const monthly = this.rentAt(owner, t.id, start);
     const amount = money(body.amount);
     const anchor = previous ? t.billing_start : start;
