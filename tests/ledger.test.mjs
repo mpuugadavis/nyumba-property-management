@@ -1,4 +1,24 @@
-import test from 'node:test';
+imp
+test('rent-context suggests the final scheduled period ending on move-out date', () => {
+  const db = new Ledger();
+  const owner = 'rent-context-owner';
+  db.run("INSERT INTO landlords(id,email,name,phone,password_hash,created_at) VALUES (?,?,?,?,?,?)",
+    owner, 'rent-context@example.test', 'Owner', '+256700000042', 'hash', new Date().toISOString());
+  const property = db.create(owner, 'properties', { name: 'Context Court', address: 'Kampala', district: 'Kampala' }).id;
+  const unit = db.create(owner, 'units', { property_id: property, number: 'RC001', rent: 60000 }).id;
+  const tenant = db.create(owner, 'tenants', { name: 'Context Tenant', phone: '+256700000043' }).id;
+  const start = addMonths(today(), -1);
+  const tenancy = db.create(owner, 'tenancies', {
+    tenant_id: tenant, unit_id: unit, start_date: start, billing_start: start,
+    end_date: today(), rent: 60000, frequency: 1,
+  }).id;
+  const suggestion = db.suggestRentPeriod(owner, tenancy);
+  assert.equal(suggestion.previous_period_end, null);
+  assert.equal(suggestion.suggested_period_start, start);
+  assert.equal(suggestion.suggested_period_end, today());
+  db.db.close();
+});
+ort test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Ledger, addMonths, today, inWords } from '../backend/ledger.mjs';
