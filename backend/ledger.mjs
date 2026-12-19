@@ -333,11 +333,10 @@ export class Ledger {
           }).id;
         }
       } else if (kind === 'tenancies') {
-        const unit = this.owned('units', body.unit_id, owner);
-        const property = this.owned('properties', unit.property_id, owner);
+        const unitIds = Array.isArray(body.unit_ids) && body.unit_ids.length
+          ? [...new Set(body.unit_ids)]
+          : [body.unit_id];
         this.owned('tenants', body.tenant_id, owner);
-        if (unit.unavailable || unit.archived || property.archived || property.deleted_at)
-          throw new Error('Unit is unavailable');
         if (![1, 3, 6, 12].includes(body.frequency))
           throw new Error('Select a supported rent frequency');
         const start = date(body.start_date);
@@ -345,19 +344,61 @@ export class Ledger {
         const end = body.end_date ? date(body.end_date) : null;
         if (end && end <= start) throw new Error('Tenancy end date must be after move-in date');
         if (end && billing >= end) throw new Error('Billing must start before tenancy ends');
-        this.run(
-          'INSERT INTO tenancies(id,owner_id,tenant_id,unit_id,start_date,end_date,billing_start,rent,frequency) VALUES (?,?,?,?,?,?,?,?,?)',
-          id,
-          owner,
-          body.tenant_id,
-          unit.id,
-          start,
-          end,
-          billing,
-          money(body.rent),
-          body.frequency,
-        );
+        const createdIds = [];
+        for (const unitId of unitIds) {
+          const unit = this.owned('units', unitId, owner);
+          const property = this.owned('properties', unit.property_id, owner);
+          if (unit.unavailable || unit.archived || property.archived || property.deleted_at)
+            throw new Error('Unit is unavailable');
+
+          // A deleted tenant can leave an orphaned tenancy behind. It is safe to cancel that
+          // stale assignment because the tenant record no longer exists; this releases the unit
+          // without touching the property, unit, payments, or receipts.
+          const stale = this.one(
+            `SELECT t.id FROM tenancies t
+             LEFT JOIN tenants old_t ON old_t.id=t.tenant_id
+             WHERE t.owner_id=? AND t.unit_id=? AND t.cancelled_at IS NULL
+               AND old_t.id IS NULL
+               AND t.start_date<COALESCE(?, '9999-12-31')
+               AND ?<COALESCE(t.end_date,'9999-12-31')
+             LIMIT 1`,
+            owner,
+            unit.id,
+            end,
+            start,
+          );
+          if (stale) this.run('UPDATE tenancies SET cancelled_at=? WHERE id=?', new Date().toISOString(), stale.id);
+
+          const overlapping = this.one(
+            `SELECT t.id FROM tenancies t
+             WHERE t.owner_id=? AND t.unit_id=? AND t.cancelled_at IS NULL
+               AND t.start_date<COALESCE(?, '9999-12-31')
+               AND ?<COALESCE(t.end_date,'9999-12-31')
+             LIMIT 1`,
+            owner,
+            unit.id,
+            end,
+            start,
+          );
+          if (overlapping) throw new Error('This unit already has an overlapping tenancy');
+
+          const tenancyId = randomUUID();
+          this.run(
+            'INSERT INTO tenancies(id,owner_id,tenant_id,unit_id,start_date,end_date,billing_start,rent,frequency) VALUES (?,?,?,?,?,?,?,?,?)',
+            tenancyId,
+            owner,
+            body.tenant_id,
+            unit.id,
+            start,
+            end,
+            billing,
+            money(body.rent === undefined || body.rent === '' ? unit.rent : body.rent),
+            body.frequency,
+          );
+          createdIds.push(tenancyId);
+        }
         this.generate(owner, today());
+        createdTenancyId = createdIds[0];
       } else throw new Error('Unsupported record type');
       this.audit(owner, `create.${kind}`, id);
       return { id, ...(createdTenancyId ? { tenancy_id: createdTenancyId } : {}) };
