@@ -1966,7 +1966,18 @@ function App() {
                       </option>
                     ))}
                 </Select>
-                <Field label="Move-in date" name="start_date" type="date" defaultValue={d.today} />
+                <Field
+                  label="Move-in date (you can choose a past date)"
+                  name="start_date"
+                  type="date"
+                  defaultValue={d.today}
+                  max={d.today}
+                />
+                <p className="small muted">
+                  Use the date the tenant actually moved in. You can select a past date when
+                  entering an existing tenant or transferring records from a receipt book. Nyumba
+                  will use that date as the tenancy and billing start date.
+                </p>
                 <p className="small muted">
                   The room's price is used automatically. After saving, record the cash already
                   received for this tenant.
