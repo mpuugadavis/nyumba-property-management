@@ -850,8 +850,8 @@ export class Ledger {
           });
         }
       }
-      // Recompute atomically. The preview is advisory, never a balance authority.
-      this.generate(owner, today());
+      // Refresh only the tenancy being paid. Rebuilding the entire landlord portfolio
+      // on every rent save made saving slow as the number of tenants grew.
       const tenancy = this.owned('tenancies', body.tenancy_id, owner);
       if (body.period_start || body.period_end) {
         const selected = this.selectedPeriods(
@@ -861,8 +861,10 @@ export class Ledger {
           date(body.period_end),
         );
         this.ensureCharges(owner, tenancy, selected.at(-1).period_start);
-        this.applyCredits(owner, tenancy);
+      } else {
+        this.ensureCharges(owner, tenancy, today());
       }
+      this.applyCredits(owner, tenancy);
       const allocation = this.preview(owner, body);
       const id = randomUUID();
       const issued = new Date().toISOString();
