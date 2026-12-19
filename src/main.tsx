@@ -2012,16 +2012,34 @@ function App() {
                     </option>
                   ))}
                 </Select>
-                <Select label="Rental unit" name="unit_id">
-                  <option value="">{tr('Select unit')}</option>
-                  {d.units
-                    .filter((u) => !d.properties.find((p) => p.id === u.property_id)?.archived)
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {propertyName(u.property_id)} · Unit {u.number}
-                      </option>
-                    ))}
-                </Select>
+                <div className="field">
+                  {tr('Rental unit(s)')}
+                  <div className="multi-select-list">
+                    {d.units
+                      .filter(
+                        (u) =>
+                          !u.unavailable &&
+                          !u.archived &&
+                          !d.properties.find((p) => p.id === u.property_id)?.archived &&
+                          !d.tenancies.some(
+                            (n) =>
+                              n.unit_id === u.id &&
+                              (!n.end_date || n.end_date > d.today) &&
+                              d.tenants.some((t) => t.id === n.tenant_id),
+                          ),
+                      )
+                      .map((u) => (
+                        <label className="check-field" key={u.id}>
+                          <input type="checkbox" name="unit_ids" value={u.id} />
+                          {propertyName(u.property_id)} · Unit {u.number} · {money(u.rent)}/month
+                        </label>
+                      ))}
+                  </div>
+                  <p className="small muted">
+                    Select one or more units when the same tenant occupies multiple units. Each unit
+                    keeps its own rental rate.
+                  </p>
+                </div>
                 <div className="form-grid">
                   <Field
                     label="Move-in date"
