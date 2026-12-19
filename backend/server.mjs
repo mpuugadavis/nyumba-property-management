@@ -943,9 +943,11 @@ export function createApp(ledger, frontend, options = {}) {
         {
           error: internal
             ? 'Unable to complete this request. Please try again or contact support.'
-            : /UNIQUE constraint/.test(error.message)
-              ? 'This record already exists'
-              : (error.message || 'Unable to complete request') +
+            : /overlapping tenancy/i.test(error.message || '')
+              ? 'This unit is still assigned to an earlier tenancy. The previous tenant has been deleted, so Nyumba is repairing that old assignment. Please try again in a moment.'
+              : /UNIQUE constraint/.test(error.message)
+                ? 'This record already exists'
+                : (error.message || 'Unable to complete request') +
                 (suggestions.length
                   ? ' Suggested valid dates: ' +
                     suggestions
